@@ -20,7 +20,7 @@ on:
     branches:
       - main
 
-# Rechten voor GitHub Pages fallback
+# Rechten voor GitHub Pages
 permissions:
   contents: read
   pages: write
@@ -90,32 +90,14 @@ jobs:
           touch dist/.nojekyll
           ls -lh dist/ dist/data/
 
-      # Uploadt automatisch via SFTP naar Strato Basicweb zodra STRATO_SFTP_HOST is ingesteld
-      - name: 8. Automatisch uploaden naar Strato Basicweb (SFTP)
-        if: ${{ secrets.STRATO_SFTP_HOST != '' }}
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.STRATO_SFTP_HOST }}
-          username: ${{ secrets.STRATO_SFTP_USER }}
-          password: ${{ secrets.STRATO_SFTP_PASS }}
-          protocol: sftp
-          port: 22
-          local-dir: ./dist/
-          server-dir: ${{ secrets.STRATO_SFTP_DIR || './' }}
-          dangerous-clean-slate: false
-
-      # Optionele fallback: deploy ook naar GitHub Pages als je STRATO_SFTP_HOST niet instelt
-      - name: 9. GitHub Pages configureren (optionele fallback)
-        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+      - name: 8. GitHub Pages configureren
         uses: actions/configure-pages@v5
 
-      - name: 10. Artifact uploaden voor GitHub Pages
-        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+      - name: 9. Artifact uploaden voor GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-      - name: 11. Live zetten op GitHub Pages
-        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+      - name: 10. Live zetten op GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
