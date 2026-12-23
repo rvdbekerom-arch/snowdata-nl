@@ -977,7 +977,80 @@ def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, s
     conn.commit()
     return len(rows)
 
+def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
+    """Haalt historische Oostenrijkse dagwaarden (klima-v2-1d, 'schnee') op vanaf 1880-01-01."""
+    total_rows = 0
+    meta_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata"
+    data_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d"
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+    try:
+        meta_resp = SESSION.get(meta_url, timeout=HTTP_TIMEOUT)
+        meta_resp.raise_for_status()
+        klima_stations = meta_resp.json().get("stations", [])
+
+        live_candidates = conn.execute(
+            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk'"
+        ).fetchall()
+
+        klima_to_live: Dict[str, str] = {}
+        for ks in klima_stations:
+            kid = str(ks.get("id"))
+            k_lat = safe_float(ks.get("lat"))
+            k_lng = safe_float(ks.get("lon"))
+            k_alt = int(round(safe_float(ks.get("altitude")) or 0))
+            if k_lat is None or k_lng is None:
+                continue
+
+            best_id: Optional[str] = None
+            best_score = float("inf")
+            for sid, s_lat, s_lng, s_alt in live_candidates:
+                dist = haversine_km(k_lat, k_lng, float(s_lat), float(s_lng))
+                alt_diff = abs(int(s_alt) - k_alt)
+                if dist <= 12.0 and alt_diff <= 450:
+                    score = dist + (alt_diff / 250.0)
+                    if score < best_score:
+                        best_score = score
+                        best_id = sid
+            if best_id:
+                klima_to_live[kid] = best_id
+
+        matched_kids = list(klima_to_live.keys())
+        log.info("GeoSphere archief: %d KLIMA-stations gekoppeld", len(matched_kids))
+
+        for i in range(0, len(matched_kids), 10):
+            batch_ids = matched_kids[i : i + 10]
+            resp = SESSION.get(
+                data_url,
+                params={
+                    "parameters": "schnee",
+                    "station_ids": ",".join(batch_ids),
+                    "start": "1880-01-01",
+                    "end": today_str,
+                },
+                timeout=60,
+            )
+            if resp.status_code != 200:
+                continue
+            payload = resp.json()
+            dates = [t[:10] for t in payload.get("timestamps", [])]
+            batch_insert: List[Tuple[str, str, float]] = []
+            for feat in payload.get("features", []):
+                props = feat.get("properties", {})
+                target_sid = klima_to_live.get(str(props.get("station")))
+                if not target_sid:
+                    continue
+                vals = props.get("parameters", {}).get("schnee", {}).get("data", [])
+                for d_str, v in zip(dates, vals):
+                    cm = safe_float(v)
+                    if cm is not None and 0 <= cm <= 900:
+                        batch_insert.append((target_sid, d_str, round(cm, 1)))
+            total_rows += insert_daily_history_batch(conn, batch_insert)
+    except Exception as exc:
+        log.warning("GeoSphere archief-batch fout: %s", exc)
+
+    log.info("GeoSphere Austria archief-backfill (1880+): %d dagwaarden verwerkt", total_rows)
+    return total_rows
 def backfill_dwd_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
@@ -1255,7 +1328,11 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     out_file = OUT_DIR / "current.json"
     out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     log.info("Export voltooid: %s (%d stations, %d met archiefwinters)", out_file, len(stations_out), stations_with_winters)
-
+ids = {s["id"] for s in stations_out}
+    for check_id in ("dwd-10961", "meteoswiss-wfj"):
+        log.info("Check %s in current.json: %s", check_id, check_id in ids)
+    sonnblick = [s for s in stations_out if "sonnblick" in s["name"].lower()]
+    log.info("Check Sonnblick in current.json: %s", [s["id"] for s in sonnblick])
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     conn = init_db(DB_PATH)
@@ -1280,6 +1357,7 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
     log.info("Totaal %d geldige actuele metingen opgeslagen in %s", stored, DB_PATH)
 
     if backfill_history or ehyd_dir:
+        backfill_geosphere_history(conn)
         backfill_dwd_history(conn)
         backfill_meteoswiss_history(conn)
         backfill_smhi_history(conn)
