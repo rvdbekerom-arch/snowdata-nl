@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.3)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.4)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
   - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d)
+  - eHYD Österreich (MessstellenExtraData + optioneel lokaal)
   - WSL/SLF Zwitserland (IMIS + Study Plots)
   - MeteoSwiss (OGD SMN CSV: d_now / d_recent / d_historical)
   - avalanche.report (LWD / AINEVA / ARSO / Bayern)
@@ -16,7 +17,6 @@ historische dagreeksen op bij officiële Europese open-data bronnen:
   - SMHI Zweden (MetObs API parameter 8)
   - FMI Finland (Open Data WFS)
   - OGIMET SYNOP (WMO 4E'sss)
-  - eHYD Österreich (optioneel lokaal + MessstellenExtraData)
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.3 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/1.4 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -405,7 +405,7 @@ def fetch_meteoswiss() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
     ms_stations = [
         ("SAE", "Säntis", "Appenzeller Alpen", 47.249, 9.343, 2502),
-        ("WFJ", "Weissfluhjoch", "Graubünden", 46.833, 9.806, 2691),
+        ("WFJ", "Weissfluhjoch (MeteoSwiss)", "Graubünden", 46.833, 9.806, 2691),
         ("ENG", "Engelberg", "Centraal-Zwitserland", 46.822, 8.410, 1035),
         ("DAV", "Davos", "Graubünden", 46.813, 9.844, 1594),
         ("ZER", "Zermatt", "Wallis", 46.029, 7.752, 1638),
@@ -684,6 +684,7 @@ def fetch_dwd_germany() -> List[SnowObservation]:
         try:
             zresp = SESSION.get(f"{recent_base}tageswerte_KL_{dwd5}_akt.zip", timeout=20)
             if zresp.status_code != 200:
+                log.info("DWD CDC %s (%s): HTTP %d", wmo, name, zresp.status_code)
                 continue
             with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
                 prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_tag_")]
@@ -691,13 +692,13 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                     continue
                 with zf.open(prod_files[0]) as f:
                     rows = list(csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"))
-            for row in reversed(rows):
+            found_recent = False
+            for row in reversed(rows[-14:]):
                 row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                 snow_cm = safe_float(row_u.get("SHK_TAG"))
                 d_raw = row_u.get("MESS_DATUM", "")
                 if snow_cm is None or len(d_raw) != 8:
                     continue
-                ts = datetime.strptime(d_raw, "%Y%m%d").replace(hour=12, tzinfo=timezone.utc)
                 obs_list.append(
                     SnowObservation(
                         station_id=f"dwd-{wmo}",
@@ -709,17 +710,20 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                         altitude=alt,
                         snow_depth_cm=snow_cm,
                         temp_c=safe_float(row_u.get("TMK")),
-                        measured_at=ts,
+                        measured_at=datetime.now(timezone.utc),
                         source="Deutscher Wetterdienst (DWD CDC)",
                         source_url="https://opendata.dwd.de",
                         license="CC BY 4.0",
                     )
                 )
+                found_recent = True
                 break
+            if not found_recent:
+                log.info("DWD CDC %s (%s): geen SHK_TAG in laatste 14 dagen", wmo, name)
         except Exception as exc:
-            log.debug("DWD CDC recent %s fout: %s", dwd5, exc)
+            log.info("DWD CDC recent %s fout: %s", dwd5, exc)
 
-    log.info("DWD Duitsland: %d stations opgehaald", len(obs_list))
+    log.info("DWD Duitsland: %d stations opgehaald (%s)", len(obs_list), [o.station_id for o in obs_list])
     return obs_list
 
 
@@ -977,6 +981,7 @@ def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, s
     conn.commit()
     return len(rows)
 
+
 def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     """Haalt historische Oostenrijkse dagwaarden (klima-v2-1d, 'schnee') op vanaf 1880-01-01."""
     total_rows = 0
@@ -1016,7 +1021,7 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                 klima_to_live[kid] = best_id
 
         matched_kids = list(klima_to_live.keys())
-        log.info("GeoSphere archief: %d KLIMA-stations gekoppeld", len(matched_kids))
+        log.info("GeoSphere archief: %d KLIMA-stations gekoppeld aan Oostenrijkse live stations", len(matched_kids))
 
         for i in range(0, len(matched_kids), 10):
             batch_ids = matched_kids[i : i + 10]
@@ -1051,6 +1056,8 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
 
     log.info("GeoSphere Austria archief-backfill (1880+): %d dagwaarden verwerkt", total_rows)
     return total_rows
+
+
 def backfill_dwd_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
@@ -1328,11 +1335,13 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     out_file = OUT_DIR / "current.json"
     out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     log.info("Export voltooid: %s (%d stations, %d met archiefwinters)", out_file, len(stations_out), stations_with_winters)
-ids = {s["id"] for s in stations_out}
+
+    ids = {s["id"] for s in stations_out}
     for check_id in ("dwd-10961", "meteoswiss-wfj"):
         log.info("Check %s in current.json: %s", check_id, check_id in ids)
     sonnblick = [s for s in stations_out if "sonnblick" in s["name"].lower()]
     log.info("Check Sonnblick in current.json: %s", [s["id"] for s in sonnblick])
+
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     conn = init_db(DB_PATH)
