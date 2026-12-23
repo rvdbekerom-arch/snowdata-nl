@@ -1,13 +1,10 @@
 name: snowdata.nl — Live Update & Strato Basicweb Deploy
 
 on:
-  # Draait elk uur op :15 over het hele uur (UTC) voor actuele sneeuwmetingen
   schedule:
     - cron: '15 * * * *'
-    # Eén keer per week (zondag 03:30 UTC) ook de historische archieven verversen
     - cron: '30 3 * * 0'
 
-  # Handmatig starten via het tabblad "Actions" in GitHub (met optie voor archief-backfill)
   workflow_dispatch:
     inputs:
       backfill_history:
@@ -15,18 +12,15 @@ on:
         type: boolean
         default: false
 
-  # Ook direct deployen wanneer je code aanpast op main
   push:
     branches:
       - main
 
-# Rechten voor GitHub Pages
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Voorkom dat twee runs elkaar tegelijk overschrijven
 concurrency:
   group: 'snowdata-nl-deploy'
   cancel-in-progress: false
@@ -49,8 +43,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests
 
-      # Bewaar snowdata.db tussen uurlijkse runs zodat 24u/48u/72u-verschillen,
-      # 7-dagen trends en historische archieven behouden blijven
       - name: 4. SQLite-database uit cache herstellen
         uses: actions/cache/restore@v5
         id: db-cache
@@ -77,7 +69,7 @@ jobs:
           fi
 
       - name: 6. Bijgewerkte SQLite-database opslaan in cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         if: always()
         with:
           path: snowdata.db
@@ -95,7 +87,6 @@ jobs:
 
       - name: 9. Artifact uploaden voor GitHub Pages
         uses: actions/upload-pages-artifact@v5
-
         with:
           path: dist
 
