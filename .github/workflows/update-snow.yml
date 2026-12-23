@@ -1,0 +1,121 @@
+name: snowdata.nl — Live Update & Strato Basicweb Deploy
+
+on:
+  # Draait elk uur op :15 over het hele uur (UTC) voor actuele sneeuwmetingen
+  schedule:
+    - cron: '15 * * * *'
+    # Eén keer per week (zondag 03:30 UTC) ook de historische archieven verversen
+    - cron: '30 3 * * 0'
+
+  # Handmatig starten via het tabblad "Actions" in GitHub (met optie voor archief-backfill)
+  workflow_dispatch:
+    inputs:
+      backfill_history:
+        description: 'Historische archieven (1880+) ophalen (duurt enkele minuten)'
+        type: boolean
+        default: false
+
+  # Ook direct deployen wanneer je code aanpast op main
+  push:
+    branches:
+      - main
+
+# Rechten voor GitHub Pages fallback
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Voorkom dat twee runs elkaar tegelijk overschrijven
+concurrency:
+  group: 'snowdata-nl-deploy'
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Repository uitchecken
+        uses: actions/checkout@v4
+
+      - name: 2. Python 3.11 instellen
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. Afhankelijkheden installeren
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      # Bewaar snowdata.db tussen uurlijkse runs zodat 24u/48u/72u-verschillen,
+      # 7-dagen trends en historische archieven behouden blijven
+      - name: 4. SQLite-database uit cache herstellen
+        uses: actions/cache/restore@v4
+        id: db-cache
+        with:
+          path: snowdata.db
+          key: snowdata-db-${{ github.run_id }}
+          restore-keys: |
+            snowdata-db-
+
+      - name: 5. Officiële Europese sneeuwdata ophalen
+        env:
+          METEOFRANCE_API_KEY: ${{ secrets.METEOFRANCE_API_KEY }}
+          WALDSCHATZFINDER_API_URL: ${{ vars.WALDSCHATZFINDER_API_URL }}
+          SNOWDATA_OUT_DIR: dist/data
+          SNOWDATA_DB_PATH: snowdata.db
+        run: |
+          mkdir -p dist/data
+          if [ "${{ inputs.backfill_history }}" = "true" ] || [ "${{ github.event.schedule }}" = "30 3 * * 0" ]; then
+            echo "Start volledige run inclusief historische archief-backfill (1880+)..."
+            python snowdata_pipeline.py --backfill-history
+          else
+            echo "Start uurlijkse actuele sneeuwdata-run voor snowdata.nl..."
+            python snowdata_pipeline.py
+          fi
+
+      - name: 6. Bijgewerkte SQLite-database opslaan in cache
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: snowdata.db
+          key: snowdata-db-${{ github.run_id }}
+
+      - name: 7. Statische website voorbereiden (index.html + data/)
+        run: |
+          cp index.html dist/index.html
+          echo "snowdata.nl" > dist/CNAME
+          touch dist/.nojekyll
+          ls -lh dist/ dist/data/
+
+      # Uploadt automatisch via SFTP naar Strato Basicweb zodra STRATO_SFTP_HOST is ingesteld
+      - name: 8. Automatisch uploaden naar Strato Basicweb (SFTP)
+        if: ${{ secrets.STRATO_SFTP_HOST != '' }}
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.STRATO_SFTP_HOST }}
+          username: ${{ secrets.STRATO_SFTP_USER }}
+          password: ${{ secrets.STRATO_SFTP_PASS }}
+          protocol: sftp
+          port: 22
+          local-dir: ./dist/
+          server-dir: ${{ secrets.STRATO_SFTP_DIR || './' }}
+          dangerous-clean-slate: false
+
+      # Optionele fallback: deploy ook naar GitHub Pages als je STRATO_SFTP_HOST niet instelt
+      - name: 9. GitHub Pages configureren (optionele fallback)
+        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+        uses: actions/configure-pages@v5
+
+      - name: 10. Artifact uploaden voor GitHub Pages
+        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: 11. Live zetten op GitHub Pages
+        if: ${{ secrets.STRATO_SFTP_HOST == '' }}
+        id: deployment
+        uses: actions/deploy-pages@v4
