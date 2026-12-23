@@ -37,10 +37,10 @@ jobs:
 
     steps:
       - name: 1. Repository uitchecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 2. Python 3.11 instellen
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -52,7 +52,7 @@ jobs:
       # Bewaar snowdata.db tussen uurlijkse runs zodat 24u/48u/72u-verschillen,
       # 7-dagen trends en historische archieven behouden blijven
       - name: 4. SQLite-database uit cache herstellen
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         id: db-cache
         with:
           path: snowdata.db
@@ -91,10 +91,11 @@ jobs:
           ls -lh dist/ dist/data/
 
       - name: 8. GitHub Pages configureren
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: 9. Artifact uploaden voor GitHub Pages
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
+
         with:
           path: dist
 
