@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.4)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.5)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
-  - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d)
-  - eHYD Österreich (MessstellenExtraData + optioneel lokaal)
+  - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d met automatische parameterdetectie)
   - WSL/SLF Zwitserland (IMIS + Study Plots)
-  - MeteoSwiss (OGD SMN CSV: d_now / d_recent / d_historical)
+  - MeteoSwiss (OGD SMN CSV + nabijheidskoppeling archief aan SLF-stations)
   - avalanche.report (LWD / AINEVA / ARSO / Bayern)
   - ARSO Slovenië (direct XML)
   - AINEVA / ARPA Piemonte (aanvullend)
   - Hydrographischer Dienst Tirol (WISKI OGD)
-  - DWD Duitsland (POI + CDC recent + CDC historical)
+  - DWD Duitsland (POI + CDC recent + OGIMET SYNOP fallback + CDC historical)
   - Météo-France (Nivôse API + data.gouv.fr archief)
-  - SMHI Zweden (MetObs API parameter 8)
+  - SMHI Zweden (MetObs API parameter 8 + archief)
   - FMI Finland (Open Data WFS)
   - OGIMET SYNOP (WMO 4E'sss)
 """
@@ -55,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.4 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/1.5 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -72,19 +71,103 @@ COUNTRY_FLAGS = {
     "Slovenië": "🇸🇮",
     "Spanje": "🇪🇸",
     "Andorra": "🇦🇩",
+    "Roemenië": "🇷🇴",
+    "Bulgarije": "🇧🇬",
 }
 
 SKI_AREAS_REF: List[Tuple[str, float, float, float]] = [
-    ("Zugspitze / Garmisch-Classic", 47.421, 10.985, 14.0),
-    ("Oberstdorf-Kleinwalsertal", 47.409, 10.279, 14.0),
-    ("Ski Arlberg (St. Anton / Lech)", 47.131, 10.231, 14.0),
+    ("Schladming-Dachstein", 47.470, 13.619, 12.0),
     ("Sölden", 46.965, 10.975, 12.0),
     ("Obergurgl-Hochgurgl", 46.868, 11.026, 10.0),
+    ("Ski Arlberg (St. Anton / Lech)", 47.131, 10.231, 14.0),
+    ("Obertauern", 47.251, 13.558, 10.0),
+    ("Silvretta Arena Ischgl-Samnaun", 46.979, 10.319, 12.0),
+    ("KitzSki (Kitzbühel)", 47.426, 12.369, 12.0),
+    ("Saalbach Hinterglemm Leogang Fieberbrunn", 47.391, 12.636, 13.0),
+    ("Zillertal Arena / Hintertux", 47.108, 11.676, 15.0),
+    ("Serfaus-Fiss-Ladis", 47.039, 10.606, 10.0),
+    ("Stubaier Gletscher", 46.996, 11.116, 10.0),
+    ("Pitztaler Gletscher", 46.926, 10.878, 10.0),
+    ("Kaunertaler Gletscher", 46.865, 10.713, 10.0),
+    ("SkiWelt Wilder Kaiser – Brixental", 47.485, 12.228, 13.0),
+    ("Zell am See – Kaprun (Kitzsteinhorn)", 47.214, 12.688, 12.0),
+    ("Bad Gastein / Sportgastein", 47.060, 13.080, 12.0),
+    ("Silvretta Montafon", 46.995, 9.956, 12.0),
+    ("Damüls – Mellau", 47.295, 9.885, 10.0),
     ("Davos Klosters", 46.818, 9.835, 14.0),
     ("Zermatt – Matterhorn", 45.980, 7.749, 12.0),
+    ("Engelberg-Titlis", 46.791, 8.393, 10.0),
+    ("Les 4 Vallées (Verbier)", 46.098, 7.269, 14.0),
+    ("Glacier 3000 (Gstaad)", 46.326, 7.211, 10.0),
+    ("Arosa Lenzerheide", 46.765, 9.615, 12.0),
+    ("LAAX (Flims Laax Falera)", 46.839, 9.258, 12.0),
+    ("St. Moritz – Corviglia / Corvatsch", 46.498, 9.835, 12.0),
+    ("Jungfrau Ski Region (Grindelwald / Wengen)", 46.605, 7.985, 13.0),
+    ("Adelboden-Lenk", 46.476, 7.515, 12.0),
+    ("Crans-Montana", 46.332, 7.475, 10.0),
+    ("Saas-Fee", 46.108, 7.928, 10.0),
+    ("Andermatt-Sedrun", 46.654, 8.636, 12.0),
     ("Les 3 Vallées", 45.298, 6.580, 15.0),
+    ("Tignes – Val d’Isère", 45.451, 6.878, 14.0),
+    ("Les Arcs / Paradiski", 45.571, 6.828, 14.0),
     ("Chamonix-Mont-Blanc", 45.923, 6.869, 12.0),
+    ("Les Deux Alpes / La Grave", 45.008, 6.122, 14.0),
+    ("Alpe d’Huez", 45.092, 6.070, 12.0),
+    ("Serre Chevalier", 44.935, 6.555, 12.0),
+    ("Portes du Soleil (Avoriaz / Morzine)", 46.191, 6.794, 14.0),
+    ("Grand Massif (Flaine)", 46.006, 6.690, 11.0),
+    ("Breuil-Cervinia", 45.936, 7.631, 10.0),
+    ("Monterosa Ski (Gressoney / Champoluc)", 45.855, 7.810, 12.0),
+    ("Via Lattea (Sestriere)", 44.957, 6.879, 13.0),
     ("Dolomiti Superski", 46.535, 11.870, 22.0),
+    ("Livigno", 46.538, 10.135, 10.0),
+    ("Bormio", 46.468, 10.372, 10.0),
+    ("Madonna di Campiglio", 46.230, 10.826, 11.0),
+    ("Sulden am Ortler", 46.516, 10.594, 10.0),
+    ("Garmisch-Classic / Zugspitze", 47.421, 10.985, 14.0),
+    ("Oberstdorf-Kleinwalsertal (Nebelhorn)", 47.409, 10.279, 12.0),
+    ("Berchtesgaden / Reiteralpe", 47.635, 12.838, 14.0),
+    ("Spitzingsee-Tegernsee / Wendelstein", 47.665, 11.886, 12.0),
+    ("Liftverbund Feldberg", 47.874, 8.004, 8.0),
+    ("Skiliftkarussell Winterberg", 51.186, 8.514, 8.0),
+    ("Vogel / Bohinj", 46.263, 13.838, 10.0),
+    ("Krvavec", 46.298, 14.533, 10.0),
+    ("Kranjska Gora", 46.485, 13.786, 10.0),
+    ("Åre", 63.400, 13.080, 15.0),
+    ("Sälen", 61.160, 13.140, 15.0),
+    ("Riksgränsen", 68.426, 18.128, 15.0),
+    ("Levi Ski Resort", 67.804, 24.808, 12.0),
+    ("Ruka Ski Resort", 66.166, 29.146, 12.0),
+    ("Ylläs", 67.567, 24.234, 12.0),
+    ("Hemsedal", 60.863, 8.516, 12.0),
+    ("Trysil", 61.315, 12.264, 12.0),
+    ("Baqueira Beret", 42.699, 0.946, 12.0),
+    ("Grandvalira", 42.542, 1.720, 12.0),
+]
+
+METEOSWISS_STATIONS = [
+    ("SAE", "Säntis", "Appenzeller Alpen", 47.249, 9.343, 2502),
+    ("WFJ", "Weissfluhjoch (MeteoSwiss)", "Graubünden", 46.833, 9.806, 2691),
+    ("ENG", "Engelberg", "Centraal-Zwitserland", 46.822, 8.410, 1035),
+    ("DAV", "Davos", "Graubünden", 46.813, 9.844, 1594),
+    ("ZER", "Zermatt", "Wallis", 46.029, 7.752, 1638),
+    ("SAM", "Samedan / St. Moritz", "Engadin", 46.526, 9.879, 1709),
+    ("GRH", "Grimsel Hospiz", "Berner Oberland", 46.572, 8.333, 1980),
+    ("PIL", "Pilatus", "Centraal-Zwitserland", 46.979, 8.252, 2106),
+    ("JUN", "Jungfraujoch", "Berner Oberland", 46.547, 7.985, 3571),
+]
+
+KEY_DWD_STATIONS = [
+    ("10961", "05792", "Zugspitze", "Beierse Alpen", 47.421, 10.985, 2962),
+    ("10980", "05467", "Wendelstein", "Beierse Alpen", 47.703, 12.012, 1832),
+    ("10948", "03730", "Oberstdorf / Allgäu", "Beierse Alpen", 47.399, 10.276, 806),
+    ("10962", "02290", "Hohenpeißenberg", "Beierse Alpen", 47.801, 11.011, 977),
+    ("10946", "02559", "Kempten / Allgäu", "Allgäu", 47.723, 10.335, 705),
+    ("10908", "01346", "Feldberg (Schwarzwald)", "Zwarte Woud", 47.874, 8.004, 1490),
+    ("10791", "01832", "Großer Arber", "Beierse Woud", 49.112, 13.136, 1436),
+    ("10427", "02483", "Kahler Asten (Winterberg)", "Sauerland", 51.179, 8.489, 839),
+    ("10453", "00722", "Brocken", "Harz", 51.799, 10.618, 1141),
+    ("10578", "01358", "Fichtelberg", "Ertsgebergte", 50.429, 12.954, 1213),
 ]
 
 SEASON_WEEK_DATES = [
@@ -168,6 +251,36 @@ def match_ski_area(lat: float, lng: float) -> Optional[str]:
             best_dist = d
             best_name = ski_name
     return best_name
+
+
+def parse_synop_snow_cm(synop_text: str) -> Optional[float]:
+    if " 333 " not in synop_text:
+        return None
+    sec3 = synop_text.split(" 333 ", 1)[1]
+    match = re.search(r"\b4[0-9/]([0-9]{3})\b", sec3)
+    if not match:
+        return None
+    sss = int(match.group(1))
+    if sss == 997:
+        return 0.5
+    if sss >= 998:
+        return None
+    return float(sss)
+
+
+def fetch_single_ogimet_snow_cm(wmo: str, hours_back: int = 24) -> Optional[float]:
+    begin = (datetime.now(timezone.utc) - timedelta(hours=hours_back)).strftime("%Y%m%d%H00")
+    try:
+        resp = SESSION.get("https://www.ogimet.com/cgi-bin/getsynop", params={"block": wmo, "begin": begin}, timeout=12)
+        if resp.status_code != 200:
+            return None
+        for line in reversed([ln for ln in resp.text.splitlines() if ln.startswith(wmo)]):
+            snow_cm = parse_synop_snow_cm(line)
+            if snow_cm is not None:
+                return snow_cm
+    except Exception:
+        return None
+    return None
 
 
 def init_db(db_path: Path) -> sqlite3.Connection:
@@ -403,18 +516,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
 
 def fetch_meteoswiss() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
-    ms_stations = [
-        ("SAE", "Säntis", "Appenzeller Alpen", 47.249, 9.343, 2502),
-        ("WFJ", "Weissfluhjoch (MeteoSwiss)", "Graubünden", 46.833, 9.806, 2691),
-        ("ENG", "Engelberg", "Centraal-Zwitserland", 46.822, 8.410, 1035),
-        ("DAV", "Davos", "Graubünden", 46.813, 9.844, 1594),
-        ("ZER", "Zermatt", "Wallis", 46.029, 7.752, 1638),
-        ("SAM", "Samedan / St. Moritz", "Engadin", 46.526, 9.879, 1709),
-        ("GRH", "Grimsel Hospiz", "Berner Oberland", 46.572, 8.333, 1980),
-        ("PIL", "Pilatus", "Centraal-Zwitserland", 46.979, 8.252, 2106),
-        ("JUN", "Jungfraujoch", "Berner Oberland", 46.547, 7.985, 3571),
-    ]
-    for abbr, name, region, lat, lng, alt in ms_stations:
+    for abbr, name, region, lat, lng, alt in METEOSWISS_STATIONS:
         low = abbr.lower()
         for suffix in ("now", "recent"):
             url = f"https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{low}/ogd-smn_{low}_d_{suffix}.csv"
@@ -424,7 +526,7 @@ def fetch_meteoswiss() -> List[SnowObservation]:
                     continue
                 rows = list(csv.DictReader(io.StringIO(resp.text), delimiter=";"))
                 found = False
-                for row in reversed(rows):
+                for row in reversed(rows[-14:]):
                     cm = safe_float(row.get("hto000d0") or row.get("htoautd0"))
                     if cm is None:
                         continue
@@ -624,24 +726,19 @@ def fetch_hydro_tirol() -> List[SnowObservation]:
 
 
 def fetch_dwd_germany() -> List[SnowObservation]:
+    """
+    Haalt Duitse DWD-stations op met 3-traps fallback:
+      1. DWD POI (uursbestand {wmo}-BEOB.csv)
+      2. DWD CDC recent dagbestand (SHK_TAG)
+      3. OGIMET WMO SYNOP-fallback (o.a. voor Zugspitze 10961 en Wendelstein 10980)
+    """
     obs_list: List[SnowObservation] = []
     poi_base = "https://opendata.dwd.de/weather/weather_reports/poi/"
     recent_base = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/"
-    key_dwd_stations = [
-        ("10961", "05792", "Zugspitze", "Beierse Alpen", 47.421, 10.985, 2962),
-        ("10980", "05467", "Wendelstein", "Beierse Alpen", 47.703, 12.012, 1832),
-        ("10948", "03730", "Oberstdorf / Allgäu", "Beierse Alpen", 47.399, 10.276, 806),
-        ("10962", "02290", "Hohenpeißenberg", "Beierse Alpen", 47.801, 11.011, 977),
-        ("10946", "02559", "Kempten / Allgäu", "Allgäu", 47.723, 10.335, 705),
-        ("10908", "01346", "Feldberg (Schwarzwald)", "Zwarte Woud", 47.874, 8.004, 1490),
-        ("10791", "01832", "Großer Arber", "Beierse Woud", 49.112, 13.136, 1436),
-        ("10427", "02483", "Kahler Asten (Winterberg)", "Sauerland", 51.179, 8.489, 839),
-        ("10453", "00722", "Brocken", "Harz", 51.799, 10.618, 1141),
-        ("10578", "01358", "Fichtelberg", "Ertsgebergte", 50.429, 12.954, 1213),
-    ]
-
     got_wmo = set()
-    for wmo, _, name, region, lat, lng, alt in key_dwd_stations:
+
+    # Stap 1: POI
+    for wmo, _, name, region, lat, lng, alt in KEY_DWD_STATIONS:
         try:
             r = SESSION.get(f"{poi_base}{wmo}-BEOB.csv", timeout=10)
             if r.status_code != 200:
@@ -678,13 +775,13 @@ def fetch_dwd_germany() -> List[SnowObservation]:
         except Exception:
             continue
 
-    for wmo, dwd5, name, region, lat, lng, alt in key_dwd_stations:
+    # Stap 2: DWD CDC recent
+    for wmo, dwd5, name, region, lat, lng, alt in KEY_DWD_STATIONS:
         if wmo in got_wmo:
             continue
         try:
             zresp = SESSION.get(f"{recent_base}tageswerte_KL_{dwd5}_akt.zip", timeout=20)
             if zresp.status_code != 200:
-                log.info("DWD CDC %s (%s): HTTP %d", wmo, name, zresp.status_code)
                 continue
             with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
                 prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_tag_")]
@@ -692,7 +789,6 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                     continue
                 with zf.open(prod_files[0]) as f:
                     rows = list(csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"))
-            found_recent = False
             for row in reversed(rows[-14:]):
                 row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                 snow_cm = safe_float(row_u.get("SHK_TAG"))
@@ -716,12 +812,37 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                         license="CC BY 4.0",
                     )
                 )
-                found_recent = True
+                got_wmo.add(wmo)
                 break
-            if not found_recent:
-                log.info("DWD CDC %s (%s): geen SHK_TAG in laatste 14 dagen", wmo, name)
-        except Exception as exc:
-            log.info("DWD CDC recent %s fout: %s", dwd5, exc)
+        except Exception:
+            continue
+
+    # Stap 3: OGIMET SYNOP fallback voor o.a. Zugspitze (10961) en Wendelstein (10980)
+    for wmo, _, name, region, lat, lng, alt in KEY_DWD_STATIONS:
+        if wmo in got_wmo:
+            continue
+        time.sleep(0.3)
+        snow_cm = fetch_single_ogimet_snow_cm(wmo, hours_back=36)
+        if snow_cm is not None:
+            obs_list.append(
+                SnowObservation(
+                    station_id=f"dwd-{wmo}",
+                    name=name,
+                    country="Duitsland",
+                    region=region,
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=snow_cm,
+                    measured_at=datetime.now(timezone.utc),
+                    source="Deutscher Wetterdienst (DWD / SYNOP)",
+                    source_url="https://opendata.dwd.de",
+                    license="CC BY 4.0",
+                )
+            )
+            got_wmo.add(wmo)
+        else:
+            log.info("DWD %s (%s): geen actuele sneeuwwaarde via POI, CDC of SYNOP", wmo, name)
 
     log.info("DWD Duitsland: %d stations opgehaald (%s)", len(obs_list), [o.station_id for o in obs_list])
     return obs_list
@@ -735,8 +856,10 @@ def fetch_meteo_france() -> List[SnowObservation]:
     url = "https://public-api.meteofrance.fr/public/DPObs/v1/station/horaire"
     headers = {"apikey": METEOFRANCE_API_KEY}
     nivose_ids = [
+        ("05063400", "Les Écrins (Nivôse)", "Hautes-Alpes", 44.996, 6.298, 2970),
         ("73296401", "Tignes / Grande Parei (Nivôse)", "Savoie", 45.469, 6.906, 2240),
         ("73054400", "Les Arcs / Bellecôte (Nivôse)", "Savoie", 45.495, 6.789, 2992),
+        ("73257400", "Val Thorens / Aiguille Rouge (Nivôse)", "Savoie", 45.298, 6.580, 2300),
         ("74056402", "Chamonix / Aiguilles Rouges (Nivôse)", "Haute-Savoie", 45.973, 6.892, 2365),
     ]
     for sid, name, region, lat, lng, alt in nivose_ids:
@@ -907,25 +1030,9 @@ def fetch_fmi_finland() -> List[SnowObservation]:
     return obs_list
 
 
-def parse_synop_snow_cm(synop_text: str) -> Optional[float]:
-    if " 333 " not in synop_text:
-        return None
-    sec3 = synop_text.split(" 333 ", 1)[1]
-    match = re.search(r"\b4[0-9/]([0-9]{3})\b", sec3)
-    if not match:
-        return None
-    sss = int(match.group(1))
-    if sss == 997:
-        return 0.5
-    if sss >= 998:
-        return None
-    return float(sss)
-
-
 def fetch_ogimet_synop() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
     now = datetime.now(timezone.utc)
-    begin = (now - timedelta(hours=12)).strftime("%Y%m%d%H00")
     wmo_stations = [
         ("11930", "Lomnický štít", "Slowakije", "Hoge Tatra", 49.195, 20.213, 2635),
         ("12650", "Kasprowy Wierch", "Polen", "Tatra", 49.232, 19.982, 1991),
@@ -936,32 +1043,24 @@ def fetch_ogimet_synop() -> List[SnowObservation]:
     for idx, (wmo, name, country, region, lat, lng, alt) in enumerate(wmo_stations):
         if idx > 0:
             time.sleep(0.3)
-        try:
-            resp = SESSION.get("https://www.ogimet.com/cgi-bin/getsynop", params={"block": wmo, "begin": begin}, timeout=12)
-            if resp.status_code != 200:
-                continue
-            for line in reversed([ln for ln in resp.text.splitlines() if ln.startswith(wmo)]):
-                snow_cm = parse_synop_snow_cm(line)
-                if snow_cm is not None:
-                    obs_list.append(
-                        SnowObservation(
-                            station_id=f"synop-{wmo}",
-                            name=name,
-                            country=country,
-                            region=region,
-                            lat=lat,
-                            lng=lng,
-                            altitude=alt,
-                            snow_depth_cm=snow_cm,
-                            measured_at=now,
-                            source="SYNOP via OGIMET",
-                            source_url="https://www.ogimet.com",
-                            license="WMO Open SYNOP",
-                        )
-                    )
-                    break
-        except Exception:
-            continue
+        snow_cm = fetch_single_ogimet_snow_cm(wmo, hours_back=12)
+        if snow_cm is not None:
+            obs_list.append(
+                SnowObservation(
+                    station_id=f"synop-{wmo}",
+                    name=name,
+                    country=country,
+                    region=region,
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=snow_cm,
+                    measured_at=now,
+                    source="SYNOP via OGIMET",
+                    source_url="https://www.ogimet.com",
+                    license="WMO Open SYNOP",
+                )
+            )
     log.info("OGIMET SYNOP: %d stations opgehaald", len(obs_list))
     return obs_list
 
@@ -983,7 +1082,11 @@ def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, s
 
 
 def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
-    """Haalt historische Oostenrijkse dagwaarden (klima-v2-1d, 'schnee') op vanaf 1880-01-01."""
+    """
+    Haalt historische Oostenrijkse dagwaarden (klima-v2-1d) op vanaf 1880-01-01.
+    Detecteert de juiste sneeuwhoogte-parameter(s) (zoals 'sh' en 'sh_manu') direct
+    uit de GeoSphere-metadata en haalt per kleine batch op binnen de API-limieten.
+    """
     total_rows = 0
     meta_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata"
     data_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d"
@@ -992,67 +1095,110 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     try:
         meta_resp = SESSION.get(meta_url, timeout=HTTP_TIMEOUT)
         meta_resp.raise_for_status()
-        klima_stations = meta_resp.json().get("stations", [])
+        meta_json = meta_resp.json()
 
-        live_candidates = conn.execute(
+        # Detecteer automatisch de sneeuwhoogte-parameters in klima-v2-1d
+        param_meta = {p["name"]: p for p in meta_json.get("parameters", []) if "name" in p}
+        snow_params: List[str] = []
+        for candidate in ("sh", "sh_manu", "schnee", "schneehoehe"):
+            if candidate in param_meta:
+                snow_params.append(candidate)
+        if not snow_params:
+            for pname, pinfo in param_meta.items():
+                desc = f"{pinfo.get('long_name', '')} {pinfo.get('desc', '')}".lower()
+                if "schneeh" in desc and "neu" not in desc:
+                    snow_params.append(pname)
+        if not snow_params:
+            log.warning("GeoSphere klima-v2-1d: geen sneeuwhoogte-parameter gevonden in metadata")
+            return 0
+
+        log.info("GeoSphere klima-v2-1d sneeuwparameters gedetecteerd: %s", snow_params)
+
+        klima_stations = meta_json.get("stations", [])
+        live_austria = conn.execute(
             "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk'"
         ).fetchall()
 
-        klima_to_live: Dict[str, str] = {}
-        for ks in klima_stations:
-            kid = str(ks.get("id"))
-            k_lat = safe_float(ks.get("lat"))
-            k_lng = safe_float(ks.get("lon"))
-            k_alt = int(round(safe_float(ks.get("altitude")) or 0))
-            if k_lat is None or k_lng is None:
-                continue
-
-            best_id: Optional[str] = None
-            best_score = float("inf")
-            for sid, s_lat, s_lng, s_alt in live_candidates:
-                dist = haversine_km(k_lat, k_lng, float(s_lat), float(s_lng))
+        # Koppel elk live Oostenrijks station aan de 1 à 2 dichtstbijzijnde KLIMA-stations
+        klima_to_live: Dict[str, List[str]] = {}
+        for sid, s_lat, s_lng, s_alt in live_austria:
+            scored: List[Tuple[float, str]] = []
+            for ks in klima_stations:
+                kid = str(ks.get("id"))
+                k_lat = safe_float(ks.get("lat"))
+                k_lng = safe_float(ks.get("lon"))
+                k_alt = int(round(safe_float(ks.get("altitude")) or 0))
+                if k_lat is None or k_lng is None:
+                    continue
+                dist = haversine_km(float(s_lat), float(s_lng), k_lat, k_lng)
                 alt_diff = abs(int(s_alt) - k_alt)
-                if dist <= 12.0 and alt_diff <= 450:
-                    score = dist + (alt_diff / 250.0)
-                    if score < best_score:
-                        best_score = score
-                        best_id = sid
-            if best_id:
-                klima_to_live[kid] = best_id
+                if dist <= 8.0 and alt_diff <= 350:
+                    scored.append((dist + alt_diff / 250.0, kid))
+            scored.sort(key=lambda x: x[0])
+            for _, kid in scored[:2]:
+                klima_to_live.setdefault(kid, []).append(sid)
 
         matched_kids = list(klima_to_live.keys())
-        log.info("GeoSphere archief: %d KLIMA-stations gekoppeld aan Oostenrijkse live stations", len(matched_kids))
+        log.info("GeoSphere archief: %d KLIMA-stations geselecteerd voor %d live stations", len(matched_kids), len(live_austria))
 
-        for i in range(0, len(matched_kids), 10):
-            batch_ids = matched_kids[i : i + 10]
-            resp = SESSION.get(
-                data_url,
-                params={
-                    "parameters": "schnee",
-                    "station_ids": ",".join(batch_ids),
-                    "start": "1880-01-01",
-                    "end": today_str,
-                },
-                timeout=60,
-            )
-            if resp.status_code != 200:
-                continue
-            payload = resp.json()
-            dates = [t[:10] for t in payload.get("timestamps", [])]
-            batch_insert: List[Tuple[str, str, float]] = []
-            for feat in payload.get("features", []):
-                props = feat.get("properties", {})
-                target_sid = klima_to_live.get(str(props.get("station")))
-                if not target_sid:
+        error_logs = 0
+        for i in range(0, len(matched_kids), 3):
+            batch_ids = matched_kids[i : i + 3]
+            try:
+                resp = SESSION.get(
+                    data_url,
+                    params={
+                        "parameters": ",".join(snow_params),
+                        "station_ids": ",".join(batch_ids),
+                        "start": "1880-01-01",
+                        "end": today_str,
+                    },
+                    timeout=60,
+                )
+                if resp.status_code != 200:
+                    if error_logs < 5:
+                        log.warning("GeoSphere archief batch HTTP %d: %s", resp.status_code, resp.text[:180])
+                        error_logs += 1
                     continue
-                vals = props.get("parameters", {}).get("schnee", {}).get("data", [])
-                for d_str, v in zip(dates, vals):
-                    cm = safe_float(v)
-                    if cm is not None and 0 <= cm <= 900:
-                        batch_insert.append((target_sid, d_str, round(cm, 1)))
-            total_rows += insert_daily_history_batch(conn, batch_insert)
+                payload = resp.json()
+                dates = [t[:10] for t in payload.get("timestamps", [])]
+                batch_insert: List[Tuple[str, str, float]] = []
+
+                for feat in payload.get("features", []):
+                    props = feat.get("properties", {})
+                    kid = str(props.get("station"))
+                    target_sids = klima_to_live.get(kid, [])
+                    if not target_sids:
+                        continue
+                    f_params = props.get("parameters", {})
+                    # Combineer alle gevonden sneeuwparameters per dag (bijv. sh + sh_manu)
+                    day_best: Dict[str, float] = {}
+                    for pname in snow_params:
+                        p_obj = f_params.get(pname, {})
+                        unit = str(p_obj.get("unit", "cm")).strip().lower()
+                        factor = 100.0 if unit == "m" else 1.0
+                        vals = p_obj.get("data", [])
+                        for d_str, v in zip(dates, vals):
+                            cm = safe_float(v)
+                            if cm is None:
+                                continue
+                            cm_val = round(cm * factor, 1)
+                            if 0 <= cm_val <= 900:
+                                if d_str not in day_best or cm_val > day_best[d_str]:
+                                    day_best[d_str] = cm_val
+
+                    for target_sid in target_sids:
+                        for d_str, cm_val in day_best.items():
+                            batch_insert.append((target_sid, d_str, cm_val))
+
+                total_rows += insert_daily_history_batch(conn, batch_insert)
+                time.sleep(0.1)
+            except Exception as exc:
+                if error_logs < 5:
+                    log.warning("GeoSphere batch fout: %s", exc)
+                    error_logs += 1
     except Exception as exc:
-        log.warning("GeoSphere archief-batch fout: %s", exc)
+        log.warning("GeoSphere archief-backfill fout: %s", exc)
 
     log.info("GeoSphere Austria archief-backfill (1880+): %d dagwaarden verwerkt", total_rows)
     return total_rows
@@ -1061,23 +1207,29 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
 def backfill_dwd_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
-    wmo_to_dwd_id = {
-        "dwd-10961": "05792", "dwd-10980": "05467", "dwd-10948": "03730",
-        "dwd-10962": "02290", "dwd-10946": "02559", "dwd-10908": "01346",
-        "dwd-10791": "01832", "dwd-10427": "02483", "dwd-10453": "00722",
-        "dwd-10578": "01358",
-    }
+    live_de = conn.execute(
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Duitsland'"
+    ).fetchall()
+
     try:
         idx_resp = SESSION.get(hist_index_url, timeout=HTTP_TIMEOUT)
         idx_resp.raise_for_status()
         idx_html = idx_resp.text
-        for sid, dwd5 in wmo_to_dwd_id.items():
+        for wmo, dwd5, _, _, lat, lng, alt in KEY_DWD_STATIONS:
+            sid = f"dwd-{wmo}"
             match = re.search(rf'href="(tageswerte_KL_{dwd5}_[^"]+_hist\.zip)"', idx_html)
             if not match:
                 continue
             zresp = SESSION.get(hist_index_url + match.group(1), timeout=35)
             if zresp.status_code != 200:
                 continue
+
+            # Koppel archief aan dwd-{wmo} én aan nabijgelegen Duitse stations (bijv. Zugspitzplatt)
+            target_sids = {sid}
+            for l_sid, l_lat, l_lng, l_alt in live_de:
+                if haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 6.0 and abs(int(l_alt) - alt) <= 500:
+                    target_sids.add(l_sid)
+
             batch: List[Tuple[str, str, float]] = []
             with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
                 prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_tag_")]
@@ -1089,7 +1241,10 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
                         d_raw = row_u.get("MESS_DATUM", "")
                         cm = safe_float(row_u.get("SHK_TAG"))
                         if len(d_raw) == 8 and cm is not None and 0 <= cm <= 900:
-                            batch.append((sid, f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}", round(cm, 1)))
+                            iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+                            cm_r = round(cm, 1)
+                            for t_sid in target_sids:
+                                batch.append((t_sid, iso_d, cm_r))
             total_rows += insert_daily_history_batch(conn, batch)
         log.info("DWD CDC archief-backfill: %d dagwaarden verwerkt", total_rows)
     except Exception as exc:
@@ -1098,14 +1253,30 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
 
 
 def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
+    """
+    Haalt historische MeteoSwiss dagreeksen (1931+) op voor alle 9 bergstations
+    en koppelt die ook aan nabijgelegen live WSL/SLF-stations (zoals Weissfluhjoch).
+    """
     total_rows = 0
-    for (sid,) in conn.execute("SELECT station_id FROM stations WHERE station_id LIKE 'meteoswiss-%'").fetchall():
-        abbr = sid.replace("meteoswiss-", "")
-        hist_url = f"https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{abbr}/ogd-smn_{abbr}_d_historical.csv"
+    live_ch = conn.execute(
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Zwitserland'"
+    ).fetchall()
+
+    for abbr, _, _, lat, lng, alt in METEOSWISS_STATIONS:
+        low = abbr.lower()
+        sid = f"meteoswiss-{low}"
+        hist_url = f"https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/{low}/ogd-smn_{low}_d_historical.csv"
         try:
             resp = SESSION.get(hist_url, timeout=20)
             if resp.status_code != 200:
                 continue
+
+            # Koppel aan meteoswiss-{low} én aan nabijgelegen SLF-meetpunten (binnen 4 km en 250 m hoogte)
+            target_sids = {sid}
+            for l_sid, l_lat, l_lng, l_alt in live_ch:
+                if haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 4.0 and abs(int(l_alt) - alt) <= 250:
+                    target_sids.add(l_sid)
+
             batch: List[Tuple[str, str, float]] = []
             for row in csv.DictReader(io.StringIO(resp.text), delimiter=";"):
                 cm = safe_float(row.get("hto000d0") or row.get("htoautd0"))
@@ -1114,13 +1285,16 @@ def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
                     continue
                 try:
                     dt = datetime.strptime(ts_str.split()[0], "%d.%m.%Y")
-                    batch.append((sid, dt.strftime("%Y-%m-%d"), round(cm, 1)))
+                    iso_d = dt.strftime("%Y-%m-%d")
+                    cm_r = round(cm, 1)
+                    for t_sid in target_sids:
+                        batch.append((t_sid, iso_d, cm_r))
                 except ValueError:
                     continue
             total_rows += insert_daily_history_batch(conn, batch)
         except Exception:
             continue
-    log.info("MeteoSwiss archief-backfill: %d dagwaarden verwerkt", total_rows)
+    log.info("MeteoSwiss archief-backfill (incl. SLF-koppeling): %d dagwaarden verwerkt", total_rows)
     return total_rows
 
 
@@ -1189,6 +1363,35 @@ def lookup_week_snow_cm(by_date: Dict[str, int], year: int, month: int, day: int
         if val is not None:
             return val
     return None
+
+
+def compute_delta_cm(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float, hours: int) -> Tuple[int, int]:
+    target = (latest_ts - timedelta(hours=hours)).isoformat()
+    row = conn.execute(
+        """
+        SELECT snow_depth_cm FROM measurements
+        WHERE station_id = ? AND measured_at <= ?
+        ORDER BY measured_at DESC LIMIT 1
+        """,
+        (station_id, target),
+    ).fetchone()
+    if not row:
+        return 0, 0
+    diff = round(latest_cm - float(row[0]))
+    return (max(0, diff), min(0, diff))
+
+
+def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float) -> List[int]:
+    trend: List[int] = []
+    for days_ago in range(6, 0, -1):
+        day_str = (latest_ts - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+        row = conn.execute(
+            "SELECT snow_depth_cm FROM daily_history WHERE station_id = ? AND obs_date = ?",
+            (station_id, day_str),
+        ).fetchone()
+        trend.append(int(round(row[0])) if row else int(round(latest_cm)))
+    trend.append(int(round(latest_cm)))
+    return trend
 
 
 def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[str, Any]:
@@ -1295,13 +1498,24 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     for r in rows:
         sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, temp_c = r
         ts = datetime.fromisoformat(measured_at_str)
+        calc_new24, melt24 = compute_delta_cm(conn, sid, ts, depth_cm, 24)
+        calc_new48, _ = compute_delta_cm(conn, sid, ts, depth_cm, 48)
+        calc_new72, _ = compute_delta_cm(conn, sid, ts, depth_cm, 72)
+        new24 = int(round(new_24h_reported)) if new_24h_reported is not None else calc_new24
+        trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
+
+        tmax_row = conn.execute(
+            "SELECT MAX(temp_c) FROM measurements WHERE station_id = ? AND measured_at >= ?",
+            (sid, (ts - timedelta(hours=24)).isoformat()),
+        ).fetchone()
+        temp_24h_max = round(float(tmax_row[0]), 1) if tmax_row and tmax_row[0] is not None else (round(float(temp_c), 1) if temp_c is not None else -1.0)
+
         rec_row = conn.execute("SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? ORDER BY snow_depth_cm DESC LIMIT 1", (sid,)).fetchone()
         hist_meta = export_station_history(conn, sid)
         if hist_meta.get("winterCount", 0) > 0:
             stations_with_winters += 1
         source_label = f"{source} ({lic})" if lic else source
         source_counts[source_label] = source_counts.get(source_label, 0) + 1
-        trend7d = [int(round(depth_cm))] * 7
         stations_out.append(
             {
                 "id": sid, "name": name, "skiArea": ski_area, "country": country,
@@ -1309,11 +1523,11 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "source": source_label, "sourceUrl": source_url, "measuredAt": measured_at_str,
                 "lat": round(float(lat), 5), "lng": round(float(lng), 5), "altitude": int(alt),
                 "snowDepth": int(round(depth_cm)),
-                "new24h": int(round(new_24h_reported)) if new_24h_reported is not None else 0,
-                "new48h": int(round(new_24h_reported)) if new_24h_reported is not None else 0,
-                "new72h": int(round(new_24h_reported)) if new_24h_reported is not None else 0,
-                "temp24hMax": round(float(temp_c), 1) if temp_c is not None else -1.0,
-                "melt24h": 0,
+                "new24h": max(0, new24),
+                "new48h": max(0, calc_new48, new24),
+                "new72h": max(0, calc_new72, calc_new48, new24),
+                "temp24hMax": temp_24h_max,
+                "melt24h": melt24,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
                 "recordDate": rec_row[1] if rec_row else ts.strftime("%Y-%m-%d"),
                 "trend7d": trend7d,
@@ -1336,11 +1550,9 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     log.info("Export voltooid: %s (%d stations, %d met archiefwinters)", out_file, len(stations_out), stations_with_winters)
 
-    ids = {s["id"] for s in stations_out}
-    for check_id in ("dwd-10961", "meteoswiss-wfj"):
-        log.info("Check %s in current.json: %s", check_id, check_id in ids)
-    sonnblick = [s for s in stations_out if "sonnblick" in s["name"].lower()]
-    log.info("Check Sonnblick in current.json: %s", [s["id"] for s in sonnblick])
+    for label, needle in (("Zugspitze", "zugspitz"), ("Weissfluhjoch", "weissfluhjoch"), ("Sonnblick", "sonnblick")):
+        found = [(s["id"], s["historyMeta"].get("winterCount", 0)) for s in stations_out if needle in s["name"].lower() or s["id"] == "dwd-10961" and label == "Zugspitze"]
+        log.info("Check %s (id, aantal winters): %s", label, found)
 
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
