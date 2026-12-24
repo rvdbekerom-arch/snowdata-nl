@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.7)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.8)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.7 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/1.8 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -222,15 +222,43 @@ def safe_float(val: Any) -> Optional[float]:
     if val is None:
         return None
     s = str(val).strip().replace(",", ".")
-    if not s or s.lower() in {"nan", "none", "null", "-", "--", "-999", "-999.0", "-999.00", "///"}:
+    if not s or s.lower() in {"nan", "none", "null", "-", "--", "-777", "-999", "-999.0", "-999.00", "///"}:
         return None
     try:
         f = float(s)
-        if math.isnan(f) or math.isinf(f) or f <= -900:
+        if math.isnan(f) or math.isinf(f) or f <= -700:
             return None
         return f
     except ValueError:
         return None
+
+
+def sanitize_reported_new24(
+    reported_cm: Optional[float],
+    depth_cm: float,
+    prev_24h_cm: Optional[float] = None,
+) -> Optional[float]:
+    """
+    Keurt onmogelijke of tegenstrijdige 24u-nieuwe-sneeuwwaarden af
+    (bijv. +160 cm bij een totaal sneeuwdek van 0 cm).
+    """
+    if reported_cm is None:
+        return None
+    if reported_cm < -150:
+        return None
+    if reported_cm < 0:
+        return 0.0
+    if depth_cm < 1.0:
+        return 0.0
+    if reported_cm > 150.0:
+        return None
+    if reported_cm > depth_cm + 5.0:
+        return None
+    if prev_24h_cm is not None:
+        net_gain = max(0.0, depth_cm - prev_24h_cm)
+        if reported_cm > 25.0 and reported_cm > (net_gain * 2.5 + 20.0):
+            return None
+    return round(reported_cm, 1)
 
 
 def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -323,6 +351,30 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
+    """Ruimt eerdere uitschieters en onmogelijke 24u-waarden uit de gecachete SQLite-database op."""
+    del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
+    del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
+    fix_n = conn.execute(
+        """
+        UPDATE measurements
+        SET new_24h_cm = NULL
+        WHERE new_24h_cm IS NOT NULL AND (
+            new_24h_cm < -150
+            OR new_24h_cm > 150
+            OR new_24h_cm > snow_depth_cm + 5
+            OR (snow_depth_cm < 1 AND new_24h_cm > 0)
+        )
+        """
+    ).rowcount
+    conn.commit()
+    if del_m or del_h or fix_n:
+        log.info(
+            "Database-opschoning: %d foutieve metingen verwijderd, %d archiefwaarden verwijderd, %d onmogelijke 24u-waarden opgeschoond",
+            del_m, del_h, fix_n,
+        )
+
+
 def store_observations(conn: sqlite3.Connection, observations: List[SnowObservation]) -> int:
     stored = 0
     skipped_jump = 0
@@ -343,6 +395,13 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             skipped_jump += 1
             log.info("Sprongfilter: %s overgeslagen (%.1f -> %.1f cm)", obs.station_id, float(prev[0]), obs.snow_depth_cm)
             continue
+
+        clean_new24 = sanitize_reported_new24(obs.new_24h_cm, obs.snow_depth_cm)
+        if obs.new_24h_cm is not None and clean_new24 is None:
+            log.info(
+                "24u-filter: onrealistische waarde bij %s afgekeurd (nieuw=%.1f cm bij totaal=%.1f cm)",
+                obs.station_id, obs.new_24h_cm, obs.snow_depth_cm,
+            )
 
         ski_area = match_ski_area(obs.lat, obs.lng)
         ts_iso = obs.measured_at.astimezone(timezone.utc).isoformat()
@@ -371,7 +430,7 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             INSERT OR REPLACE INTO measurements (station_id, measured_at, snow_depth_cm, new_24h_cm, temp_c)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (obs.station_id, ts_iso, round(obs.snow_depth_cm, 1), obs.new_24h_cm, obs.temp_c),
+            (obs.station_id, ts_iso, round(obs.snow_depth_cm, 1), clean_new24, obs.temp_c),
         )
         conn.execute(
             """
@@ -466,7 +525,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
                     lng=float(meta["lon"]),
                     altitude=int(round(meta.get("elevation") or 0)),
                     snow_depth_cm=hs,
-                    new_24h_cm=safe_float(row.get("HN_1D")),
+                    new_24h_cm=sanitize_reported_new24(safe_float(row.get("HN_1D")), hs),
                     measured_at=ts,
                     source="WSL/SLF (IMIS / White Risk)",
                     source_url="https://www.slf.ch/en/snow-maps/",
@@ -503,7 +562,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
                     lng=float(meta["lon"]),
                     altitude=int(round(meta.get("elevation") or 0)),
                     snow_depth_cm=hs,
-                    new_24h_cm=safe_float(row.get("HN_1D")),
+                    new_24h_cm=sanitize_reported_new24(safe_float(row.get("HN_1D")), hs),
                     measured_at=ts,
                     source="WSL/SLF (Study Plots / White Risk)",
                     source_url="https://www.slf.ch/en/snow-maps/",
@@ -593,7 +652,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     lng=float(coords[0]),
                     altitude=int(round(coords[2] if len(coords) > 2 else (props.get("elevation") or 0))),
                     snow_depth_cm=hs,
-                    new_24h_cm=safe_float(props.get("HSD24")),
+                    new_24h_cm=sanitize_reported_new24(safe_float(props.get("HSD24")), hs),
                     temp_c=safe_float(props.get("LT")),
                     measured_at=ts,
                     source=src,
@@ -671,7 +730,7 @@ def fetch_aineva_italy() -> List[SnowObservation]:
                         lng=lng,
                         altitude=int(round(safe_float(props.get("quota") or props.get("elevation")) or 0)),
                         snow_depth_cm=hs,
-                        new_24h_cm=safe_float(props.get("hn") or props.get("HN")),
+                        new_24h_cm=sanitize_reported_new24(safe_float(props.get("hn") or props.get("HN")), hs),
                         measured_at=datetime.now(timezone.utc),
                         source="AINEVA / ARPA Piemonte",
                         source_url="https://www.aineva.it",
@@ -1324,10 +1383,11 @@ def compute_delta_cm(
     latest_ts: datetime,
     latest_cm: float,
     hours: int,
-) -> Tuple[int, int]:
+) -> Tuple[int, int, Optional[float]]:
     """
     Berekent het sneeuwverschil over 24u/48u/72u op basis van uurmetingen,
     met fallback op daily_history (dezelfde reeks als de 7-dagen grafiek).
+    Geeft (nieuw_cm, dooi_cm, vorige_cm) terug.
     """
     target = (latest_ts - timedelta(hours=hours)).isoformat()
     row = conn.execute(
@@ -1357,12 +1417,13 @@ def compute_delta_cm(
             prev_cm = float(hist_row[0])
 
     if prev_cm is None:
-        return 0, 0
+        return 0, 0, None
 
     diff = round(latest_cm - prev_cm)
-    if abs(diff) > 250:
-        return 0, 0
-    return (max(0, diff), min(0, diff))
+    max_abs = 150 if hours <= 24 else (200 if hours <= 48 else 250)
+    if abs(diff) > max_abs:
+        return 0, 0, prev_cm
+    return (max(0, diff), min(0, diff), prev_cm)
 
 
 def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float) -> List[Optional[int]]:
@@ -1483,10 +1544,18 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     for r in rows:
         sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, temp_c = r
         ts = datetime.fromisoformat(measured_at_str)
-        calc_new24, melt24 = compute_delta_cm(conn, sid, ts, depth_cm, 24)
-        calc_new48, _ = compute_delta_cm(conn, sid, ts, depth_cm, 48)
-        calc_new72, _ = compute_delta_cm(conn, sid, ts, depth_cm, 72)
-        new24 = int(round(new_24h_reported)) if new_24h_reported is not None and abs(new_24h_reported) <= 250 else calc_new24
+        calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24)
+        calc_new48, _, _ = compute_delta_cm(conn, sid, ts, depth_cm, 48)
+        calc_new72, _, _ = compute_delta_cm(conn, sid, ts, depth_cm, 72)
+
+        valid_reported = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
+        if depth_cm < 1.0:
+            new24, new48, new72 = 0, 0, 0
+        else:
+            new24 = int(round(valid_reported)) if valid_reported is not None else calc_new24
+            new48 = max(0, calc_new48)
+            new72 = max(0, calc_new72)
+
         trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
 
         tmax_row = conn.execute(
@@ -1509,8 +1578,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "lat": round(float(lat), 5), "lng": round(float(lng), 5), "altitude": int(alt),
                 "snowDepth": int(round(depth_cm)),
                 "new24h": max(0, new24),
-                "new48h": max(0, calc_new48),
-                "new72h": max(0, calc_new72),
+                "new48h": max(0, new48),
+                "new72h": max(0, new72),
                 "temp24hMax": temp_24h_max,
                 "melt24h": melt24,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
@@ -1538,6 +1607,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     conn = init_db(DB_PATH)
+    cleanup_invalid_db_rows(conn)
+
     all_obs: List[SnowObservation] = []
     for fn in (
         fetch_geosphere_austria,
