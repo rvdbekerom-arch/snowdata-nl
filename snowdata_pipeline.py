@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.0)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.1)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
-  - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d met automatische parameterdetectie)
+  - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d)
   - WSL/SLF Zwitserland (IMIS + Study Plots)
-  - MeteoSwiss (OGD SMN CSV + nabijheidskoppeling archief aan SLF-stations)
+  - MeteoSwiss (OGD SMN CSV + nabijheidskoppeling archief)
   - avalanche.report (LWD / AINEVA / ARSO / Bayern)
   - ARSO Slovenië (direct XML)
   - AINEVA / ARPA Piemonte (aanvullend)
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/2.0 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/2.1 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -74,6 +74,50 @@ COUNTRY_FLAGS = {
     "Roemenië": "🇷🇴",
     "Bulgarije": "🇧🇬",
 }
+
+ACRONYM_MAP = {
+    "slf": "SLF",
+    "imis": "IMIS",
+    "dwd": "DWD",
+    "wmo": "WMO",
+    "ogd": "OGD",
+    "lwd": "LWD",
+    "arso": "ARSO",
+    "aineva": "AINEVA",
+    "smhi": "SMHI",
+    "fmi": "FMI",
+    "ehyd": "eHYD",
+}
+
+SMALL_WORDS_NL = {"van", "de", "der", "den", "ten", "ter", "am", "an", "auf", "bei", "im", "in", "und", "sur", "les", "la", "du", "des"}
+
+# (plaatsnaam in het dal, lat, lng, max_straal_km)
+VALLEY_TOWNS_REF: List[Tuple[str, float, float, float]] = [
+    ("Rauris / Kolm Saigurn", 47.054, 12.957, 8.0),
+    ("St. Anton am Arlberg", 47.131, 10.231, 10.0),
+    ("Sölden", 46.965, 10.975, 12.0),
+    ("St. Leonhard im Pitztal", 46.926, 10.878, 12.0),
+    ("Schladming", 47.470, 13.619, 12.0),
+    ("Obertauern", 47.251, 13.558, 10.0),
+    ("Ischgl", 46.979, 10.319, 10.0),
+    ("Kitzbühel", 47.426, 12.369, 10.0),
+    ("Innsbruck", 47.269, 11.404, 10.0),
+    ("Davos", 46.818, 9.835, 10.0),
+    ("Zermatt", 45.980, 7.749, 10.0),
+    ("Engelberg", 46.791, 8.393, 10.0),
+    ("Airolo / Quinto", 46.528, 8.609, 12.0),
+    ("Hasliberg / Meiringen", 46.735, 8.198, 10.0),
+    ("Chamonix", 45.923, 6.869, 10.0),
+    ("Val Thorens", 45.298, 6.580, 10.0),
+    ("Tignes", 45.451, 6.878, 10.0),
+    ("Cortina d'Ampezzo", 46.535, 11.870, 14.0),
+    ("Livigno", 46.538, 10.135, 10.0),
+    ("Garmisch-Partenkirchen", 47.421, 10.985, 12.0),
+    ("Oberstdorf", 47.399, 10.276, 10.0),
+    ("Bohinjska Bistrica", 46.263, 13.838, 12.0),
+    ("Åre", 63.400, 13.080, 14.0),
+    ("Levi", 67.804, 24.808, 12.0),
+]
 
 SKI_AREAS_REF: List[Tuple[str, float, float, float]] = [
     ("Schladming-Dachstein", 47.470, 13.619, 12.0),
@@ -245,15 +289,62 @@ def parse_iso_utc(ts_raw: Any) -> datetime:
         return datetime.now(timezone.utc)
 
 
+def format_station_name(raw_name: str) -> str:
+    """Maakt stationsnamen eenduidig zonder schreeuwende hoofdletters."""
+    cleaned = re.sub(r"\s+", " ", (raw_name or "").strip())
+    if not cleaned:
+        return "Onbekend meetpunt"
+
+    def _cap_part(part: str, is_first: bool) -> str:
+        low = part.lower()
+        if low in ACRONYM_MAP:
+            return ACRONYM_MAP[low]
+        if part.isupper() and len(part) <= 4 and not is_first:
+            return part
+        if not is_first and low in SMALL_WORDS_NL:
+            return low
+        return low.capitalize()
+
+    tokens = re.split(r"(\s+|/|-|\(|\))", cleaned)
+    out: List[str] = []
+    seen_word = False
+    for tok in tokens:
+        if not tok or re.match(r"^(\s+|/|-|\(|\))$", tok):
+            out.append(tok)
+            continue
+        if tok.isupper() or tok.islower():
+            out.append(_cap_part(tok, not seen_word))
+        else:
+            out.append(tok)
+        seen_word = True
+    return "".join(out).strip()
+
+
+def format_region_name(raw_region: Optional[str], country: str) -> str:
+    cleaned = re.sub(r"\s+", " ", (raw_region or "").strip())
+    if not cleaned:
+        return country
+    if len(cleaned) <= 3 and cleaned.isupper():
+        return cleaned
+    return format_station_name(cleaned)
+
+
+def match_valley_town(lat: float, lng: float) -> Optional[str]:
+    best_name: Optional[str] = None
+    best_dist = float("inf")
+    for town, t_lat, t_lng, max_km in VALLEY_TOWNS_REF:
+        d = haversine_km(lat, lng, t_lat, t_lng)
+        if d <= max_km and d < best_dist:
+            best_dist = d
+            best_name = town
+    return best_name
+
+
 def sanitize_reported_new24(
     reported_cm: Optional[float],
     depth_cm: float,
     prev_24h_cm: Optional[float] = None,
 ) -> Optional[float]:
-    """
-    Keurt onmogelijke of tegenstrijdige 24u-nieuwe-sneeuwwaarden af
-    (bijv. +160 cm bij een totaal sneeuwdek van 0 cm).
-    """
     if reported_cm is None:
         return None
     if reported_cm < -150:
@@ -368,10 +459,6 @@ def init_db(db_path: Path) -> sqlite3.Connection:
 
 
 def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
-    """
-    Ruimt uitschieters, onmogelijke 24u-waarden en vervuilde recente proxy-archiefwaarden
-    (zoals buurstation-waarden op lwd-*/slf-* in de afgelopen 14 dagen) op uit snowdata.db.
-    """
     del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     fix_n = conn.execute(
@@ -439,16 +526,11 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
         ).fetchone()
         if prev is not None and abs(obs.snow_depth_cm - float(prev[0])) > max_jump:
             skipped_jump += 1
-            log.info("Sprongfilter: %s overgeslagen (%.1f -> %.1f cm)", obs.station_id, float(prev[0]), obs.snow_depth_cm)
             continue
 
         clean_new24 = sanitize_reported_new24(obs.new_24h_cm, obs.snow_depth_cm)
-        if obs.new_24h_cm is not None and clean_new24 is None:
-            log.info(
-                "24u-filter: onrealistische waarde bij %s afgekeurd (nieuw=%.1f cm bij totaal=%.1f cm)",
-                obs.station_id, obs.new_24h_cm, obs.snow_depth_cm,
-            )
-
+        clean_name = format_station_name(obs.name)
+        clean_region = format_region_name(obs.region, obs.country)
         ski_area = match_ski_area(obs.lat, obs.lng)
         ts_iso = obs.measured_at.astimezone(timezone.utc).isoformat()
         day_iso = obs.measured_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
@@ -467,7 +549,7 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
                 license = excluded.license
             """,
             (
-                obs.station_id, obs.name, ski_area, obs.country, obs.region,
+                obs.station_id, clean_name, ski_area, obs.country, clean_region,
                 obs.lat, obs.lng, obs.altitude, obs.source, obs.source_url, obs.license,
             ),
         )
@@ -556,7 +638,6 @@ def fetch_geosphere_austria() -> List[SnowObservation]:
 def fetch_slf_switzerland() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
     now = datetime.now(timezone.utc)
-
     try:
         st_meta = {s["code"]: s for s in SESSION.get("https://measurement-api.slf.ch/public/api/imis/stations", timeout=HTTP_TIMEOUT).json()}
         for row in SESSION.get("https://measurement-api.slf.ch/public/api/imis/daily-snow", timeout=HTTP_TIMEOUT).json():
@@ -566,8 +647,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
             if not meta or hs is None:
                 continue
             ts = parse_iso_utc(row.get("measure_date"))
-            is_fresh = (now - ts).total_seconds() <= 36 * 3600
-            raw_hn = safe_float(row.get("HN_1D")) if is_fresh else None
+            raw_hn = safe_float(row.get("HN_1D")) if (now - ts).total_seconds() <= 36 * 3600 else None
             obs_list.append(
                 SnowObservation(
                     station_id=f"slf-imis-{code.lower()}",
@@ -599,12 +679,11 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
             if not code or not meta or hs is None:
                 continue
             ts = parse_iso_utc(row.get("measure_date"))
-            is_fresh = (now - ts).total_seconds() <= 36 * 3600
-            raw_hn = safe_float(row.get("HN_1D")) if is_fresh else None
+            raw_hn = safe_float(row.get("HN_1D")) if (now - ts).total_seconds() <= 36 * 3600 else None
             obs_list.append(
                 SnowObservation(
                     station_id=f"slf-sp-{code.lower()}",
-                    name=f"{meta.get('label', code)} (Meetveld)",
+                    name=f"{meta.get('label', code)} (meetveld)",
                     country="Zwitserland",
                     region=meta.get("canton_code") or "Zwitserse Alpen",
                     lat=float(meta["lat"]),
@@ -942,10 +1021,7 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                 )
             )
             got_wmo.add(wmo)
-        else:
-            log.info("DWD %s (%s): geen actuele sneeuwwaarde via POI, CDC of SYNOP", wmo, name)
-
-    log.info("DWD Duitsland: %d stations opgehaald (%s)", len(obs_list), [o.station_id for o in obs_list])
+    log.info("DWD Duitsland: %d stations opgehaald", len(obs_list))
     return obs_list
 
 
@@ -1452,11 +1528,6 @@ def compute_delta_cm(
     latest_cm: float,
     hours: int,
 ) -> Tuple[int, int, Optional[float]]:
-    """
-    Berekent het sneeuwverschil over 24u/48u/72u op basis van eigen uurmetingen,
-    met fallback op eigen dagwaarden (origin IN ('live', 'own_archive')).
-    Vergelijkt NOOIT met gekoppelde buurstation-archieven (proxy_archive).
-    """
     target = (latest_ts - timedelta(hours=hours)).isoformat()
     min_ts = (latest_ts - timedelta(hours=hours + 18)).isoformat()
     row = conn.execute(
@@ -1497,7 +1568,6 @@ def compute_delta_cm(
 
 
 def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float) -> List[Optional[int]]:
-    """Geeft echte eigen dagwaarden terug met None voor ontbrekende dagen (nooit proxy-buurstations)."""
     trend: List[Optional[int]] = []
     for days_ago in range(6, 0, -1):
         day_str = (latest_ts - timedelta(days=days_ago)).strftime("%Y-%m-%d")
@@ -1523,14 +1593,22 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
     now = datetime.now(timezone.utc)
     current_winter_start = now.year if now.month >= 10 else now.year - 1
     if not rows:
-        return {"startYear": current_winter_start, "missing": [], "partial": [], "winterCount": 0}
+        return {
+            "startYear": current_winter_start,
+            "missing": [],
+            "partial": [],
+            "winterCount": 0,
+            "completeWinterCount": 0,
+            "partialWinterCount": 0,
+        }
 
     by_date = {r[0]: int(round(r[1])) for r in rows}
     first_year = int(rows[0][0][:4])
     winters_payload = []
     missing_years: List[int] = []
     partial_meta: List[Dict[str, Any]] = []
-    valid_winter_count = 0
+    complete_winter_count = 0
+    partial_winter_count = 0
 
     for y in range(first_year, current_winter_start):
         series: List[Optional[int]] = []
@@ -1550,8 +1628,11 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
             missing_years.append(y)
             winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-"})
         else:
-            valid_winter_count += 1
             status = "complete" if winter_core_points >= 30 else "partial"
+            if status == "complete":
+                complete_winter_count += 1
+            else:
+                partial_winter_count += 1
             peak = max(v for v in series if v is not None)
             peak_idx = series.index(peak)
             missing_info = None if status == "complete" else f"{35 - winter_core_points} winterweken ontbreken"
@@ -1587,7 +1668,14 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
         ),
         encoding="utf-8",
     )
-    return {"startYear": first_year, "missing": missing_years, "partial": partial_meta, "winterCount": valid_winter_count}
+    return {
+        "startYear": first_year,
+        "missing": missing_years,
+        "partial": partial_meta,
+        "winterCount": complete_winter_count + partial_winter_count,
+        "completeWinterCount": complete_winter_count,
+        "partialWinterCount": partial_winter_count,
+    }
 
 
 def export_current_json(conn: sqlite3.Connection) -> None:
@@ -1643,22 +1731,40 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
         rec_row = conn.execute("SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? ORDER BY snow_depth_cm DESC LIMIT 1", (sid,)).fetchone()
         hist_meta = export_station_history(conn, sid)
-        if hist_meta.get("winterCount", 0) > 0:
+        winter_count = int(hist_meta.get("winterCount", 0))
+        if winter_count > 0:
             stations_with_winters += 1
+
+        clean_name = format_station_name(name)
+        clean_region = format_region_name(region, country)
+        valley_town = match_valley_town(float(lat), float(lng))
+        melt_active = melt24 <= -2 and temp_24h_max >= 1.0
+
         source_label = f"{source} ({lic})" if lic else source
         source_counts[source_label] = source_counts.get(source_label, 0) + 1
         stations_out.append(
             {
-                "id": sid, "name": name, "skiArea": ski_area, "country": country,
-                "flag": COUNTRY_FLAGS.get(country, "🏔️"), "region": region or country,
-                "source": source_label, "sourceUrl": source_url, "measuredAt": measured_at_str,
-                "lat": round(float(lat), 5), "lng": round(float(lng), 5), "altitude": int(alt),
+                "id": sid,
+                "name": clean_name,
+                "skiArea": format_station_name(ski_area) if ski_area else None,
+                "valleyTown": valley_town,
+                "country": country,
+                "flag": COUNTRY_FLAGS.get(country, "🏔️"),
+                "region": clean_region,
+                "source": source_label,
+                "sourceUrl": source_url,
+                "measuredAt": measured_at_str,
+                "lat": round(float(lat), 5),
+                "lng": round(float(lng), 5),
+                "altitude": int(alt),
                 "snowDepth": int(round(depth_cm)),
                 "new24h": new24,
                 "new48h": new48,
                 "new72h": new72,
                 "temp24hMax": temp_24h_max,
                 "melt24h": melt24,
+                "meltActive": melt_active,
+                "hasHistory": winter_count > 0,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
                 "recordDate": rec_row[1] if rec_row else ts.strftime("%Y-%m-%d"),
                 "trend7d": trend7d,
