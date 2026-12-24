@@ -305,7 +305,7 @@
       <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-50 dark:bg-slate-800/60 uppercase font-bold text-slate-500">
-            <tr><th class="py-2 px-3">Dag</th><th class="py-2 px-3 text-right">Sneeuwhoogte</th><th class="py-2 px-3 text-right">Verschil</th><th class="py-2 px-3 text-right">Status</th></tr>
+            <tr><th class="py-2 px-3">Datum</th><th class="py-2 px-3 text-right">Sneeuwhoogte</th><th class="py-2 px-3 text-right">Verschil</th><th class="py-2 px-3 text-right">Status</th></tr>
           </thead>
           <tbody id="trendModalTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
         </table>
@@ -317,7 +317,7 @@
   <script>
     const SEASON_LABELS = ['1 okt','8 okt','15 okt','22 okt','29 okt','5 nov','12 nov','19 nov','26 nov','3 dec','10 dec','17 dec','24 dec','31 dec','7 jan','14 jan','21 jan','28 jan','4 feb','11 feb','18 feb','25 feb','4 mrt','11 mrt','18 mrt','25 mrt','1 apr','8 apr','15 apr','22 apr','29 apr','6 mei','13 mei','20 mei','27 mei','3 jun','10 jun','17 jun','24 jun','1 jul','8 jul','15 jul','22 jul','29 jul','5 aug','12 aug','19 aug','26 aug','2 sep','9 sep','16 sep','23 sep'];
     const SNOW_MONTHS = [{key:0,short:'Okt',startIdx:0,endIdx:4},{key:1,short:'Nov',startIdx:5,endIdx:8},{key:2,short:'Dec',startIdx:9,endIdx:13},{key:3,short:'Jan',startIdx:14,endIdx:17},{key:4,short:'Feb',startIdx:18,endIdx:21},{key:5,short:'Mrt',startIdx:22,endIdx:25},{key:6,short:'Apr',startIdx:26,endIdx:30},{key:7,short:'Mei',startIdx:31,endIdx:34},{key:8,short:'Jun',startIdx:35,endIdx:38},{key:9,short:'Jul',startIdx:39,endIdx:43},{key:10,short:'Aug',startIdx:44,endIdx:47},{key:11,short:'Sep',startIdx:48,endIdx:51}];
-    const DEMO_STATIONS = [{ id:'at-sonnblick', name:'Hoher Sonnblick', skiArea:null, country:'Oostenrijk', flag:'🇦🇹', region:'Hohe Tauern', source:'Demo', lat:47.054, lng:12.957, altitude:3106, snowDepth:272, new24h:21, new48h:39, new72h:56, temp24hMax:-9.8, melt24h:0, recordCm:620, recordDate:'1944', trend7d:[null,null,null,null,null,null,272], historyMeta:{startYear:1931,missing:[],partial:[]} }];
+    const DEMO_STATIONS = [{ id:'at-sonnblick', name:'Hoher Sonnblick', skiArea:null, country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg / Hohe Tauern', source:'Demo', lat:47.054, lng:12.957, altitude:3106, snowDepth:272, new24h:21, new48h:39, new72h:56, temp24hMax:-9.8, melt24h:0, recordCm:620, recordDate:'1944', trend7d:[null,null,null,null,null,null,272], historyMeta:{startYear:1931,missing:[],partial:[]} }];
     let STATIONS = [...DEMO_STATIONS];
     const HISTORY_CACHE = new Map();
     const nowSeason = (() => { const d = new Date(); const y = d.getMonth() >= 9 ? d.getFullYear() : d.getFullYear() - 1; return { y, label: `${y}/${String(y+1).slice(-2)}` }; })();
@@ -328,6 +328,28 @@
     const getPeriodNew = (st, p=state.period) => p==='48h'?Number(st.new48h||0):p==='72h'?Number(st.new72h||0):Number(st.new24h||0);
     const getStationWinterCount = st => typeof st?.historyMeta?.winterCount === 'number' ? st.historyMeta.winterCount : 0;
     const getMeltStatus = st => { const m=Number(st.melt24h||0), t=Number(st.temp24hMax??-1); return m<=-10&&t>=3?{label:`Sterke dooi (${m} cm)`,strong:true}:m<=-2&&t>=1?{label:`Dooi (${m} cm)`,strong:false}:null; };
+
+    function formatLocationLabel(st) {
+      const region = (st.region || '').trim();
+      const country = (st.country || '').trim();
+      if (region && country && region.toLowerCase() !== country.toLowerCase()) {
+        return `${region}, ${country}`;
+      }
+      return country || region || 'Europa';
+    }
+
+    function buildLast7DayLabels(measuredAtStr) {
+      const base = measuredAtStr ? new Date(measuredAtStr) : new Date();
+      const anchor = Number.isNaN(base.getTime()) ? new Date() : base;
+      const labels = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(anchor);
+        d.setDate(anchor.getDate() - i);
+        const formatted = d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+        labels.push(i === 0 ? `${formatted} (nu)` : formatted);
+      }
+      return labels;
+    }
 
     async function tryLoadLiveData() {
       try {
@@ -363,9 +385,9 @@
       const d = [...STATIONS].sort((a,b)=>b.snowDepth-a.snowDepth)[0];
       const n = [...STATIONS].sort((a,b)=>getPeriodNew(b)-getPeriodNew(a))[0];
       const s = (STATIONS.filter(x=>x.skiArea).length?STATIONS.filter(x=>x.skiArea):STATIONS).sort((a,b)=>b.snowDepth-a.snowDepth)[0];
-      kpiMaxDepthVal.textContent=`${d.snowDepth} cm`; kpiMaxDepthAlt.textContent=`${d.altitude} m`; kpiMaxDepthStation.textContent=`${d.flag} ${d.name}`; kpiMaxDepthSki.textContent=d.skiArea||d.region;
-      kpiMaxNewVal.textContent=`+${getPeriodNew(n)} cm`; kpiMaxNewTotal.textContent=`totaal ${n.snowDepth} cm`; kpiMaxNewStation.textContent=`${n.flag} ${n.name}`; kpiMaxNewSki.textContent=n.skiArea||n.region;
-      kpiTopSkiVal.textContent=`${s.snowDepth} cm`; kpiTopSkiName.textContent=`${s.flag} ${s.skiArea||s.name}`; kpiTopSkiStation.textContent=`${s.name} · ${s.altitude} m`;
+      kpiMaxDepthVal.textContent=`${d.snowDepth} cm`; kpiMaxDepthAlt.textContent=`${d.altitude} m`; kpiMaxDepthStation.textContent=`${d.flag} ${d.name}`; kpiMaxDepthSki.textContent=d.skiArea||formatLocationLabel(d);
+      kpiMaxNewVal.textContent=`+${getPeriodNew(n)} cm`; kpiMaxNewTotal.textContent=`totaal ${n.snowDepth} cm`; kpiMaxNewStation.textContent=`${n.flag} ${n.name}`; kpiMaxNewSki.textContent=n.skiArea||formatLocationLabel(n);
+      kpiTopSkiVal.textContent=`${s.snowDepth} cm`; kpiTopSkiName.textContent=`${s.flag} ${s.skiArea||s.name}`; kpiTopSkiStation.textContent=`${s.name} · ${formatLocationLabel(s)} · ${s.altitude} m`;
       mapPeriodLabel.textContent = state.period;
     }
 
@@ -389,8 +411,8 @@
         const bg = st.snowDepth>=200?'#4338ca':st.snowDepth>=100?'#2563eb':st.snowDepth>=30?'#0284c7':'#64748b';
         const html = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${bg}">${state.mapMode==='new'?'+'+nv:st.snowDepth}</span>${state.mapMode==='combined'&&nv>0?`<span class="snow-pill-new">+${nv}</span>`:''}</div>`;
         return L.marker([st.lat,st.lng],{icon:L.divIcon({className:'snow-marker-wrap',html,iconSize:[0,0]})})
-          .bindTooltip(`<strong>${st.flag} ${escapeHtml(st.name)}</strong>`)
-          .bindPopup(`<div><strong>${escapeHtml(st.name)}</strong><br>${st.snowDepth} cm · +${nv} cm (${state.period})<br><button onclick="window.openTrendModal('${st.id}')">7d trend</button> <button onclick="window.selectStationForHistory('${st.id}',true)">Historie</button></div>`);
+          .bindTooltip(`<strong>${st.flag} ${escapeHtml(st.name)}</strong><br>${escapeHtml(formatLocationLabel(st))}`)
+          .bindPopup(`<div><strong>${escapeHtml(st.name)}</strong><br>${escapeHtml(formatLocationLabel(st))} · ${st.altitude} m<br>${st.snowDepth} cm · +${nv} cm (${state.period})<br><button onclick="window.openTrendModal('${st.id}')">7d trend</button> <button onclick="window.selectStationForHistory('${st.id}',true)">Historie</button></div>`);
       });
       markersLayer.addLayers ? markersLayer.addLayers(list) : list.forEach(m=>m.addTo(markersLayer));
     }
@@ -410,7 +432,7 @@
     function renderMainRanking() {
       const list = getFilteredStations().sort((a,b)=>state.mainSort==='newPeriod'?getPeriodNew(b)-getPeriodNew(a):state.mainSort==='altitude'?b.altitude-a.altitude:b.snowDepth-a.snowDepth);
       const visible = list.slice(0, state.showAllMain ? list.length : 15);
-      mainRankingBody.innerHTML = visible.map((st,i)=>`<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"><td class="py-3 pl-4 pr-2 text-xs text-slate-400">${i+1}</td><td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')">${state.favorites.has(st.id)?'★':'☆'}</button></td><td class="py-3 px-3"><div class="font-semibold">${escapeHtml(st.name)}</div><div class="text-xs text-slate-500">${escapeHtml(st.skiArea||st.region)}</div></td><td class="py-3 px-3 text-xs">${st.flag} ${escapeHtml(st.country)}</td><td class="py-3 px-3 text-right text-xs">${st.altitude} m</td><td class="py-3 px-3 text-right font-extrabold text-sky-600">${st.snowDepth} cm</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new24h)}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new48h)}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new72h)}</td><td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td></tr>`).join('');
+      mainRankingBody.innerHTML = visible.map((st,i)=>`<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"><td class="py-3 pl-4 pr-2 text-xs text-slate-400">${i+1}</td><td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')">${state.favorites.has(st.id)?'★':'☆'}</button></td><td class="py-3 px-3"><div class="font-semibold">${escapeHtml(st.name)}</div><div class="text-xs text-slate-500">${escapeHtml(st.skiArea ? st.skiArea + ' · ' + formatLocationLabel(st) : formatLocationLabel(st))}</div></td><td class="py-3 px-3 text-xs">${st.flag} ${escapeHtml(st.country)}</td><td class="py-3 px-3 text-right text-xs">${st.altitude} m</td><td class="py-3 px-3 text-right font-extrabold text-sky-600">${st.snowDepth} cm</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new24h)}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new48h)}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new72h)}</td><td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td></tr>`).join('');
       mainRankingCount.textContent = `${visible.length} van ${list.length} meetpunten`;
       toggleShowAllMainBtn.classList.toggle('hidden', list.length <= 15);
       toggleShowAllMainBtn.textContent = state.showAllMain ? 'Toon top 15' : `Toon alle ${list.length}`;
@@ -429,7 +451,7 @@
       const pageList = list.slice(start, start+state.countryPageSize);
       countrySummaryBar.innerHTML = `<strong>${escapeHtml(state.activeCountryTab)} (${list.length})</strong><span>Pagina ${state.countryPage}/${totalPages}</span>`;
       countryRankingHead.innerHTML = `<tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-[11px] font-bold uppercase text-slate-500"><th class="py-3 pl-4 pr-2">#</th><th class="py-3 px-3">Meetpunt</th><th class="py-3 px-3 text-right">Hoogte</th><th class="py-3 px-3 text-right">Sneeuw</th><th class="py-3 px-3 text-right">24u</th><th class="py-3 px-3 text-center">7d</th></tr>`;
-      countryRankingBody.innerHTML = pageList.map((st,i)=>`<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"><td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td><td class="py-3 px-3 font-semibold">${escapeHtml(st.name)}</td><td class="py-3 px-3 text-right text-xs">${st.altitude} m</td><td class="py-3 px-3 text-right font-extrabold text-sky-600">${st.snowDepth} cm</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new24h)}</td><td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td></tr>`).join('');
+      countryRankingBody.innerHTML = pageList.map((st,i)=>`<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"><td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td><td class="py-3 px-3"><div class="font-semibold">${escapeHtml(st.name)}</div><div class="text-xs text-slate-500">${escapeHtml(formatLocationLabel(st))}</div></td><td class="py-3 px-3 text-right text-xs">${st.altitude} m</td><td class="py-3 px-3 text-right font-extrabold text-sky-600">${st.snowDepth} cm</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new24h)}</td><td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td></tr>`).join('');
       countryRankingCount.textContent = list.length ? `Toont ${start+1}–${start+pageList.length} van ${list.length}` : '0';
       countryPaginationControls.innerHTML = totalPages<=1 ? '' : `<button type="button" ${state.countryPage<=1?'disabled':`onclick="window.setCountryPage(${state.countryPage-1})"`} class="px-2.5 py-1 rounded-lg border">← Vorige 50</button><button type="button" ${state.countryPage>=totalPages?'disabled':`onclick="window.setCountryPage(${state.countryPage+1})"`} class="px-2.5 py-1 rounded-lg border">Volgende 50 →</button>`;
     }
@@ -443,7 +465,7 @@
       historyCountrySelect.innerHTML = `<option value="all">Alle (${pool.length})</option>` + countries.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       historyCountrySelect.value = state.historyCountry;
       const matches = pool.filter(s=>(state.historyCountry==='all'||s.country===state.historyCountry)&&(state.historyAltitude==='all'||(state.historyAltitude==='high'&&s.altitude>2200)||(state.historyAltitude==='mid'&&s.altitude>=1200&&s.altitude<=2200)||(state.historyAltitude==='low'&&s.altitude<1200))).sort((a,b)=>b.altitude-a.altitude);
-      historyStationSelect.innerHTML = matches.map(s=>`<option value="${s.id}">${s.altitude} m · ${escapeHtml(s.name)} (${getStationWinterCount(s)>0?getStationWinterCount(s)+' winters':'geen archief'})</option>`).join('');
+      historyStationSelect.innerHTML = matches.map(s=>`<option value="${s.id}">${s.altitude} m · ${escapeHtml(s.name)} · ${escapeHtml(s.country)} (${getStationWinterCount(s)>0?getStationWinterCount(s)+' winters':'geen archief'})</option>`).join('');
       if (matches.length && !matches.some(s=>s.id===state.historyStationId)) state.historyStationId = matches[0].id;
       historyStationSelect.value = matches.length ? state.historyStationId : '';
     }
@@ -454,7 +476,7 @@
       const hist = await loadStationHistory(st);
       const winters = hist.winters || [];
       histStationTitle.textContent = `${st.flag} ${st.name}`;
-      histStationMeta.textContent = `${st.region} · ${st.altitude} m · Nu ${st.snowDepth} cm`;
+      histStationMeta.textContent = `${formatLocationLabel(st)} · ${st.altitude} m · Nu ${st.snowDepth} cm`;
       coverageSummaryTitle.textContent = winters.length ? `${winters.filter(w=>w.data).length} van ${winters.length} winters beschikbaar` : 'Geen voorgaande archiefwinters';
       coverageDetailText.textContent = st.source || '';
       const sIdx = SNOW_MONTHS[state.periodStartMonth]?.startIdx ?? 0;
@@ -473,15 +495,15 @@
       const st = STATIONS.find(s=>s.id===id); if (!st) return;
       trendModal.classList.remove('hidden'); trendModal.classList.add('flex');
       trendModalTitle.textContent = `${st.flag} ${st.name}`;
-      trendModalSubtitle.textContent = `${st.region} · ${st.altitude} m`;
+      trendModalSubtitle.textContent = `${formatLocationLabel(st)} · ${st.altitude} m${st.source ? ' · Bron: ' + st.source : ''}`;
       tmNow.textContent=`${st.snowDepth} cm`; tm24.textContent=`+${st.new24h} cm`; tm48.textContent=`+${st.new48h} cm`; tm72.textContent=`+${st.new72h} cm`;
       const trend = Array.isArray(st.trend7d)&&st.trend7d.length===7 ? st.trend7d : [null,null,null,null,null,null,st.snowDepth];
-      const dayLabels = ['6d','5d','4d','3d','2d','gister','nu'];
+      const dayLabels = buildLast7DayLabels(st.measuredAt);
       const deltas = trend.map((v,i)=>i===0||v===null||trend[i-1]===null?null:v-trend[i-1]);
       const valid = trend.filter(v=>v!==null);
       const net = valid.length>=2 ? valid[valid.length-1]-valid[0] : null;
       tmNet7dBadge.textContent = net===null ? '7d netto: —' : `7d netto: ${net>0?'+':''}${net} cm`;
-      trendModalTableBody.innerHTML = trend.map((v,i)=>`<tr><td class="py-2 px-3">${dayLabels[i]}</td><td class="py-2 px-3 text-right font-bold">${v===null?'—':v+' cm'}</td><td class="py-2 px-3 text-right">${deltas[i]===null?'—':(deltas[i]>0?'+'+deltas[i]+' cm':deltas[i]+' cm')}</td><td class="py-2 px-3 text-right">${v===null?'Geen meting':'OK'}</td></tr>`).join('');
+      trendModalTableBody.innerHTML = trend.map((v,i)=>`<tr><td class="py-2 px-3">${escapeHtml(dayLabels[i])}</td><td class="py-2 px-3 text-right font-bold">${v===null?'—':v+' cm'}</td><td class="py-2 px-3 text-right">${deltas[i]===null?'—':(deltas[i]>0?'+'+deltas[i]+' cm':deltas[i]+' cm')}</td><td class="py-2 px-3 text-right">${v===null?'Geen meting':'OK'}</td></tr>`).join('');
       if (trendDepthChartInstance) trendDepthChartInstance.destroy();
       trendDepthChartInstance = new Chart(trendDepthChart.getContext('2d'),{type:'line',data:{labels:dayLabels,datasets:[{data:trend,borderColor:'#0284c7',spanGaps:false,pointRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
       if (trendDeltaChartInstance) trendDeltaChartInstance.destroy();
