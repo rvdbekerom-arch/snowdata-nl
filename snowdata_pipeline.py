@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.5)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.6)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
   - GeoSphere Austria (TAWES 10-min + KLIMA-v2-1d)
   - WSL/SLF Zwitserland (IMIS + Study Plots)
   - MeteoSwiss (OGD SMN CSV + nabijheidskoppeling archief)
-  - avalanche.report / ALBINA (LWD Tirol, Südtirol, Trentino, Bayern, AINEVA)
+  - avalanche.report / ALBINA / EAWS (LWD Tirol, Südtirol, Trentino, Bayern, AINEVA)
   - ARPA Lombardia Italië (dati.lombardia.it Socrata API, CC BY 4.0)
-  - Wetter Südtirol / Bolzano & Meteotrentino Italië (open data)
+  - Wetter Südtirol / Bolzano (geoservices.buergernetz.bz.it GeoJSON) & Meteotrentino
   - ARSO Slovenië (automatische sneeuwstations XML)
   - DWD Duitsland (CDC SHK_TAG + POI total_snow_depth + SYNOP fallback + CDC historical)
-  - Météo-France (data.gouv.fr nivo_{jaar}.csv.gz + open SYNOP + optionele Nivôse API)
+  - Météo-France (data.gouv.fr nivo_{jaar} + open SYNOP + optionele Nivôse API)
   - SMHI Zweden (MetObs API parameter 8 + archief)
   - FMI Finland (Open Data WFS)
   - OGIMET SYNOP (WMO 4E'sss, strikt binnen sectie 333)
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/2.5 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/2.6 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -158,7 +158,6 @@ FR_DEPT_MAP = {
     "88": "Vogezen",
 }
 
-# Fallback-referentielijst van bekende Franse Nivôse-/bergstations voor het geval postesNivo.csv ontbreekt
 FR_KNOWN_STATIONS: Dict[str, Tuple[str, str, float, float, int]] = {
     "05063400": ("Les Écrins", "Hautes-Alpes", 44.996, 6.298, 2970),
     "05079400": ("Orcières / Les Marches", "Hautes-Alpes", 44.696, 6.326, 2295),
@@ -391,6 +390,11 @@ def parse_iso_utc(ts_raw: Any) -> datetime:
             return datetime.strptime(s, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
         except ValueError:
             pass
+    if re.fullmatch(r"\d{12}", s):
+        try:
+            return datetime.strptime(s, "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
     if re.fullmatch(r"\d{8}", s):
         try:
             return datetime.strptime(s, "%Y%m%d").replace(hour=6, tzinfo=timezone.utc)
@@ -403,6 +407,14 @@ def parse_iso_utc(ts_raw: Any) -> datetime:
         return dt.astimezone(timezone.utc)
     except ValueError:
         return datetime.now(timezone.utc)
+
+
+def decode_maybe_gzip(raw: bytes) -> str:
+    data = gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1", errors="replace")
 
 
 def format_station_name(raw_name: str) -> str:
@@ -570,8 +582,9 @@ def normalize_region(
         return "Veneto" if lng < 12.55 else "Friuli-Venezia Giulia"
 
     if country == "Frankrijk":
-        if raw[:2] in FR_DEPT_MAP and raw[:2].isdigit():
-            return FR_DEPT_MAP[raw[:2]]
+        dept2 = raw[:2].zfill(2) if raw and raw[:2].isdigit() else (raw.zfill(2) if raw.isdigit() and len(raw) == 1 else "")
+        if dept2 in FR_DEPT_MAP:
+            return FR_DEPT_MAP[dept2]
         if "haute-savoie" in low:
             return "Haute-Savoie"
         if "savoie" in low:
@@ -602,7 +615,7 @@ def normalize_region(
             return "Corsica"
         if any(k in low for k in ("cantal", "puy-de-d", "massif central", "lozère", "lozere")):
             return "Massif Central"
-        if raw and raw.lower() != "frankrijk":
+        if raw and not raw.isdigit() and raw.lower() != "frankrijk":
             return format_station_name(raw)
         if lat < 43.4 and lng < 3.5:
             return "Pyreneeën"
@@ -1095,6 +1108,52 @@ def fetch_meteoswiss() -> List[SnowObservation]:
     return obs_list
 
 
+def _extract_geojson_snow(props: Dict[str, Any]) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[str]]:
+    """Leest sneeuwhoogte (cm), nieuwe sneeuw 24u (cm), temp (°C) en datum uit platte of geneste GeoJSON properties."""
+    hs = safe_float(props.get("HS") if props.get("HS") is not None else (props.get("hs") if props.get("hs") is not None else props.get("snow_height")))
+    hsd24 = safe_float(props.get("HSD24") if props.get("HSD24") is not None else props.get("hsd24"))
+    lt = safe_float(props.get("LT") if props.get("LT") is not None else (props.get("TA") if props.get("TA") is not None else props.get("temp")))
+    date_str = props.get("date") or props.get("timestamp") or props.get("lastUpdated")
+
+    for container_key in ("measurements", "data", "values", "sensors", "parameters"):
+        sub = props.get(container_key)
+        if isinstance(sub, dict):
+            if hs is None:
+                for k in ("HS", "hs", "snow_height", "SCHNEE"):
+                    v = sub.get(k)
+                    if isinstance(v, dict):
+                        val = safe_float(v.get("value") if v.get("value") is not None else v.get("val"))
+                        unit = str(v.get("unit") or "cm").lower()
+                        if val is not None:
+                            hs = val * 100.0 if unit == "m" else val
+                            date_str = date_str or v.get("date") or v.get("timestamp")
+                            break
+                    elif v is not None:
+                        hs = safe_float(v)
+                        if hs is not None:
+                            break
+            if hsd24 is None:
+                v24 = sub.get("HSD24") or sub.get("hsd24")
+                hsd24 = safe_float(v24.get("value") if isinstance(v24, dict) else v24)
+            if lt is None:
+                vlt = sub.get("LT") or sub.get("TA") or sub.get("TL")
+                lt = safe_float(vlt.get("value") if isinstance(vlt, dict) else vlt)
+        elif isinstance(sub, list) and hs is None:
+            for item in sub:
+                if not isinstance(item, dict):
+                    continue
+                tp = str(item.get("type") or item.get("code") or item.get("name") or "").upper()
+                if tp in {"HS", "SNOW_HEIGHT", "SCHNEE"}:
+                    val = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
+                    if val is not None:
+                        unit = str(item.get("unit") or "cm").lower()
+                        hs = val * 100.0 if unit == "m" else val
+                        date_str = date_str or item.get("date") or item.get("timestamp")
+                elif tp in {"LT", "TA", "TL"} and lt is None:
+                    lt = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
+    return hs, hsd24, lt, str(date_str) if date_str else None
+
+
 def _classify_avalanche_report_country(
     region_code: str,
     operator: str,
@@ -1117,6 +1176,8 @@ def _classify_avalanche_report_country(
         return "Slovenië", "ARSO Slovenië", "https://meteo.arso.gov.si"
     if region_code.upper().startswith("CH-") or "slf" in combined:
         return "Zwitserland", "WSL/SLF", "https://www.slf.ch"
+    if region_code.upper().startswith("FR-") or "meteo-france" in combined or "météo-france" in combined:
+        return "Frankrijk", "Météo-France", "https://meteofrance.com"
     src = f"Lawinenwarndienste ({operator})" if operator else "Lawinenwarndienste (avalanche.report)"
     return "Oostenrijk", src, "https://avalanche.report"
 
@@ -1124,25 +1185,27 @@ def _classify_avalanche_report_country(
 def fetch_avalanche_report() -> List[SnowObservation]:
     obs_by_id: Dict[str, SnowObservation] = {}
     feeds = [
-        ("https://static.avalanche.report/weather_stations/stations.geojson", False),
-        ("https://static.avalanche.report/weather_stations/linea.geojson.gz", True),
+        "https://static.avalanche.report/weather_stations/stations.geojson",
+        "https://static.avalanche.report/eaws_weather_stations/linea.geojson.gz",
+        "https://static.avalanche.report/weather_stations/linea.geojson.gz",
     ]
-    for url, is_gz in feeds:
+    for url in feeds:
         try:
             resp = SESSION.get(url, timeout=HTTP_TIMEOUT)
             if resp.status_code != 200:
                 continue
-            raw_bytes = gzip.decompress(resp.content) if is_gz else resp.content
-            geojson = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+            geojson = json.loads(decode_maybe_gzip(resp.content))
             for feat in geojson.get("features", []):
-                props = feat.get("properties", {})
-                coords = feat.get("geometry", {}).get("coordinates", [])
-                hs = safe_float(props.get("HS") if props.get("HS") is not None else props.get("snow_height"))
-                if hs is None or len(coords) < 2:
+                props = feat.get("properties") or {}
+                coords = (feat.get("geometry") or {}).get("coordinates") or []
+                if len(coords) < 2:
+                    continue
+                hs, hsd24, lt, date_str = _extract_geojson_snow(props)
+                if hs is None:
                     continue
                 lat = float(coords[1])
                 lng = float(coords[0])
-                raw_code = str(props.get("code") or props.get("plot") or props.get("name", "")).strip()
+                raw_code = str(props.get("code") or props.get("id") or props.get("plot") or props.get("name", "")).strip()
                 code = re.sub(r"[^a-z0-9_-]+", "-", raw_code.lower()).strip("-")
                 if not code:
                     continue
@@ -1151,10 +1214,9 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     continue
                 region_code = str(props.get("region") or props.get("region_id") or "").strip()
                 lwd_region = str(props.get("LWD-Region") or props.get("lwd_region") or "").strip()
-                operator = str(props.get("operator") or "").strip()
+                operator = str(props.get("operator") or props.get("provider") or "").strip()
                 country, src, src_url = _classify_avalanche_report_country(region_code, operator, lwd_region, raw_code, lat, lng)
                 clean_region = normalize_region(lwd_region or region_code or operator, country, lat, lng, region_code=region_code)
-                ts = parse_iso_utc(props.get("date"))
                 obs_by_id[sid] = SnowObservation(
                     station_id=sid,
                     name=str(props.get("name") or raw_code),
@@ -1164,9 +1226,9 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     lng=lng,
                     altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0))),
                     snow_depth_cm=hs,
-                    new_24h_cm=sanitize_reported_new24(safe_float(props.get("HSD24")), hs),
-                    temp_c=safe_float(props.get("LT")),
-                    measured_at=ts,
+                    new_24h_cm=sanitize_reported_new24(hsd24, hs),
+                    temp_c=lt,
+                    measured_at=parse_iso_utc(date_str),
                     source=src,
                     source_url=src_url,
                     license="CC BY 4.0",
@@ -1183,7 +1245,6 @@ def fetch_avalanche_report() -> List[SnowObservation]:
 
 
 def fetch_arso_slovenia() -> List[SnowObservation]:
-    """Haalt automatische én handmatige Sloveense sneeuwmetingen op van ARSO."""
     obs_by_id: Dict[str, SnowObservation] = {}
     urls = [
         "https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observationAms_si-snow_latest.xml",
@@ -1244,7 +1305,6 @@ def fetch_arso_slovenia() -> List[SnowObservation]:
 
 
 def fetch_lombardia_italy() -> List[SnowObservation]:
-    """Haalt officiële Italiaanse sneeuwhoogtes (ARPA Lombardia, CC BY 4.0) op via dati.lombardia.it."""
     obs_list: List[SnowObservation] = []
     meta_url = "https://www.dati.lombardia.it/resource/nf78-nj6b.json"
     data_url = "https://www.dati.lombardia.it/resource/647i-nhxk.json"
@@ -1328,52 +1388,102 @@ def fetch_lombardia_italy() -> List[SnowObservation]:
 
 
 def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
-    """Aanvullende officiële open-data bronnen voor Zuid-Tirol (Bolzano) en Trentino."""
-    obs_list: List[SnowObservation] = []
+    """Officiële open-data bronnen voor Zuid-Tirol (Bolzano GeoJSON + v1 API) en Trentino."""
+    obs_by_id: Dict[str, SnowObservation] = {}
 
-    # 1. Wetter Südtirol / Bolzano (OGD JSON)
-    for base in ("https://daten.buergernetz.bz.it", "http://daten.buergernetz.bz.it"):
-        got_bz = False
-        for cat_id in (2, 1):
-            try:
-                r = SESSION.get(f"{base}/services/weather/station", params={"categoryId": cat_id, "lang": "de", "format": "json"}, timeout=12)
-                if r.status_code != 200:
+    # 1. Wetter Südtirol / Provinz Bozen (actueel GeoJSON endpoint)
+    bz_urls = [
+        "https://geoservices.buergernetz.bz.it/services/meteo/v1/station/data/geojson/stations.geojson",
+        "https://daten.buergernetz.bz.it/services/meteo/v1/station/data/geojson/stations.geojson",
+    ]
+    for url in bz_urls:
+        try:
+            r = SESSION.get(url, timeout=15)
+            if r.status_code != 200:
+                continue
+            geojson = r.json()
+            feats = geojson.get("features") or []
+            for feat in feats:
+                props = feat.get("properties") or {}
+                coords = (feat.get("geometry") or {}).get("coordinates") or []
+                if len(coords) < 2:
                     continue
-                payload = r.json()
-                rows = payload.get("rows") if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
-                for row in rows or []:
-                    hs = safe_float(row.get("HS") if isinstance(row, dict) else None)
-                    lat = safe_float(row.get("LAT") or row.get("latitude"))
-                    lng = safe_float(row.get("LONG") or row.get("LON") or row.get("longitude"))
-                    if hs is None or lat is None or lng is None:
+                hs, hsd24, lt, date_str = _extract_geojson_snow(props)
+                if hs is None:
+                    continue
+                scode = str(props.get("SCODE") or props.get("code") or props.get("id") or props.get("name") or "").strip().lower()
+                if not scode:
+                    continue
+                sid = f"it-bz-{re.sub(r'[^a-z0-9_-]+', '-', scode)}"
+                name = str(props.get("NAME_D") or props.get("name") or props.get("NAME_I") or scode).strip()
+                alt = int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("ALT") or props.get("elevation")) or 0)))
+                obs_by_id[sid] = SnowObservation(
+                    station_id=sid,
+                    name=name,
+                    country="Italië",
+                    region="Zuid-Tirol",
+                    lat=float(coords[1]),
+                    lng=float(coords[0]),
+                    altitude=alt,
+                    snow_depth_cm=hs,
+                    new_24h_cm=sanitize_reported_new24(hsd24, hs),
+                    temp_c=lt,
+                    measured_at=parse_iso_utc(date_str),
+                    source="Wetter Südtirol (Provinz Bozen)",
+                    source_url="https://meteo.provincia.bz.it",
+                    license="CC0 / Open Data",
+                )
+            if obs_by_id:
+                break
+            elif feats:
+                log.info("Südtirol GeoJSON geladen (%d features), maar geen HS-veld; voorbeeld-keys: %s", len(feats), list((feats[0].get("properties") or {}).keys())[:15])
+        except Exception as exc:
+            log.debug("Südtirol GeoJSON %s fout: %s", url, exc)
+
+    # 2. Fallback: Provinz Bozen v1/stations + v1/sensors (indien GeoJSON nog geen HS gaf)
+    if not obs_by_id:
+        for base in ("https://daten.buergernetz.bz.it/services/meteo/v1", "http://daten.buergernetz.bz.it/services/meteo/v1"):
+            try:
+                st_r = SESSION.get(f"{base}/stations", timeout=15)
+                se_r = SESSION.get(f"{base}/sensors", params={"sensor_code": "HS"}, timeout=15)
+                if st_r.status_code != 200 or se_r.status_code != 200:
+                    continue
+                st_map: Dict[str, Tuple[str, float, float, int]] = {}
+                for feat in (st_r.json().get("features") or []):
+                    p = feat.get("properties") or {}
+                    c = (feat.get("geometry") or {}).get("coordinates") or []
+                    sc = str(p.get("SCODE") or "").strip()
+                    if sc and len(c) >= 2:
+                        st_map[sc] = (str(p.get("NAME_D") or p.get("NAME_I") or sc), float(c[1]), float(c[0]), int(round(safe_float(p.get("ALT")) or 0)))
+                for s in (se_r.json() if isinstance(se_r.json(), list) else []):
+                    if str(s.get("TYPE") or "").upper() != "HS":
                         continue
-                    scode = str(row.get("SCODE") or row.get("id") or row.get("NAME_D") or "bz").strip().lower()
-                    name = str(row.get("NAME_D") or row.get("NAME_I") or scode).strip()
-                    alt = int(round(safe_float(row.get("ALT")) or 0))
-                    obs_list.append(
-                        SnowObservation(
-                            station_id=f"it-bz-{re.sub(r'[^a-z0-9_-]+', '-', scode)}",
-                            name=name,
-                            country="Italië",
-                            region="Zuid-Tirol",
-                            lat=lat,
-                            lng=lng,
-                            altitude=alt,
-                            snow_depth_cm=hs,
-                            temp_c=safe_float(row.get("LT")),
-                            measured_at=parse_iso_utc(row.get("DATE") or row.get("LASTUPDATED")),
-                            source="Wetter Südtirol (Provinz Bozen)",
-                            source_url="https://meteo.provincia.bz.it",
-                            license="CC0 / Open Data",
-                        )
+                    sc = str(s.get("SCODE") or "").strip()
+                    val = safe_float(s.get("VALUE"))
+                    if sc not in st_map or val is None:
+                        continue
+                    name, lat, lng, alt = st_map[sc]
+                    sid = f"it-bz-{re.sub(r'[^a-z0-9_-]+', '-', sc.lower())}"
+                    obs_by_id[sid] = SnowObservation(
+                        station_id=sid,
+                        name=name,
+                        country="Italië",
+                        region="Zuid-Tirol",
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=val,
+                        measured_at=parse_iso_utc(s.get("DATE")),
+                        source="Wetter Südtirol (Provinz Bozen)",
+                        source_url="https://meteo.provincia.bz.it",
+                        license="CC0 / Open Data",
                     )
-                    got_bz = True
+                if obs_by_id:
+                    break
             except Exception:
                 continue
-        if got_bz:
-            break
 
-    # 2. Meteotrentino (vandaag / gisteren JSON)
+    # 3. Meteotrentino (vandaag / gisteren JSON)
     now = datetime.now(timezone.utc)
     for days_back in (0, 1):
         d_str = (now - timedelta(days=days_back)).strftime("%d/%m/%Y")
@@ -1402,22 +1512,21 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                 name = str(item.get("nome") or item.get("stazione") or code).strip()
                 alt = int(round(safe_float(item.get("quota") or item.get("altitudine")) or 0))
                 hn = safe_float(item.get("hn") or item.get("HN") or item.get("neveFresca"))
-                obs_list.append(
-                    SnowObservation(
-                        station_id=f"it-tn-{re.sub(r'[^a-z0-9_-]+', '-', code)}",
-                        name=name,
-                        country="Italië",
-                        region="Trentino",
-                        lat=lat,
-                        lng=lng,
-                        altitude=alt,
-                        snow_depth_cm=hs,
-                        new_24h_cm=sanitize_reported_new24(hn, hs),
-                        measured_at=now - timedelta(days=days_back),
-                        source="Meteotrentino",
-                        source_url="https://www.meteotrentino.it",
-                        license="CC BY 4.0",
-                    )
+                sid = f"it-tn-{re.sub(r'[^a-z0-9_-]+', '-', code)}"
+                obs_by_id[sid] = SnowObservation(
+                    station_id=sid,
+                    name=name,
+                    country="Italië",
+                    region="Trentino",
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=hs,
+                    new_24h_cm=sanitize_reported_new24(hn, hs),
+                    measured_at=now - timedelta(days=days_back),
+                    source="Meteotrentino",
+                    source_url="https://www.meteotrentino.it",
+                    license="CC BY 4.0",
                 )
                 got_tn += 1
             if got_tn > 0:
@@ -1425,6 +1534,7 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
         except Exception:
             continue
 
+    obs_list = list(obs_by_id.values())
     log.info("Südtirol & Trentino direct: %d stations opgehaald", len(obs_list))
     return obs_list
 
@@ -1435,10 +1545,7 @@ def _fetch_dwd_poi_reading(wmo: str, now: datetime) -> Optional[Tuple[float, Opt
         r = SESSION.get(poi_url, timeout=12)
         if r.status_code != 200:
             return None
-        try:
-            text = r.content.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = r.content.decode("latin-1", errors="replace")
+        text = decode_maybe_gzip(r.content)
         lines = [ln for ln in text.splitlines() if ln.strip()]
         if len(lines) < 4:
             return None
@@ -1579,14 +1686,30 @@ def fetch_dwd_germany() -> List[SnowObservation]:
     return obs_list
 
 
+def _index_fr_station(meta: Dict[str, Tuple[str, str, float, float, int]], sid: str, info: Tuple[str, str, float, float, int]) -> None:
+    s = sid.strip()
+    if not s:
+        return
+    meta[s] = info
+    stripped = s.lstrip("0")
+    if stripped:
+        meta[stripped] = info
+    if s.isdigit() and len(s) <= 8:
+        meta[s.zfill(8)] = info
+
+
 def _load_fr_station_metadata(resources: List[Dict[str, Any]]) -> Dict[str, Tuple[str, str, float, float, int]]:
     """Leest officiële Franse Nivôse-stationscoördinaten uit data.gouv.fr + fallback-tabel."""
-    meta: Dict[str, Tuple[str, str, float, float, int]] = dict(FR_KNOWN_STATIONS)
+    meta: Dict[str, Tuple[str, str, float, float, int]] = {}
+    for sid, info in FR_KNOWN_STATIONS.items():
+        _index_fr_station(meta, sid, info)
+
     candidate_urls: List[str] = []
     for res in resources:
         title = str(res.get("title") or "").lower()
         url = str(res.get("url") or "")
-        if url.lower().endswith(".csv") and any(k in title or k in url.lower() for k in ("poste", "station", "liste", "meta")):
+        fmt = str(res.get("format") or "").lower()
+        if (fmt == "csv" or url.lower().endswith(".csv")) and any(k in title or k in url.lower() for k in ("poste", "station", "liste", "meta")):
             candidate_urls.append(url)
     candidate_urls.append("https://donneespubliques.meteofrance.fr/donnees_libres/Txt/Nivo/postesNivo.csv")
 
@@ -1595,20 +1718,21 @@ def _load_fr_station_metadata(resources: List[Dict[str, Any]]) -> Dict[str, Tupl
             r = SESSION.get(url, timeout=15)
             if r.status_code != 200 or len(r.content) < 100:
                 continue
-            text = r.content.decode("utf-8-sig", errors="replace")
-            delim = ";" if ";" in text.splitlines()[0] else ","
+            text = decode_maybe_gzip(r.content)
+            first_line = text.splitlines()[0]
+            delim = ";" if ";" in first_line else ","
             added = 0
             for row in csv.DictReader(io.StringIO(text), delimiter=delim):
                 row_l = {k.strip().lower(): (v.strip() if v else "") for k, v in row.items() if k}
-                sid = row_l.get("id") or row_l.get("numer_sta") or row_l.get("num_poste") or row_l.get("code")
+                sid = row_l.get("id") or row_l.get("numer_sta") or row_l.get("num_poste") or row_l.get("code") or row_l.get("id_station")
                 lat = safe_float(row_l.get("latitude") or row_l.get("lat"))
                 lng = safe_float(row_l.get("longitude") or row_l.get("lon") or row_l.get("lng"))
                 if not sid or lat is None or lng is None:
                     continue
                 name = row_l.get("nom") or row_l.get("nom_usuel") or row_l.get("name") or f"Nivôse {sid}"
                 alt = int(round(safe_float(row_l.get("altitude") or row_l.get("alti") or row_l.get("alt")) or 0))
-                dept = row_l.get("departement") or row_l.get("dep") or sid[:2]
-                meta[sid] = (name, dept, lat, lng, alt)
+                dept = row_l.get("departement") or row_l.get("dep") or row_l.get("code_dep") or sid.zfill(8)[:2]
+                _index_fr_station(meta, sid, (name, dept, lat, lng, alt))
                 added += 1
             if added > 10:
                 log.info("Météo-France stationslijst geladen: %d stations uit %s", added, url)
@@ -1621,7 +1745,7 @@ def _load_fr_station_metadata(resources: List[Dict[str, Any]]) -> Dict[str, Tupl
 def fetch_meteo_france() -> List[SnowObservation]:
     """
     Haalt officiële Franse berg- en sneeuwmetingen op ZONDER API-key via:
-      1. data.gouv.fr (Météo-France archive-reseau-nivo-meteorologique, dagelijks ververst nivo_{jaar}.csv.gz)
+      1. data.gouv.fr (Météo-France archive-reseau-nivo-meteorologique, dagelijks ververst nivo_{jaar})
       2. Open Météo-France SYNOP JSON (donnees-synop-essentielles-omm)
       3. Optionele live Nivôse API indien METEOFRANCE_API_KEY wél is ingesteld.
     """
@@ -1664,7 +1788,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
             except Exception:
                 continue
 
-    # 2. Gratis open data zonder API-key: data.gouv.fr nivo_{jaar}.csv.gz (dagelijks bijgewerkt)
+    # 2. Gratis open data zonder API-key: data.gouv.fr nivo_{jaar} (dagelijks bijgewerkt)
     try:
         ds = SESSION.get(
             "https://www.data.gouv.fr/api/1/datasets/archive-reseau-nivo-meteorologique/",
@@ -1673,46 +1797,80 @@ def fetch_meteo_france() -> List[SnowObservation]:
         resources = ds.get("resources", [])
         station_meta = _load_fr_station_metadata(resources)
 
-        cur_year = str(now.year)
-        prev_year = str(now.year - 1)
-        nivo_res = [
-            r for r in resources
-            if str(r.get("title", "")).startswith(("nivo_" + cur_year, "nivo_" + prev_year))
-            and str(r.get("url", "")).endswith(".csv.gz")
-        ]
-        nivo_res.sort(key=lambda r: str(r.get("title", "")), reverse=True)
-
-        for res in nivo_res[:1]:
-            r = SESSION.get(res["url"], timeout=45)
-            if r.status_code != 200:
+        years_wanted = (str(now.year), str(now.year - 1))
+        nivo_res = []
+        for r in resources:
+            title = str(r.get("title") or "").lower()
+            url_str = str(r.get("url") or "")
+            url_low = url_str.lower()
+            if any(k in title or k in url_low for k in ("poste", "liste", "descriptif", "doc")):
                 continue
-            text = gzip.decompress(r.content).decode("utf-8", errors="replace")
+            if "nivo" in title or "nivo" in url_low:
+                for y in years_wanted:
+                    if y in title or y in url_low:
+                        nivo_res.append((y, title, url_str))
+                        break
+        nivo_res.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+        if not nivo_res:
+            sample_titles = [str(r.get("title")) for r in resources[:8]]
+            log.info("Météo-France data.gouv.fr: geen nivo_%s resource gevonden (voorbeeld titels: %s)", now.year, sample_titles)
+
+        for _, res_title, res_url in nivo_res[:2]:
+            r = SESSION.get(res_url, timeout=45)
+            if r.status_code != 200 or len(r.content) < 100:
+                log.info("Météo-France %s: HTTP %s (%d bytes)", res_title, r.status_code, len(r.content))
+                continue
+            text = decode_maybe_gzip(r.content)
+            lines = text.splitlines()
+            if len(lines) < 2:
+                continue
+            delim = ";" if ";" in lines[0] else ","
+            reader = csv.DictReader(io.StringIO(text), delimiter=delim)
             latest_per_sta: Dict[str, Tuple[datetime, float, Optional[float], Optional[float]]] = {}
-            for row in csv.DictReader(io.StringIO(text), delimiter=";"):
-                sid_raw = (row.get("numer_sta") or "").strip()
+            total_rows_read = 0
+            recent_rows = 0
+
+            for row in reader:
+                total_rows_read += 1
+                row_l = {k.strip().lower(): (v.strip() if v else "") for k, v in row.items() if k}
+                sid_raw = row_l.get("numer_sta") or row_l.get("num_poste") or row_l.get("id_station") or row_l.get("id")
                 if not sid_raw:
                     continue
-                hs_m = safe_float(row.get("ht_neige"))
-                if hs_m is None or not (0 <= hs_m <= 7.0):
+                hs_raw = safe_float(row_l.get("ht_neige") or row_l.get("hs") or row_l.get("sss"))
+                if hs_raw is None:
                     continue
-                ts = parse_iso_utc(row.get("date"))
+                # ht_neige / sss is in meters (0..7.0 m)
+                if 0 <= hs_raw <= 7.0:
+                    cm = round(hs_raw * 100.0, 1)
+                elif 7.0 < hs_raw <= 700.0:
+                    cm = round(hs_raw, 1)
+                else:
+                    continue
+
+                ts = parse_iso_utc(row_l.get("date") or row_l.get("aaaammjj") or row_l.get("validity_time"))
                 if ts < cutoff:
                     continue
+                recent_rows += 1
                 prev = latest_per_sta.get(sid_raw)
                 if prev is not None and ts < prev[0]:
                     continue
-                ssfrai_m = safe_float(row.get("ssfrai"))
-                new_cm = round(ssfrai_m * 100.0, 1) if ssfrai_m is not None and ssfrai_m >= 0 else None
-                t_raw = safe_float(row.get("t"))
+                ssfrai_raw = safe_float(row_l.get("ssfrai") or row_l.get("hn"))
+                new_cm: Optional[float] = None
+                if ssfrai_raw is not None and ssfrai_raw >= 0:
+                    new_cm = round(ssfrai_raw * 100.0, 1) if ssfrai_raw <= 3.0 else round(ssfrai_raw, 1)
+                t_raw = safe_float(row_l.get("t"))
                 temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
-                latest_per_sta[sid_raw] = (ts, round(hs_m * 100.0, 1), new_cm, temp_c)
+                latest_per_sta[sid_raw] = (ts, cm, new_cm, temp_c)
 
+            matched_here = 0
             for sid_raw, (ts, cm, new_cm, temp_c) in latest_per_sta.items():
-                sid_key = f"mf-{sid_raw}"
-                if sid_key in obs_by_id:
-                    continue
-                m = station_meta.get(sid_raw)
+                m = station_meta.get(sid_raw) or station_meta.get(sid_raw.lstrip("0")) or (station_meta.get(sid_raw.zfill(8)) if sid_raw.isdigit() else None)
                 if not m:
+                    continue
+                sid_norm = sid_raw.zfill(8) if sid_raw.isdigit() and len(sid_raw) <= 8 else sid_raw
+                sid_key = f"mf-{sid_norm}"
+                if sid_key in obs_by_id:
                     continue
                 name, dept, lat, lng, alt = m
                 obs_by_id[sid_key] = SnowObservation(
@@ -1731,16 +1889,23 @@ def fetch_meteo_france() -> List[SnowObservation]:
                     source_url="https://www.data.gouv.fr/datasets/archive-reseau-nivo-meteorologique",
                     license="Licence Ouverte",
                 )
+                matched_here += 1
+
+            log.info(
+                "Météo-France %s: %d rijen gelezen, %d recent (<=7d), %d unieke stations, %d gekoppeld",
+                res_title, total_rows_read, recent_rows, len(latest_per_sta), matched_here,
+            )
+            if matched_here > 0:
+                break
     except Exception as exc:
         log.warning("Météo-France data.gouv.fr fout: %s", exc)
 
-    # 3. Aanvulling zonder API-key: open Météo-France SYNOP bergstations (met sneeuw of >= 700 m)
+    # 3. Aanvulling zonder API-key: open Météo-France SYNOP (datumfilter in Python)
     try:
-        since_iso = (now - timedelta(hours=36)).strftime("%Y-%m-%dT%H:%M:%SZ")
         r = SESSION.get(
             "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/donnees-synop-essentielles-omm/records",
             params={
-                "where": f"date >= '{since_iso}' AND ht_neige IS NOT NULL AND coordonnees IS NOT NULL",
+                "where": "ht_neige IS NOT NULL",
                 "order_by": "date DESC",
                 "limit": 100,
             },
@@ -1748,6 +1913,9 @@ def fetch_meteo_france() -> List[SnowObservation]:
         )
         if r.status_code == 200:
             for rec in r.json().get("results", []):
+                ts = parse_iso_utc(rec.get("date"))
+                if (now - ts).total_seconds() > 48 * 3600:
+                    continue
                 coords = rec.get("coordonnees") or {}
                 lat = safe_float(coords.get("lat"))
                 lng = safe_float(coords.get("lon"))
@@ -1755,7 +1923,6 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 sid_raw = str(rec.get("numer_sta") or "").strip()
                 if not sid_raw or lat is None or lng is None or hs_m is None:
                     continue
-                # Alleen Europees Frankrijk
                 if not (41.0 <= lat <= 51.5 and -5.5 <= lng <= 10.0):
                     continue
                 alt = int(round(safe_float(rec.get("altitude")) or 0))
@@ -1781,7 +1948,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                     snow_depth_cm=cm,
                     new_24h_cm=sanitize_reported_new24(new_cm, cm),
                     temp_c=temp_c,
-                    measured_at=parse_iso_utc(rec.get("date")),
+                    measured_at=ts,
                     source="Météo-France (SYNOP)",
                     source_url="https://meteofrance.com",
                     license="Licence Ouverte",
@@ -2210,23 +2377,30 @@ def backfill_meteo_france_nivose(conn: sqlite3.Connection) -> int:
         meta = SESSION.get("https://www.data.gouv.fr/api/1/datasets/archive-reseau-nivo-meteorologique/", timeout=HTTP_TIMEOUT).json()
         resources = [
             r for r in meta.get("resources", [])
-            if str(r.get("title", "")).startswith("nivo_") and str(r.get("url", "")).endswith(".csv.gz")
+            if "nivo" in str(r.get("title", "")).lower()
+            and not any(k in str(r.get("title", "")).lower() for k in ("poste", "liste", "descriptif"))
         ]
         resources.sort(key=lambda r: str(r.get("title", "")), reverse=True)
         for res in resources[:15]:
             try:
                 r = SESSION.get(res["url"], timeout=45)
-                if r.status_code != 200:
+                if r.status_code != 200 or len(r.content) < 100:
                     continue
-                text = gzip.decompress(r.content).decode("utf-8", errors="replace")
+                text = decode_maybe_gzip(r.content)
+                lines = text.splitlines()
+                if len(lines) < 2:
+                    continue
+                delim = ";" if ";" in lines[0] else ","
                 batch: List[Tuple[str, str, float, str]] = []
-                for row in csv.DictReader(io.StringIO(text), delimiter=";"):
-                    sid_raw = (row.get("numer_sta") or "").strip()
-                    d_raw = (row.get("date") or "").strip()
-                    hs_m = safe_float(row.get("ht_neige"))
+                for row in csv.DictReader(io.StringIO(text), delimiter=delim):
+                    row_l = {k.strip().lower(): (v.strip() if v else "") for k, v in row.items() if k}
+                    sid_raw = row_l.get("numer_sta") or row_l.get("num_poste") or ""
+                    d_raw = row_l.get("date") or ""
+                    hs_m = safe_float(row_l.get("ht_neige") or row_l.get("hs"))
                     if not sid_raw or len(d_raw) < 8 or hs_m is None or not (0 <= hs_m <= 7.0):
                         continue
-                    batch.append((f"mf-{sid_raw}", f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}", round(hs_m * 100.0, 1), "own_archive"))
+                    sid_norm = sid_raw.zfill(8) if sid_raw.isdigit() and len(sid_raw) <= 8 else sid_raw
+                    batch.append((f"mf-{sid_norm}", f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}", round(hs_m * 100.0, 1), "own_archive"))
                 total_rows += insert_daily_history_batch(conn, batch)
             except Exception:
                 continue
