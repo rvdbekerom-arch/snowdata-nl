@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.1)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.2)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -11,11 +11,11 @@ historische dagreeksen op bij officiële Europese open-data bronnen:
   - ARSO Slovenië (direct XML)
   - AINEVA / ARPA Piemonte (aanvullend)
   - Hydrographischer Dienst Tirol (WISKI OGD)
-  - DWD Duitsland (POI + CDC recent + OGIMET SYNOP fallback + CDC historical)
+  - DWD Duitsland (POI total_snow_depth + CDC recent + SYNOP fallback + CDC historical)
   - Météo-France (Nivôse API + data.gouv.fr archief)
   - SMHI Zweden (MetObs API parameter 8 + archief)
   - FMI Finland (Open Data WFS)
-  - OGIMET SYNOP (WMO 4E'sss)
+  - OGIMET SYNOP (WMO 4E'sss, strikt binnen sectie 333)
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/2.1 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/2.2 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -91,7 +91,6 @@ ACRONYM_MAP = {
 
 SMALL_WORDS_NL = {"van", "de", "der", "den", "ten", "ter", "am", "an", "auf", "bei", "im", "in", "und", "sur", "les", "la", "du", "des"}
 
-# (plaatsnaam in het dal, lat, lng, max_straal_km)
 VALLEY_TOWNS_REF: List[Tuple[str, float, float, float]] = [
     ("Rauris / Kolm Saigurn", 47.054, 12.957, 8.0),
     ("St. Anton am Arlberg", 47.131, 10.231, 10.0),
@@ -266,7 +265,7 @@ def safe_float(val: Any) -> Optional[float]:
     if val is None:
         return None
     s = str(val).strip().replace(",", ".")
-    if not s or s.lower() in {"nan", "none", "null", "-", "--", "-777", "-999", "-999.0", "-999.00", "///"}:
+    if not s or s.lower() in {"nan", "none", "null", "-", "--", "---", "-777", "-999", "-999.0", "-999.00", "///"}:
         return None
     try:
         f = float(s)
@@ -385,18 +384,24 @@ def match_ski_area(lat: float, lng: float) -> Optional[str]:
 
 
 def parse_synop_snow_cm(synop_text: str) -> Optional[float]:
+    """
+    Leest WMO-sneeuwhoogte (4E'sss) strikt uit sectie 3 (333),
+    en kapt sectie 4 (444), nationale sectie 5 (555) en '=' af zodat
+    nationale codes nooit als sneeuwhoogte (bijv. 1 cm) worden gelezen.
+    """
     if " 333 " not in synop_text:
         return None
     sec3 = synop_text.split(" 333 ", 1)[1]
-    match = re.search(r"\b4[0-9/]([0-9]{3})\b", sec3)
-    if not match:
-        return None
-    sss = int(match.group(1))
-    if sss == 997:
-        return 0.5
-    if sss >= 998:
-        return None
-    return float(sss)
+    sec3 = re.split(r"\s+(?:444|555)\b|=", sec3, maxsplit=1)[0]
+    for token in sec3.split():
+        if re.fullmatch(r"4[0-9/][0-9]{3}", token):
+            sss = int(token[2:])
+            if sss == 997:
+                return 0.5
+            if sss >= 998:
+                return None
+            return float(sss)
+    return None
 
 
 def fetch_single_ogimet_snow_cm(wmo: str, hours_back: int = 24) -> Optional[float]:
@@ -459,6 +464,7 @@ def init_db(db_path: Path) -> sqlite3.Connection:
 
 
 def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
+    now = datetime.now(timezone.utc)
     del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     fix_n = conn.execute(
@@ -474,7 +480,7 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         """
     ).rowcount
 
-    cutoff_14d = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+    cutoff_14d = (now - timedelta(days=14)).strftime("%Y-%m-%d")
     del_proxy_recent = conn.execute(
         """
         DELETE FROM daily_history
@@ -500,11 +506,24 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         (cutoff_14d,),
     ).rowcount
 
+    # Ruim eerdere foutieve Zugspitze SYNOP-555 waarden (<= 5 cm in winter) op
+    del_zug = 0
+    if now.month in (11, 12, 1, 2, 3, 4, 5):
+        cutoff_7d = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+        del_zug += conn.execute(
+            "DELETE FROM measurements WHERE station_id = 'dwd-10961' AND substr(measured_at, 1, 10) >= ? AND snow_depth_cm <= 5",
+            (cutoff_7d,),
+        ).rowcount
+        del_zug += conn.execute(
+            "DELETE FROM daily_history WHERE station_id = 'dwd-10961' AND obs_date >= ? AND origin = 'live' AND snow_depth_cm <= 5",
+            (cutoff_7d,),
+        ).rowcount
+
     conn.commit()
-    if del_m or del_h or fix_n or del_proxy_recent:
+    if del_m or del_h or fix_n or del_proxy_recent or del_zug:
         log.info(
-            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden en %d recente proxy-rijen opgeschoond",
-            del_m, del_h, fix_n, del_proxy_recent,
+            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze-correcties",
+            del_m, del_h, fix_n, del_proxy_recent, del_zug,
         )
 
 
@@ -915,45 +934,85 @@ def fetch_hydro_tirol() -> List[SnowObservation]:
 
 
 def fetch_dwd_germany() -> List[SnowObservation]:
+    """
+    Haalt Duitse sneeuwhoogtes op via:
+      1. DWD POI (BEOB.csv: total_snow_depth / Schneehöhe over laatste 30 uurregels)
+      2. DWD CDC recent (SHK_TAG, alleen indien <= 4 dagen oud)
+      3. OGIMET SYNOP fallback (strikt sectie 333 zonder 555)
+    """
     obs_list: List[SnowObservation] = []
     poi_base = "https://opendata.dwd.de/weather/weather_reports/poi/"
     recent_base = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/"
+    now = datetime.now(timezone.utc)
     got_wmo = set()
 
     for wmo, _, name, region, lat, lng, alt in KEY_DWD_STATIONS:
         try:
-            r = SESSION.get(f"{poi_base}{wmo}-BEOB.csv", timeout=10)
+            r = SESSION.get(f"{poi_base}{wmo}-BEOB.csv", timeout=12)
             if r.status_code != 200:
                 continue
-            lines = [ln for ln in r.text.splitlines() if ln.strip()]
+            try:
+                text = r.content.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = r.content.decode("latin-1", errors="replace")
+            lines = [ln for ln in text.splitlines() if ln.strip()]
             if len(lines) < 4:
                 continue
             headers_0 = [h.strip().lower() for h in lines[0].split(";")]
             headers_1 = [h.strip().lower() for h in lines[1].split(";")]
-            values = [v.strip() for v in lines[3].split(";")]
-            row_map = dict(zip(headers_1, values))
-            row_map.update(dict(zip(headers_0, values)))
-            snow_cm = safe_float(row_map.get("schneehoehe") or row_map.get("snow_depth"))
-            if snow_cm is None or not (0 <= snow_cm <= 700):
+            units = [u.strip().lower() for u in lines[2].split(";")]
+
+            snow_idx: Optional[int] = None
+            temp_idx: Optional[int] = None
+            for idx in range(max(len(headers_0), len(headers_1))):
+                h0 = headers_0[idx] if idx < len(headers_0) else ""
+                h1 = headers_1[idx] if idx < len(headers_1) else ""
+                if snow_idx is None and (h1 in {"total_snow_depth", "snow_depth"} or h0 in {"schneehöhe", "schneehoehe", "gesamtschneehöhe"}):
+                    snow_idx = idx
+                if temp_idx is None and (h1 in {"dry_bulb_temperature_at_2_meter_above_ground"} or h0 in {"temperatur_aktuell", "lufttemperatur"}):
+                    temp_idx = idx
+            if snow_idx is None:
                 continue
-            obs_list.append(
-                SnowObservation(
-                    station_id=f"dwd-{wmo}",
-                    name=name,
-                    country="Duitsland",
-                    region=region,
-                    lat=lat,
-                    lng=lng,
-                    altitude=alt,
-                    snow_depth_cm=snow_cm,
-                    temp_c=safe_float(row_map.get("temperatur_aktuell") or row_map.get("dry_bulb_temperature_at_2_meter_above_ground")),
-                    measured_at=datetime.now(timezone.utc),
-                    source="Deutscher Wetterdienst (DWD)",
-                    source_url="https://opendata.dwd.de",
-                    license="CC BY 4.0",
+
+            unit_str = units[snow_idx] if snow_idx < len(units) else "cm"
+            factor = 100.0 if unit_str == "m" else 1.0
+
+            for data_line in lines[3:33]:
+                values = [v.strip() for v in data_line.split(";")]
+                if snow_idx >= len(values):
+                    continue
+                raw_snow = safe_float(values[snow_idx])
+                if raw_snow is None:
+                    continue
+                snow_cm = round(raw_snow * factor, 1)
+                if not (0 <= snow_cm <= 700):
+                    continue
+                measured_at = now
+                if len(values) >= 2:
+                    try:
+                        measured_at = datetime.strptime(f"{values[0]} {values[1]}", "%d.%m.%y %H:%M").replace(tzinfo=timezone.utc)
+                    except ValueError:
+                        measured_at = now
+                temp_val = safe_float(values[temp_idx]) if temp_idx is not None and temp_idx < len(values) else None
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"dwd-{wmo}",
+                        name=name,
+                        country="Duitsland",
+                        region=region,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_val,
+                        measured_at=measured_at,
+                        source="Deutscher Wetterdienst (DWD)",
+                        source_url="https://opendata.dwd.de",
+                        license="CC BY 4.0",
+                    )
                 )
-            )
-            got_wmo.add(wmo)
+                got_wmo.add(wmo)
+                break
         except Exception:
             continue
 
@@ -970,11 +1029,17 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                     continue
                 with zf.open(prod_files[0]) as f:
                     rows = list(csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"))
-            for row in reversed(rows[-14:]):
+            for row in reversed(rows[-7:]):
                 row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                 snow_cm = safe_float(row_u.get("SHK_TAG"))
                 d_raw = row_u.get("MESS_DATUM", "")
                 if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 700):
+                    continue
+                try:
+                    obs_dt = datetime.strptime(d_raw, "%Y%m%d").replace(hour=6, tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if (now - obs_dt).days > 4:
                     continue
                 obs_list.append(
                     SnowObservation(
@@ -987,7 +1052,7 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                         altitude=alt,
                         snow_depth_cm=snow_cm,
                         temp_c=safe_float(row_u.get("TMK")),
-                        measured_at=datetime.now(timezone.utc),
+                        measured_at=obs_dt,
                         source="Deutscher Wetterdienst (DWD CDC)",
                         source_url="https://opendata.dwd.de",
                         license="CC BY 4.0",
@@ -1014,13 +1079,14 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                     lng=lng,
                     altitude=alt,
                     snow_depth_cm=snow_cm,
-                    measured_at=datetime.now(timezone.utc),
+                    measured_at=now,
                     source="Deutscher Wetterdienst (DWD / SYNOP)",
                     source_url="https://opendata.dwd.de",
                     license="CC BY 4.0",
                 )
             )
             got_wmo.add(wmo)
+
     log.info("DWD Duitsland: %d stations opgehaald", len(obs_list))
     return obs_list
 
