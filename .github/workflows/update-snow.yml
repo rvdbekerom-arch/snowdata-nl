@@ -1,4 +1,4 @@
-name: snowdata.nl — Live Update & Strato Basicweb Deploy
+name: snowdata.nl — Live Update & GitHub Pages Deploy
 
 on:
   schedule:
@@ -28,13 +28,16 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: 1. Repository uitchecken
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: 2. Python 3.11 instellen
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
@@ -44,7 +47,7 @@ jobs:
           pip install requests
 
       - name: 4. SQLite-database uit cache herstellen
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v4
         id: db-cache
         with:
           path: snowdata.db
@@ -69,7 +72,7 @@ jobs:
           fi
 
       - name: 6. Bijgewerkte SQLite-database opslaan in cache
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v4
         if: always()
         with:
           path: snowdata.db
@@ -83,10 +86,10 @@ jobs:
           ls -lh dist/ dist/data/
 
       - name: 8. GitHub Pages configureren
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@v5
 
       - name: 9. Artifact uploaden voor GitHub Pages
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
