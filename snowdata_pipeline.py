@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.6)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.7)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.6 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/1.7 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -1318,7 +1318,17 @@ def lookup_week_snow_cm(by_date: Dict[str, int], year: int, month: int, day: int
     return None
 
 
-def compute_delta_cm(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float, hours: int) -> Tuple[int, int]:
+def compute_delta_cm(
+    conn: sqlite3.Connection,
+    station_id: str,
+    latest_ts: datetime,
+    latest_cm: float,
+    hours: int,
+) -> Tuple[int, int]:
+    """
+    Berekent het sneeuwverschil over 24u/48u/72u op basis van uurmetingen,
+    met fallback op daily_history (dezelfde reeks als de 7-dagen grafiek).
+    """
     target = (latest_ts - timedelta(hours=hours)).isoformat()
     row = conn.execute(
         """
@@ -1328,9 +1338,28 @@ def compute_delta_cm(conn: sqlite3.Connection, station_id: str, latest_ts: datet
         """,
         (station_id, target),
     ).fetchone()
-    if not row:
+
+    prev_cm: Optional[float] = float(row[0]) if row is not None else None
+
+    if prev_cm is None:
+        days_back = max(1, round(hours / 24))
+        target_day = (latest_ts - timedelta(days=days_back)).strftime("%Y-%m-%d")
+        min_day = (latest_ts - timedelta(days=days_back + 1)).strftime("%Y-%m-%d")
+        hist_row = conn.execute(
+            """
+            SELECT snow_depth_cm FROM daily_history
+            WHERE station_id = ? AND obs_date <= ? AND obs_date >= ?
+            ORDER BY obs_date DESC LIMIT 1
+            """,
+            (station_id, target_day, min_day),
+        ).fetchone()
+        if hist_row is not None:
+            prev_cm = float(hist_row[0])
+
+    if prev_cm is None:
         return 0, 0
-    diff = round(latest_cm - float(row[0]))
+
+    diff = round(latest_cm - prev_cm)
     if abs(diff) > 250:
         return 0, 0
     return (max(0, diff), min(0, diff))
@@ -1480,8 +1509,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "lat": round(float(lat), 5), "lng": round(float(lng), 5), "altitude": int(alt),
                 "snowDepth": int(round(depth_cm)),
                 "new24h": max(0, new24),
-                "new48h": max(0, calc_new48, new24),
-                "new72h": max(0, calc_new72, calc_new48, new24),
+                "new48h": max(0, calc_new48),
+                "new72h": max(0, calc_new72),
                 "temp24hMax": temp_24h_max,
                 "melt24h": melt24,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
