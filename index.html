@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>snowdata.nl — Live sneeuwdata &amp; historie Europa</title>
+  <title>SnowData.nl — Live sneeuwdata &amp; historie Europa</title>
   <meta name="description" content="Actuele sneeuwhoogtes, nieuwe sneeuw (24u, 48u en 72u), interactieve kaart en sneeuwhistorie van officiële Europese bronnen." />
   <link rel="canonical" href="https://snowdata.nl/" />
 
@@ -128,7 +128,7 @@
       </div>
     </section>
 
-    <!-- KAARTFILTERS (MET ZOEKSUGGESTIES, ZONDER 24u/48u/72u) -->
+    <!-- KAARTFILTERS -->
     <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
         <div class="lg:col-span-5 relative" id="searchBoxWrap">
@@ -167,7 +167,7 @@
       </div>
     </section>
 
-    <!-- INTERACTIEVE KAART (PIL-MARKERS ZONDER GROEPERING) -->
+    <!-- INTERACTIEVE KAART -->
     <section id="kaart" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
       <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-start justify-between gap-3">
         <div>
@@ -176,7 +176,6 @@
         </div>
 
         <div class="flex flex-wrap items-start gap-3">
-          <!-- Modus + 24u/48u/72u direct onder 'Nieuwe sneeuw' -->
           <div class="flex flex-col items-end gap-1.5">
             <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
               <button type="button" data-mapmode="combined" class="map-mode-btn px-2.5 py-1 rounded-lg transition">Gecombineerd</button>
@@ -204,7 +203,7 @@
       <div id="mapLegendBar" class="px-4 py-3 bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400"></div>
     </section>
 
-    <!-- SNEEUWRANGLIJST (ONAFHANKELIJK VAN DE KAART & FILTERS BOVENIN) -->
+    <!-- SNEEUWRANGLIJST -->
     <section id="ranglijst" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
       <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 space-y-3.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -242,9 +241,17 @@
     <section id="historie" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-5">
       <div class="pb-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div>
-            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Sneeuwhistorie</h2>
-            <p class="mt-1 text-sm text-slate-500">Bekijk de 7-dagentrend en vergelijk het huidige seizoen met voorgaande winters.</p>
+          <div class="space-y-2.5 flex-1 min-w-0">
+            <div>
+              <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Sneeuwhistorie</h2>
+              <p class="mt-1 text-sm text-slate-500">Bekijk het verloop per meting (24u, 48u, 72u en 7d) en vergelijk het huidige seizoen met voorgaande winters.</p>
+            </div>
+            <!-- Extra zoekveld bij Sneeuwhistorie -->
+            <div class="relative max-w-md" id="historySearchBoxWrap">
+              <input id="historySearchInput" type="text" autocomplete="off" placeholder="Zoek meetpunt in historie (naam, plaats, regio)..." class="w-full pl-3.5 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <button id="clearHistorySearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Historiezoekveld wissen">✕</button>
+              <div id="historySearchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full lg:w-auto lg:min-w-[600px]">
@@ -298,27 +305,35 @@
         </div>
       </div>
 
-      <!-- 7-DAGENTREND DIRECT IN SNEEUWHISTORIE -->
+      <!-- VERLOOP PER METING (24u / 48u / 72u / 7d) DIRECT IN SNEEUWHISTORIE -->
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2.5">
-            <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100">7-dagentrend</h4>
+            <h4 id="histSeriesHeading" class="text-sm font-bold text-slate-800 dark:text-slate-100">Verloop (7d)</h4>
             <span id="histTrendNetBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
             <span id="histTrendNewMeta" class="text-xs text-slate-500 dark:text-slate-400">--</span>
           </div>
-          <button id="histTrendOpenModalBtn" type="button" class="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
-            Dag-voor-dag tabel →
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5 text-xs font-bold">
+              <button type="button" data-seriesrange="24h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">24u</button>
+              <button type="button" data-seriesrange="48h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">48u</button>
+              <button type="button" data-seriesrange="72h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">72u</button>
+              <button type="button" data-seriesrange="7d" class="hist-series-btn px-2.5 py-1 rounded-lg transition">7d</button>
+            </div>
+            <button id="histTrendOpenModalBtn" type="button" class="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+              Detailvenster →
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Sneeuwhoogte (cm)</div>
-            <div class="relative h-40 w-full"><canvas id="histTrendDepthChart"></canvas></div>
+            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Sneeuwhoogte per meting (cm)</div>
+            <div class="relative h-44 w-full"><canvas id="histTrendDepthChart"></canvas></div>
           </div>
           <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Dagverschil (cm)</div>
-            <div class="relative h-40 w-full"><canvas id="histTrendDeltaChart"></canvas></div>
+            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Verschil per meting (cm)</div>
+            <div class="relative h-44 w-full"><canvas id="histTrendDeltaChart"></canvas></div>
           </div>
         </div>
       </div>
@@ -389,7 +404,7 @@
     </footer>
   </main>
 
-  <!-- 7-DAGEN TREND DETAIL-MODAL -->
+  <!-- DETAILVENSTER (24u / 48u / 72u / 7d) -->
   <div id="trendModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
     <div class="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-5 sm:p-6 space-y-5">
       <div class="flex items-start justify-between gap-4">
@@ -403,6 +418,16 @@
         <button id="closeTrendModalBtn" type="button" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
       </div>
 
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
+          <button type="button" data-seriesrange="24h" class="modal-series-btn px-3 py-1 rounded-lg transition">24u</button>
+          <button type="button" data-seriesrange="48h" class="modal-series-btn px-3 py-1 rounded-lg transition">48u</button>
+          <button type="button" data-seriesrange="72h" class="modal-series-btn px-3 py-1 rounded-lg transition">72u</button>
+          <button type="button" data-seriesrange="7d" class="modal-series-btn px-3 py-1 rounded-lg transition">7d</button>
+        </div>
+        <span id="tmNet7dBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700">--</span>
+      </div>
+
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
         <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3"><div class="text-[11px] text-slate-500">Actueel</div><div id="tmNow" class="text-lg font-extrabold text-sky-600">--</div></div>
         <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3"><div class="text-[11px] text-slate-500">Nieuw 24u</div><div id="tm24" class="text-lg font-extrabold text-cyan-600">--</div></div>
@@ -412,22 +437,19 @@
 
       <div class="space-y-3">
         <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold">Sneeuwhoogte (cm)</span>
-            <span id="tmNet7dBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700">--</span>
-          </div>
+          <div class="text-xs font-bold mb-2">Sneeuwhoogte per meting (cm)</div>
           <div class="relative h-48 w-full"><canvas id="trendDepthChart"></canvas></div>
         </div>
         <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <div class="text-xs font-bold mb-2">Dagverschil</div>
+          <div class="text-xs font-bold mb-2">Verschil per meting (cm)</div>
           <div class="relative h-36 w-full"><canvas id="trendDeltaChart"></canvas></div>
         </div>
       </div>
 
-      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-60 overflow-y-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 dark:bg-slate-800/60 font-semibold text-slate-500">
-            <tr><th class="py-2 px-3">Datum</th><th class="py-2 px-3 text-right">Sneeuwhoogte</th><th class="py-2 px-3 text-right">Verschil</th><th class="py-2 px-3 text-right">Status</th></tr>
+          <thead class="bg-slate-50 dark:bg-slate-800/60 font-semibold text-slate-500 sticky top-0">
+            <tr><th class="py-2 px-3">Datum &amp; tijdstip</th><th class="py-2 px-3 text-right">Sneeuwhoogte</th><th class="py-2 px-3 text-right">Verschil</th><th class="py-2 px-3 text-right">Status</th></tr>
           </thead>
           <tbody id="trendModalTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
         </table>
@@ -458,7 +480,7 @@
     ];
 
     const DEMO_STATIONS = [
-      { id:'at-sonnblick', name:'Hoher Sonnblick', skiArea:null, valleyTown:'Rauris', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', source:'GeoSphere Austria (demo)', measuredAt:new Date().toISOString(), lat:47.054, lng:12.957, altitude:3106, snowDepth:272, new24h:21, new48h:39, new72h:56, temp24hMax:-9.8, melt24h:0, meltActive:false, hasHistory:true, recordCm:620, recordDate:'1944-05-12', trend7d:[216,222,229,234,241,251,272], historyMeta:{startYear:1931,missing:[],partial:[],winterCount:88,completeWinterCount:88,partialWinterCount:0} },
+      { id:'at-sonnblick', name:'Hoher Sonnblick', skiArea:null, valleyTown:'Rauris', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', source:'GeoSphere Austria (demo)', measuredAt:new Date().toISOString(), lat:47.054, lng:12.957, altitude:3106, snowDepth:272, new24h:21, new48h:39, new72h:56, temp24hMax:-9.8, melt24h:0, meltActive:false, hasHistory:true, recordCm:620, recordDate:'1944-05-12', trend7d:[216,222,229,234,241,251,272], recentSeries:[], historyMeta:{startYear:1931,missing:[],partial:[],winterCount:88,completeWinterCount:88,partialWinterCount:0} },
     ];
 
     let STATIONS = [...DEMO_STATIONS];
@@ -471,7 +493,6 @@
 
     const state = {
       darkMode: localStorage.getItem('snowdata_theme') === 'dark',
-      // Kaart- & bovenste filters (volledig los van Sneeuwranglijst)
       search: '',
       country: 'all',
       region: 'all',
@@ -484,7 +505,6 @@
       favorites: new Set(Array.isArray(savedFavs) ? savedFavs : []),
       mapMode: 'combined',
 
-      // Eigen, onafhankelijke status voor Sneeuwranglijst
       rankingCountry: 'all',
       rankingRegion: 'all',
       rankingViewMode: 'both',
@@ -492,12 +512,14 @@
       rankingPage: 1,
       rankingPageSize: 50,
 
-      // Sneeuwhistorie
       historyIncludePartial: false,
       historyCountry: 'all',
       historyAltitude: 'all',
       historyStationId: 'at-sonnblick',
       compareStationId: '',
+      seriesRange: '7d',
+      modalSeriesRange: '7d',
+      modalStationId: 'at-sonnblick',
       yearRange: 'all',
       periodStartMonth: 0,
       periodEndMonth: 7,
@@ -512,7 +534,8 @@
     let trendDepthChartInstance=null, trendDeltaChartInstance=null;
 
     const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    const periodLabelNl = p => p === '48h' ? '48u' : (p === '72h' ? '72u' : '24u');
+    const periodLabelNl = p => p === '48h' ? '48u' : (p === '72h' ? '72u' : (p === '7d' ? '7d' : '24u'));
+    const rangeToHours = r => r === '24h' ? 24 : (r === '48h' ? 48 : (r === '72h' ? 72 : 168));
 
     const setBlue = (btn, active) => {
       btn.classList.toggle('bg-sky-600', active);
@@ -528,7 +551,6 @@
     const hasComparableHistory = st => hasStationHistory(st) && hasCurrentSeasonMeasurement(st);
     const isMeltActive = st => Boolean(st?.meltActive) || (Number(st?.melt24h || 0) <= -2 && Number(st?.temp24hMax ?? -1) >= 1);
 
-    // Berekent de afname (negatief getal in cm) voor 24u/48u/72u op basis van melt24h en trend7d
     function getPeriodDecrease(st, p = state.period) {
       const m24 = Number(st?.melt24h || 0);
       let dec = m24 < 0 ? m24 : 0;
@@ -543,13 +565,19 @@
       return dec;
     }
 
-    // Geeft netto verandering (+cm bij verse sneeuw, -cm bij dooi/afname, of 0)
     function getPeriodNetChange(st, p = state.period) {
       const nv = getPeriodNew(st, p);
       if (nv > 0) return nv;
       const dec = getPeriodDecrease(st, p);
-      if (dec < 0) return dec;
-      return 0;
+      return dec < 0 ? dec : 0;
+    }
+
+    function formatDateTimeNl(tsStr) {
+      if (!tsStr) return 'tijdstip onbekend';
+      const dt = new Date(tsStr);
+      if (Number.isNaN(dt.getTime())) return 'tijdstip onbekend';
+      return dt.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) +
+        ' ' + dt.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     }
 
     function formatMeasuredAt(tsStr) {
@@ -559,9 +587,34 @@
       const now = new Date();
       const isToday = dt.getDate() === now.getDate() && dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
       const timeStr = dt.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-      if (isToday) return `vandaag ${timeStr}`;
-      const dateStr = dt.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
-      return `${dateStr} ${timeStr}`;
+      return isToday ? `vandaag ${timeStr}` : `${dt.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })} ${timeStr}`;
+    }
+
+    function getStationSeriesPoints(st, rangeKey) {
+      const hours = rangeToHours(rangeKey);
+      const anchor = st.measuredAt ? new Date(st.measuredAt) : new Date();
+      const anchorMs = Number.isNaN(anchor.getTime()) ? Date.now() : anchor.getTime();
+      const cutoffMs = anchorMs - hours * 3600 * 1000;
+
+      if (Array.isArray(st.recentSeries) && st.recentSeries.length >= 2) {
+        const filtered = st.recentSeries
+          .map(p => ({ ms: new Date(p.ts).getTime(), cm: Number(p.cm) }))
+          .filter(p => !Number.isNaN(p.ms) && p.ms >= cutoffMs && p.ms <= anchorMs && !Number.isNaN(p.cm));
+        if (filtered.length >= 2) {
+          return filtered.map(p => ({ label: formatDateTimeNl(new Date(p.ms).toISOString()), cm: p.cm }));
+        }
+      }
+
+      const trend = Array.isArray(st.trend7d) && st.trend7d.length === 7
+        ? st.trend7d
+        : [null, null, null, null, null, null, st.snowDepth];
+      const steps = rangeKey === '24h' ? 2 : (rangeKey === '48h' ? 3 : (rangeKey === '72h' ? 4 : 7));
+      const slice = trend.slice(-steps);
+      return slice.map((cm, idx) => {
+        const d = new Date(anchorMs - (slice.length - 1 - idx) * 24 * 3600 * 1000);
+        const lbl = d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+        return { label: idx === slice.length - 1 ? `${lbl} (nu)` : lbl, cm: cm === null || cm === undefined ? null : Number(cm) };
+      });
     }
 
     function sortHistoryStations(a, b) {
@@ -587,9 +640,7 @@
       const nameLow = (st.name || '').toLowerCase();
       const townLow = st.valleyTown.toLowerCase();
       const primaryTown = townLow.split('/')[0].trim();
-      if (nameLow.includes(townLow) || (primaryTown.length >= 4 && nameLow.includes(primaryTown))) {
-        return st.name;
-      }
+      if (nameLow.includes(townLow) || (primaryTown.length >= 4 && nameLow.includes(primaryTown))) return st.name;
       return `${st.name} (${st.valleyTown})`;
     }
 
@@ -601,19 +652,7 @@
     }
 
     function formatFullLocation(st) {
-      const parts = [st.valleyTown, st.region, st.country].filter(Boolean);
-      return [...new Set(parts)].join(', ');
-    }
-
-    function buildLast7DayLabels(measuredAtStr) {
-      const anchor = measuredAtStr ? new Date(measuredAtStr) : new Date();
-      const base = Number.isNaN(anchor.getTime()) ? new Date() : anchor;
-      return Array.from({ length: 7 }, (_, idx) => {
-        const d = new Date(base);
-        d.setDate(base.getDate() - (6 - idx));
-        const txt = d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-        return idx === 6 ? `${txt} (nu)` : txt;
-      });
+      return [...new Set([st.valleyTown, st.region, st.country].filter(Boolean))].join(', ');
     }
 
     function getDepthPillColor(cm) {
@@ -681,97 +720,65 @@
       });
     }
 
-    // =========================================================================
-    // ZOEKSUGGESTIES BOVEN DE KAART
-    // =========================================================================
     function getSearchMatches(query) {
       const q = query.trim().toLowerCase();
       if (!q) return [];
-      const inCurrentFilter = getMapFilteredStations();
-      const sourcePool = inCurrentFilter.length ? inCurrentFilter : STATIONS.filter(st =>
-        `${st.name} ${st.valleyTown||''} ${st.skiArea||''} ${st.region||''} ${st.country}`.toLowerCase().includes(q)
-      );
-      return sourcePool
-        .slice()
-        .sort((a, b) => {
-          const aStart = (a.name || '').toLowerCase().startsWith(q) ? 1 : 0;
-          const bStart = (b.name || '').toLowerCase().startsWith(q) ? 1 : 0;
-          if (aStart !== bStart) return bStart - aStart;
-          return b.snowDepth - a.snowDepth || b.altitude - a.altitude;
-        })
-        .slice(0, 8);
+      const matches = STATIONS.filter(st => `${st.name} ${st.valleyTown||''} ${st.skiArea||''} ${st.region||''} ${st.country}`.toLowerCase().includes(q));
+      return matches.sort((a,b) => ((b.name||'').toLowerCase().startsWith(q)?1:0) - ((a.name||'').toLowerCase().startsWith(q)?1:0) || b.snowDepth - a.snowDepth).slice(0, 8);
     }
 
     function renderSearchSuggestions() {
       const q = searchInput.value.trim();
       clearSearchBtn.classList.toggle('hidden', !q);
-      if (!q) {
-        searchSuggestions.classList.add('hidden');
-        searchSuggestions.innerHTML = '';
-        return;
-      }
-
+      if (!q) { searchSuggestions.classList.add('hidden'); return; }
       const matches = getSearchMatches(q);
-      if (!matches.length) {
-        searchSuggestions.innerHTML = '<div class="px-3.5 py-2.5 text-xs text-slate-500">Geen meetpunten gevonden</div>';
-        searchSuggestions.classList.remove('hidden');
-        return;
-      }
-
       const pLbl = periodLabelNl(state.period);
-      searchSuggestions.innerHTML = matches.map(st => {
-        const net = getPeriodNetChange(st, state.period);
-        const netCls = net > 0 ? 'text-cyan-600 dark:text-cyan-400' : (net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400');
-        const netTxt = net > 0 ? `+${net} cm (${pLbl})` : (net < 0 ? `${net} cm (${pLbl})` : `0 cm (${pLbl})`);
-        return `
-          <button type="button" onclick="window.pickSearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800/80 flex items-center justify-between gap-3 transition">
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div>
-              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude.toLocaleString('nl-NL')} m</div>
-            </div>
-            <div class="shrink-0 text-right">
-              <div class="text-xs font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</div>
-              <div class="text-[11px] font-semibold ${netCls}">${netTxt}</div>
-            </div>
-          </button>
-        `;
-      }).join('');
+      searchSuggestions.innerHTML = matches.length
+        ? matches.map(st => {
+          const net = getPeriodNetChange(st, state.period);
+          const netCls = net > 0 ? 'text-cyan-600 dark:text-cyan-400' : (net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400');
+          const netTxt = net > 0 ? `+${net} cm (${pLbl})` : (net < 0 ? `${net} cm (${pLbl})` : `0 cm (${pLbl})`);
+          return `<button type="button" onclick="window.pickSearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude} m</div></div><div class="text-right shrink-0"><div class="text-xs font-extrabold text-sky-600">${st.snowDepth} cm</div><div class="text-[11px] font-semibold ${netCls}">${netTxt}</div></div></button>`;
+        }).join('')
+        : '<div class="px-3.5 py-2.5 text-xs text-slate-500">Geen meetpunten gevonden</div>';
       searchSuggestions.classList.remove('hidden');
     }
 
-    window.pickSearchSuggestion = function(stationId) {
-      const st = STATIONS.find(s => s.id === stationId);
+    function renderHistorySearchSuggestions() {
+      const q = historySearchInput.value.trim();
+      clearHistorySearchBtn.classList.toggle('hidden', !q);
+      if (!q) { historySearchSuggestions.classList.add('hidden'); return; }
+      const matches = getSearchMatches(q);
+      historySearchSuggestions.innerHTML = matches.length
+        ? matches.map(st => `<button type="button" onclick="window.pickHistorySearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude} m · ${st.historyMeta?.winterCount||0} winters</div></div><div class="text-xs font-extrabold text-sky-600 shrink-0">${st.snowDepth} cm</div></button>`).join('')
+        : '<div class="px-3.5 py-2.5 text-xs text-slate-500">Geen meetpunten gevonden</div>';
+      historySearchSuggestions.classList.remove('hidden');
+    }
+
+    window.pickSearchSuggestion = function(id) {
+      const st = STATIONS.find(s => s.id === id);
       if (!st) return;
       searchInput.value = formatStationDisplay(st);
       state.search = st.name;
-      if (state.country !== 'all' && st.country !== state.country) {
-        state.country = 'all';
-        countryFilter.value = 'all';
-        populateMapRegionDropdown();
-      }
-      if (state.region !== 'all' && (st.region || '') !== state.region) {
-        state.region = 'all';
-        regionFilter.value = 'all';
-      }
-      state.altitude = 'all';
-      altitudeFilter.value = 'all';
-      state.favoritesOnly = false;
-      state.skiOnly = false;
-      state.freshOnly = false;
-      state.meltOnly = false;
-      updateChipStyles();
-
+      state.country = 'all'; state.region = 'all'; state.altitude = 'all';
+      state.favoritesOnly = false; state.skiOnly = false; state.freshOnly = false; state.meltOnly = false;
+      populateFilterDropdowns(); updateChipStyles();
       searchSuggestions.classList.add('hidden');
-      clearSearchBtn.classList.remove('hidden');
       renderMap();
-
       if (mapInstance) {
         mapInstance.flyTo([st.lat, st.lng], 10, { duration: 0.65 });
-        const marker = MAP_MARKERS_BY_ID.get(st.id);
-        if (marker) {
-          setTimeout(() => marker.openPopup(), 350);
-        }
+        const m = MAP_MARKERS_BY_ID.get(st.id);
+        if (m) setTimeout(() => m.openPopup(), 350);
       }
+    };
+
+    window.pickHistorySearchSuggestion = function(id) {
+      const st = STATIONS.find(s => s.id === id);
+      if (!st) return;
+      historySearchInput.value = formatStationDisplay(st);
+      clearHistorySearchBtn.classList.remove('hidden');
+      historySearchSuggestions.classList.add('hidden');
+      window.selectStationForHistory(st.id, false);
     };
 
     function updateChipStyles() {
@@ -782,9 +789,7 @@
         [chipMeltOnly, state.meltOnly, 'bg-rose-100 dark:bg-rose-900/50 border-rose-400 text-rose-800 dark:text-rose-200'],
       ];
       chips.forEach(([el, active, activeCls]) => {
-        el.className = 'filter-chip px-3 py-1 rounded-full text-xs font-semibold border transition ' + (
-          active ? activeCls : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-        );
+        el.className = 'filter-chip px-3 py-1 rounded-full text-xs font-semibold border transition ' + (active ? activeCls : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300');
       });
     }
 
@@ -795,10 +800,8 @@
       populateMapRegionDropdown();
 
       const mOpts = SNOW_MONTHS.map(m=>`<option value="${m.key}">${m.short}</option>`).join('');
-      periodStartMonth.innerHTML = mOpts;
-      periodEndMonth.innerHTML = mOpts;
-      periodStartMonth.value = String(state.periodStartMonth);
-      periodEndMonth.value = String(state.periodEndMonth);
+      periodStartMonth.innerHTML = mOpts; periodEndMonth.innerHTML = mOpts;
+      periodStartMonth.value = String(state.periodStartMonth); periodEndMonth.value = String(state.periodEndMonth);
       footerStationSummary.textContent = `${STATIONS.length} meetpunten · ${countries.length} landen`;
     }
 
@@ -813,39 +816,30 @@
     function renderKPIs() {
       if (!STATIONS.length) return;
       const d = [...STATIONS].sort((a,b)=>b.snowDepth-a.snowDepth)[0];
-      const n = [...STATIONS].sort((a,b)=>getPeriodNew(b, state.period)-getPeriodNew(a, state.period) || b.snowDepth-a.snowDepth)[0];
+      const n = [...STATIONS].sort((a,b)=>getPeriodNew(b,state.period)-getPeriodNew(a,state.period) || b.snowDepth-a.snowDepth)[0];
       const skiPool = STATIONS.filter(s => s.skiArea);
-      const s = (skiPool.length ? skiPool : STATIONS).sort((a,b)=>(b.snowDepth+getPeriodNew(b, state.period)*1.5)-(a.snowDepth+getPeriodNew(a, state.period)*1.5))[0];
+      const s = (skiPool.length ? skiPool : STATIONS).sort((a,b)=>(b.snowDepth+getPeriodNew(b,state.period)*1.5)-(a.snowDepth+getPeriodNew(a,state.period)*1.5))[0];
       const pLbl = periodLabelNl(state.period);
 
-      kpiMaxDepthVal.textContent = `${d.snowDepth} cm`;
-      kpiMaxDepthAlt.textContent = `${d.altitude.toLocaleString('nl-NL')} m`;
-      kpiMaxDepthStation.textContent = `${d.flag} ${formatStationDisplay(d)}`;
-      kpiMaxDepthSki.textContent = d.skiArea || formatSubtitleLocation(d);
+      kpiMaxDepthVal.textContent = `${d.snowDepth} cm`; kpiMaxDepthAlt.textContent = `${d.altitude.toLocaleString('nl-NL')} m`;
+      kpiMaxDepthStation.textContent = `${d.flag} ${formatStationDisplay(d)}`; kpiMaxDepthSki.textContent = d.skiArea || formatSubtitleLocation(d);
       kpiMaxDepthTime.textContent = `Laatste meting: ${formatMeasuredAt(d.measuredAt)}`;
       kpiMaxDepthCard.onclick = () => window.selectStationForHistory(d.id, true);
 
-      kpiMaxNewVal.textContent = `+${getPeriodNew(n, state.period)} cm`;
-      kpiMaxNewTotal.textContent = `totaal ${n.snowDepth} cm`;
-      kpiMaxNewStation.textContent = `${n.flag} ${formatStationDisplay(n)}`;
-      kpiMaxNewSki.textContent = n.skiArea || formatSubtitleLocation(n);
+      kpiMaxNewVal.textContent = `+${getPeriodNew(n,state.period)} cm`; kpiMaxNewTotal.textContent = `totaal ${n.snowDepth} cm`;
+      kpiMaxNewStation.textContent = `${n.flag} ${formatStationDisplay(n)}`; kpiMaxNewSki.textContent = n.skiArea || formatSubtitleLocation(n);
       kpiMaxNewTime.textContent = `Laatste meting: ${formatMeasuredAt(n.measuredAt)}`;
       kpiMaxNewCard.onclick = () => window.selectStationForHistory(n.id, true);
 
-      kpiTopSkiVal.textContent = `${s.snowDepth} cm`;
-      kpiTopSkiNew.textContent = getPeriodNew(s, state.period) > 0 ? `+${getPeriodNew(s, state.period)} cm (${pLbl})` : '';
-      kpiTopSkiName.textContent = `${s.flag} ${s.skiArea || s.name}`;
-      kpiTopSkiStation.textContent = `${formatSubtitleLocation(s)} · ${s.altitude.toLocaleString('nl-NL')} m`;
+      kpiTopSkiVal.textContent = `${s.snowDepth} cm`; kpiTopSkiNew.textContent = getPeriodNew(s,state.period) > 0 ? `+${getPeriodNew(s,state.period)} cm (${pLbl})` : '';
+      kpiTopSkiName.textContent = `${s.flag} ${s.skiArea || s.name}`; kpiTopSkiStation.textContent = `${formatSubtitleLocation(s)} · ${s.altitude.toLocaleString('nl-NL')} m`;
       kpiTopSkiTime.textContent = `Laatste meting: ${formatMeasuredAt(s.measuredAt)}`;
       kpiTopSkiCard.onclick = () => window.selectStationForHistory(s.id, true);
 
-      document.querySelectorAll('.kpi-period-btn, .map-period-btn').forEach(b => setBlue(b, b.dataset.period === state.period));
+      document.querySelectorAll('.kpi-period-btn,.map-period-btn').forEach(b => setBlue(b, b.dataset.period === state.period));
       mapPeriodLabel.textContent = pLbl;
     }
 
-    // =========================================================================
-    // INTERACTIEVE KAART MET OUDE PIL-MARKERS (ZONDER GROEPERING)
-    // =========================================================================
     function initMap() {
       if (typeof L === 'undefined' || mapInstance) return;
       mapInstance = L.map('snowMap', { center:[47.4,10.8], zoom:5, maxZoom:18 });
@@ -873,12 +867,8 @@
           <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-indigo-700"></span> 200+ cm</span>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <span class="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400">
-            <span class="px-1.5 py-0.5 rounded bg-cyan-400 text-cyan-950 font-bold">+cm</span> Nieuwe sneeuw (${pLbl})
-          </span>
-          <span class="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400">
-            <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">-cm</span> Afname / dooi (${pLbl})
-          </span>
+          <span class="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400"><span class="px-1.5 py-0.5 rounded bg-cyan-400 text-cyan-950 font-bold">+cm</span> Nieuwe sneeuw (${pLbl})</span>
+          <span class="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400"><span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">-cm</span> Afname / dooi (${pLbl})</span>
         </div>
       `;
     }
@@ -888,10 +878,8 @@
       document.querySelectorAll('.map-period-btn').forEach(b => setBlue(b, b.dataset.period === state.period));
       mapPeriodControls.classList.toggle('opacity-55', state.mapMode === 'depth');
       renderMapLegend();
-
       if (!mapInstance || !markersLayer) return;
-      markersLayer.clearLayers();
-      MAP_MARKERS_BY_ID.clear();
+      markersLayer.clearLayers(); MAP_MARKERS_BY_ID.clear();
       const pLbl = periodLabelNl(state.period);
 
       getMapFilteredStations().forEach(st => {
@@ -901,76 +889,31 @@
         const melt = isMeltActive(st);
         const depthBg = getDepthPillColor(st.snowDepth);
 
-        let pillHtml = '';
-        let zOffset = st.snowDepth;
-
+        let pillHtml = '', zOffset = st.snowDepth;
         if (state.mapMode === 'new') {
-          if (nv > 0) {
-            const newBg = nv >= 20 ? '#0891b2' : '#06b6d4';
-            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${newBg}">+${nv}</span></div>`;
-            zOffset = 400 + nv * 5;
-          } else if (dec < 0) {
-            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#e11d48">${dec}</span></div>`;
-            zOffset = 350 + Math.abs(dec) * 5;
-          } else {
-            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#64748b">0</span></div>`;
-            zOffset = 0;
-          }
+          if (nv > 0) { pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${nv>=20?'#0891b2':'#06b6d4'}">+${nv}</span></div>`; zOffset = 400 + nv*5; }
+          else if (dec < 0) { pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#e11d48">${dec}</span></div>`; zOffset = 350 + Math.abs(dec)*5; }
+          else { pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#64748b">0</span></div>`; }
         } else if (state.mapMode === 'depth') {
           const meltPart = (melt && dec < 0) ? `<span class="snow-pill-melt">${dec}</span>` : '';
           pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${depthBg}">${st.snowDepth}</span>${meltPart}</div>`;
-          zOffset = st.snowDepth + (melt ? 150 : 0);
         } else {
-          // Gecombineerd: links sneeuwhoogte, rechts +cm (nieuwe sneeuw) of -cm (afname/dooi)
           let rightPart = '';
-          if (nv > 0) {
-            rightPart = `<span class="snow-pill-new">+${nv}</span>`;
-            zOffset = st.snowDepth + 200 + nv * 3;
-          } else if (dec < 0) {
-            rightPart = `<span class="snow-pill-melt">${dec}</span>`;
-            zOffset = st.snowDepth + 180 + Math.abs(dec) * 3;
-          }
+          if (nv > 0) { rightPart = `<span class="snow-pill-new">+${nv}</span>`; zOffset = st.snowDepth + 200 + nv*3; }
+          else if (dec < 0) { rightPart = `<span class="snow-pill-melt">${dec}</span>`; zOffset = st.snowDepth + 180 + Math.abs(dec)*3; }
           pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${depthBg}">${st.snowDepth}</span>${rightPart}</div>`;
         }
 
         const histBtn = hasStationHistory(st)
           ? `<button type="button" onclick="window.selectStationForHistory('${st.id}',true)" style="flex:1;padding:5px 8px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Historie →</button>`
           : '';
-
         const measuredTxt = formatMeasuredAt(st.measuredAt);
-        const changeHtml = net > 0
-          ? `<span style="color:#0891b2;font-weight:700;">+${net} cm (${pLbl})</span>`
-          : (net < 0
-            ? `<span style="color:#e11d48;font-weight:700;">${net} cm (${pLbl})</span>`
-            : `<span style="opacity:0.7;">0 cm (${pLbl})</span>`);
+        const changeHtml = net > 0 ? `<span style="color:#0891b2;font-weight:700;">+${net} cm (${pLbl})</span>`
+          : (net < 0 ? `<span style="color:#e11d48;font-weight:700;">${net} cm (${pLbl})</span>` : `<span style="opacity:0.7;">0 cm (${pLbl})</span>`);
 
-        const marker = L.marker([st.lat, st.lng], {
-          icon: L.divIcon({ className: 'snow-marker-wrap', html: pillHtml, iconSize: [0, 0], iconAnchor: [0, 0] }),
-          zIndexOffset: Math.round(zOffset),
-        });
-
-        marker.bindTooltip(
-          `<strong>${st.flag} ${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude.toLocaleString('nl-NL')} m)<br>` +
-          `<span style="font-weight:700;color:#0284c7;">${st.snowDepth} cm</span> · ${changeHtml}` +
-          `${melt ? ' · <span style="color:#e11d48;font-weight:700;">Dooi</span>' : ''}<br>` +
-          `<span style="font-size:11px;opacity:0.75;">Laatste meting: ${escapeHtml(measuredTxt)}</span>`,
-          { direction: 'top', offset: [0, -14], opacity: 0.97, className: 'snow-map-tooltip' }
-        );
-
-        marker.bindPopup(`
-          <div style="min-width:220px;font-family:Inter,system-ui,sans-serif;">
-            <div style="font-weight:800;font-size:13px;">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div>
-            <div style="font-size:11px;opacity:0.75;margin-bottom:6px;">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude.toLocaleString('nl-NL')} m</div>
-            <div style="font-size:12px;margin-bottom:4px;"><strong>${st.snowDepth} cm</strong> sneeuw · ${changeHtml}</div>
-            <div style="font-size:11px;opacity:0.7;margin-bottom:6px;">Laatste meting: ${escapeHtml(measuredTxt)}</div>
-            ${melt ? `<div style="font-size:11px;color:#e11d48;font-weight:700;margin-bottom:6px;">Dooi actief (${st.melt24h || dec} cm in 24u)</div>` : ''}
-            <div style="display:flex;gap:6px;">
-              <button type="button" onclick="window.openTrendModal('${st.id}')" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid #cbd5e1;background:transparent;font-size:11px;font-weight:700;cursor:pointer;">7d trend</button>
-              ${histBtn}
-            </div>
-          </div>
-        `);
-
+        const marker = L.marker([st.lat, st.lng], { icon: L.divIcon({ className:'snow-marker-wrap', html:pillHtml, iconSize:[0,0], iconAnchor:[0,0] }), zIndexOffset: Math.round(zOffset) });
+        marker.bindTooltip(`<strong>${st.flag} ${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude} m)<br><strong>${st.snowDepth} cm</strong> · ${changeHtml}<br><span style="font-size:11px;opacity:0.75;">Meting: ${escapeHtml(measuredTxt)}</span>`, { direction:'top', offset:[0,-14], opacity:0.97, className:'snow-map-tooltip' });
+        marker.bindPopup(`<div style="min-width:220px;font-family:Inter,system-ui,sans-serif;"><div style="font-weight:800;font-size:13px;">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div style="font-size:11px;opacity:0.75;margin-bottom:6px;">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude} m</div><div style="font-size:12px;margin-bottom:4px;"><strong>${st.snowDepth} cm</strong> sneeuw · ${changeHtml}</div><div style="font-size:11px;opacity:0.7;margin-bottom:6px;">Laatste meting: ${escapeHtml(measuredTxt)}</div><div style="display:flex;gap:6px;"><button type="button" onclick="window.openTrendModal('${st.id}')" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid #cbd5e1;background:transparent;font-size:11px;font-weight:700;cursor:pointer;">Detailvenster</button>${histBtn}</div></div>`);
         marker.addTo(markersLayer);
         MAP_MARKERS_BY_ID.set(st.id, marker);
       });
@@ -986,248 +929,90 @@
       return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${stroke}" stroke-width="2" points="${pts}"/></svg>`;
     }
 
-    const fmtNew = (v, active) => v>0
-      ? `<span class="${active?'font-extrabold text-cyan-700 dark:text-cyan-300':'font-semibold text-cyan-600 dark:text-cyan-400'}">+${v} cm</span>`
-      : `<span class="text-slate-400">0 cm</span>`;
+    const fmtNew = (v, active) => v>0 ? `<span class="${active?'font-extrabold text-cyan-700 dark:text-cyan-300':'font-semibold text-cyan-600 dark:text-cyan-400'}">+${v} cm</span>` : `<span class="text-slate-400">0 cm</span>`;
 
     function renderRankingSection() {
       document.querySelectorAll('.view-mode-btn').forEach(b => setBlue(b, b.dataset.viewmode === state.rankingViewMode));
-
       const allCountries = [...new Set(STATIONS.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
-      rankingCountryTabs.innerHTML = `<button type="button" onclick="window.setRankingCountry('all')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${state.rankingCountry==='all'?'bg-sky-600 text-white border-sky-600 shadow-sm':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">Alle landen (${STATIONS.length})</button>` +
-        allCountries.map(c => {
-          const count = STATIONS.filter(s => s.country === c).length;
-          const flag = STATIONS.find(s => s.country === c)?.flag || '';
-          const active = state.rankingCountry === c;
-          return `<button type="button" onclick="window.setRankingCountry('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${active?'bg-sky-600 text-white border-sky-600 shadow-sm':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">${flag} ${escapeHtml(c)} (${count})</button>`;
-        }).join('');
+      rankingCountryTabs.innerHTML = `<button type="button" onclick="window.setRankingCountry('all')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold ${state.rankingCountry==='all'?'bg-sky-600 text-white border-sky-600':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">Alle landen (${STATIONS.length})</button>` +
+        allCountries.map(c => `<button type="button" onclick="window.setRankingCountry('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold ${state.rankingCountry===c?'bg-sky-600 text-white border-sky-600':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">${STATIONS.find(s=>s.country===c)?.flag||''} ${escapeHtml(c)} (${STATIONS.filter(s=>s.country===c).length})</button>`).join('');
 
       const countryPool = state.rankingCountry === 'all' ? STATIONS : STATIONS.filter(s => s.country === state.rankingCountry);
       const regionMap = new Map();
-      countryPool.forEach(s => {
-        const reg = (s.region || '').trim();
-        if (!reg) return;
-        regionMap.set(reg, (regionMap.get(reg) || 0) + 1);
-      });
+      countryPool.forEach(s => { if (s.region) regionMap.set(s.region, (regionMap.get(s.region)||0)+1); });
       const sortedRegions = [...regionMap.keys()].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.rankingRegion !== 'all' && !regionMap.has(state.rankingRegion)) {
-        state.rankingRegion = 'all';
-      }
+      if (state.rankingRegion !== 'all' && !regionMap.has(state.rankingRegion)) state.rankingRegion = 'all';
 
-      if (state.rankingCountry !== 'all' && sortedRegions.length > 0) {
-        rankingRegionContainer.innerHTML = `
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs font-semibold text-slate-500 mr-1">Regio:</span>
-            <button type="button" onclick="window.setRankingRegion('all')" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition ${state.rankingRegion==='all'?'bg-sky-600 text-white border-sky-600':'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">Alle regio's (${countryPool.length})</button>
-            ${sortedRegions.map(r => {
-              const active = state.rankingRegion === r;
-              return `<button type="button" onclick="window.setRankingRegion('${escapeHtml(r)}')" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition ${active?'bg-sky-600 text-white border-sky-600':'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">${escapeHtml(r)} (${regionMap.get(r)})</button>`;
-            }).join('')}
-          </div>
-        `;
-      } else {
-        rankingRegionContainer.innerHTML = `
-          <div class="flex flex-wrap items-center gap-2">
-            <label for="rankingRegionSelect" class="text-xs font-semibold text-slate-500">Regio:</label>
-            <select id="rankingRegionSelect" onchange="window.setRankingRegion(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium">
-              <option value="all">Alle regio's (${countryPool.length})</option>
-              ${sortedRegions.map(r => `<option value="${escapeHtml(r)}" ${state.rankingRegion===r?'selected':''}>${escapeHtml(r)} (${regionMap.get(r)})</option>`).join('')}
-            </select>
-          </div>
-        `;
-      }
+      rankingRegionContainer.innerHTML = state.rankingCountry !== 'all' && sortedRegions.length
+        ? `<div class="flex flex-wrap items-center gap-1.5"><span class="text-xs font-semibold text-slate-500 mr-1">Regio:</span><button type="button" onclick="window.setRankingRegion('all')" class="px-2.5 py-1 rounded-lg border text-xs ${state.rankingRegion==='all'?'bg-sky-600 text-white border-sky-600':'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'}">Alle (${countryPool.length})</button>` + sortedRegions.map(r=>`<button type="button" onclick="window.setRankingRegion('${escapeHtml(r)}')" class="px-2.5 py-1 rounded-lg border text-xs ${state.rankingRegion===r?'bg-sky-600 text-white border-sky-600':'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'}">${escapeHtml(r)} (${regionMap.get(r)})</button>`).join('') + '</div>'
+        : `<div class="flex items-center gap-2"><label class="text-xs font-semibold text-slate-500">Regio:</label><select onchange="window.setRankingRegion(this.value)" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"><option value="all">Alle regio's (${countryPool.length})</option>${sortedRegions.map(r=>`<option value="${escapeHtml(r)}" ${state.rankingRegion===r?'selected':''}>${escapeHtml(r)} (${regionMap.get(r)})</option>`).join('')}</select></div>`;
 
-      const p = state.rankingPeriod;
-      const pLbl = periodLabelNl(p);
-      const list = getRankingStations().sort((a,b) => {
-        if (state.rankingViewMode === 'new') {
-          return getPeriodNew(b, p) - getPeriodNew(a, p) || b.snowDepth - a.snowDepth;
-        }
-        return b.snowDepth - a.snowDepth || getPeriodNew(b, p) - getPeriodNew(a, p);
-      });
-
+      const p = state.rankingPeriod, pLbl = periodLabelNl(p);
+      const list = getRankingStations().sort((a,b) => state.rankingViewMode==='new' ? (getPeriodNew(b,p)-getPeriodNew(a,p) || b.snowDepth-a.snowDepth) : (b.snowDepth-a.snowDepth || getPeriodNew(b,p)-getPeriodNew(a,p)));
       const totalPages = Math.max(1, Math.ceil(list.length / state.rankingPageSize));
       state.rankingPage = Math.min(Math.max(1, state.rankingPage), totalPages);
       const start = (state.rankingPage - 1) * state.rankingPageSize;
       const pageList = list.slice(start, start + state.rankingPageSize);
-
       const maxD = list.length ? Math.max(...list.map(s => s.snowDepth)) : 0;
       const maxN = list.length ? Math.max(...list.map(s => getPeriodNew(s, p))) : 0;
 
-      const areaLabel = `${state.rankingCountry === 'all' ? 'Europa' : escapeHtml(state.rankingCountry)}${state.rankingRegion !== 'all' ? ' · ' + escapeHtml(state.rankingRegion) : ''}`;
-      const periodControlHtml = state.rankingViewMode === 'new'
-        ? `<div class="inline-flex items-center gap-1.5">
-             <span class="text-slate-500 font-medium">Tijdvak:</span>
-             <div class="inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 font-bold">
-               <button type="button" onclick="window.setRankingPeriod('24h')" class="px-2 py-0.5 rounded-md ${p==='24h'?'bg-sky-600 text-white':'text-slate-600 dark:text-slate-300'}">24u</button>
-               <button type="button" onclick="window.setRankingPeriod('48h')" class="px-2 py-0.5 rounded-md ${p==='48h'?'bg-sky-600 text-white':'text-slate-600 dark:text-slate-300'}">48u</button>
-               <button type="button" onclick="window.setRankingPeriod('72h')" class="px-2 py-0.5 rounded-md ${p==='72h'?'bg-sky-600 text-white':'text-slate-600 dark:text-slate-300'}">72u</button>
-             </div>
-           </div>`
-        : '';
+      rankingSummaryBar.innerHTML = `<div class="font-bold">${state.rankingCountry==='all'?'Europa':escapeHtml(state.rankingCountry)}${state.rankingRegion!=='all'?' · '+escapeHtml(state.rankingRegion):''} <span class="font-normal text-slate-500">(${list.length} meetpunten)</span></div><div class="flex flex-wrap items-center gap-4">${state.rankingViewMode==='new'?`<div class="inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 font-bold"><button type="button" onclick="window.setRankingPeriod('24h')" class="px-2 py-0.5 rounded-md ${p==='24h'?'bg-sky-600 text-white':''}">24u</button><button type="button" onclick="window.setRankingPeriod('48h')" class="px-2 py-0.5 rounded-md ${p==='48h'?'bg-sky-600 text-white':''}">48u</button><button type="button" onclick="window.setRankingPeriod('72h')" class="px-2 py-0.5 rounded-md ${p==='72h'?'bg-sky-600 text-white':''}">72u</button></div>`:''}${state.rankingViewMode!=='new'?`<span>Hoogste: <strong class="text-sky-600">${maxD} cm</strong></span>`:''}${state.rankingViewMode!=='depth'?`<span>Meeste nieuw (${pLbl}): <strong class="text-cyan-600">+${maxN} cm</strong></span>`:''}</div>`;
 
-      rankingSummaryBar.innerHTML = `
-        <div class="font-bold text-slate-800 dark:text-slate-100">${areaLabel} <span class="font-normal text-slate-500">(${list.length} meetpunten)</span></div>
-        <div class="flex flex-wrap items-center gap-4">
-          ${periodControlHtml}
-          ${state.rankingViewMode !== 'new' ? `<span>Hoogste: <strong class="text-sky-600 dark:text-sky-400">${maxD} cm</strong></span>` : ''}
-          ${state.rankingViewMode !== 'depth' ? `<span>Meeste nieuw (${pLbl}): <strong class="text-cyan-600 dark:text-cyan-400">+${maxN} cm</strong></span>` : ''}
-        </div>
-      `;
-
-      const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400';
-
-      if (state.rankingViewMode === 'depth') {
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-3 pl-4 pr-2 w-10">#</th><th class="py-3 px-2 w-8"></th><th class="py-3 px-3">Meetpunt &amp; plaats</th><th class="py-3 px-3 text-right">Hoogte</th><th class="py-3 px-3 text-right text-sky-600 dark:text-sky-400">Sneeuwhoogte ↓</th><th class="py-3 px-3 text-right">Record</th><th class="py-3 px-3 text-right">Laatste meting</th><th class="py-3 px-3 text-center">7d trend</th></tr>`;
-        rankingBody.innerHTML = pageList.map((st, i) => {
-          const pct = maxD > 0 ? Math.max(2, Math.round((st.snowDepth / maxD) * 100)) : 0;
-          return `
-            <tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-              <td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td>
-              <td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td>
-              <td class="py-3 px-3">
-                <div class="font-semibold">${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div>
-                <div class="text-xs text-slate-500">${st.skiArea ? escapeHtml(st.skiArea) + ' · ' : ''}${escapeHtml(formatSubtitleLocation(st))}</div>
-              </td>
-              <td class="py-3 px-3 text-right text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${st.altitude.toLocaleString('nl-NL')} m</td>
-              <td class="py-3 px-3 text-right whitespace-nowrap">
-                <div class="inline-flex flex-col items-end gap-1 min-w-[84px]">
-                  <span class="font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span>
-                  <div class="w-20 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div>
-                </div>
-              </td>
-              <td class="py-3 px-3 text-right text-xs text-slate-500 whitespace-nowrap">${st.recordCm} cm</td>
-              <td class="py-3 px-3 text-right text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(formatMeasuredAt(st.measuredAt))}</td>
-              <td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td>
-            </tr>
-          `;
-        }).join('');
-      } else if (state.rankingViewMode === 'new') {
-        const hi24 = p==='24h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
-        const hi48 = p==='48h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
-        const hi72 = p==='72h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-3 pl-4 pr-2 w-10">#</th><th class="py-3 px-2 w-8"></th><th class="py-3 px-3">Meetpunt &amp; plaats</th><th class="py-3 px-3 text-right">Hoogte</th><th class="py-3 px-3 text-right ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-3 px-3 text-right ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-3 px-3 text-right ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-3 px-3 text-right">Sneeuw</th><th class="py-3 px-3 text-right">Laatste meting</th><th class="py-3 px-3 text-center">7d trend</th></tr>`;
-        rankingBody.innerHTML = pageList.map((st, i) => `
-          <tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-            <td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td>
-            <td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td>
-            <td class="py-3 px-3">
-              <div class="font-semibold">${escapeHtml(formatStationDisplay(st))}</div>
-              <div class="text-xs text-slate-500">${st.skiArea ? escapeHtml(st.skiArea) + ' · ' : ''}${escapeHtml(formatSubtitleLocation(st))}</div>
-            </td>
-            <td class="py-3 px-3 text-right text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${st.altitude.toLocaleString('nl-NL')} m</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap ${hi24}">${fmtNew(st.new24h, p==='24h')}</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap ${hi48}">${fmtNew(st.new48h, p==='48h')}</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap ${hi72}">${fmtNew(st.new72h, p==='72h')}</td>
-            <td class="py-3 px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td>
-            <td class="py-3 px-3 text-right text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(formatMeasuredAt(st.measuredAt))}</td>
-            <td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td>
-          </tr>
-        `).join('');
-      } else {
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-3 pl-4 pr-2 w-10">#</th><th class="py-3 px-2 w-8"></th><th class="py-3 px-3">Meetpunt &amp; plaats</th><th class="py-3 px-3 text-right">Hoogte</th><th class="py-3 px-3 text-right text-sky-600 dark:text-sky-400">Sneeuwhoogte ↓</th><th class="py-3 px-3 text-right">24u</th><th class="py-3 px-3 text-right">48u</th><th class="py-3 px-3 text-right">72u</th><th class="py-3 px-3 text-right">Laatste meting</th><th class="py-3 px-3 text-center">7d trend</th></tr>`;
-        rankingBody.innerHTML = pageList.map((st, i) => `
-          <tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-            <td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td>
-            <td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td>
-            <td class="py-3 px-3">
-              <div class="font-semibold">${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div>
-              <div class="text-xs text-slate-500">${st.skiArea ? escapeHtml(st.skiArea) + ' · ' : ''}${escapeHtml(formatSubtitleLocation(st))}</div>
-            </td>
-            <td class="py-3 px-3 text-right text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${st.altitude.toLocaleString('nl-NL')} m</td>
-            <td class="py-3 px-3 text-right font-extrabold text-sky-600 dark:text-sky-400 whitespace-nowrap">${st.snowDepth} cm</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap">${fmtNew(st.new24h, true)}</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap">${fmtNew(st.new48h, false)}</td>
-            <td class="py-3 px-3 text-right text-xs whitespace-nowrap">${fmtNew(st.new72h, false)}</td>
-            <td class="py-3 px-3 text-right text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(formatMeasuredAt(st.measuredAt))}</td>
-            <td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td>
-          </tr>
-        `).join('');
-      }
+      const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500';
+      rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-3 pl-4 pr-2">#</th><th class="py-3 px-2"></th><th class="py-3 px-3">Meetpunt &amp; plaats</th><th class="py-3 px-3 text-right">Hoogte</th>${state.rankingViewMode!=='new'?'<th class="py-3 px-3 text-right">Sneeuw</th>':''}${state.rankingViewMode!=='depth'?'<th class="py-3 px-3 text-right">24u</th><th class="py-3 px-3 text-right">48u</th><th class="py-3 px-3 text-right">72u</th>':''}<th class="py-3 px-3 text-right">Laatste meting</th><th class="py-3 px-3 text-center">7d</th></tr>`;
+      rankingBody.innerHTML = pageList.map((st,i) => `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"><td class="py-3 pl-4 pr-2 text-xs text-slate-400">${start+i+1}</td><td class="py-3 px-2"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')">${state.favorites.has(st.id)?'★':'☆'}</button></td><td class="py-3 px-3"><div class="font-semibold">${escapeHtml(formatStationDisplay(st))}</div><div class="text-xs text-slate-500">${escapeHtml(formatSubtitleLocation(st))}</div></td><td class="py-3 px-3 text-right text-xs">${st.altitude} m</td>${state.rankingViewMode!=='new'?`<td class="py-3 px-3 text-right font-extrabold text-sky-600">${st.snowDepth} cm</td>`:''}${state.rankingViewMode!=='depth'?`<td class="py-3 px-3 text-right text-xs">${fmtNew(st.new24h,p==='24h')}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new48h,p==='48h')}</td><td class="py-3 px-3 text-right text-xs">${fmtNew(st.new72h,p==='72h')}</td>`:''}<td class="py-3 px-3 text-right text-[11px] text-slate-400 whitespace-nowrap">${escapeHtml(formatMeasuredAt(st.measuredAt))}</td><td class="py-3 px-3 text-center"><button type="button" onclick="event.stopPropagation();window.openTrendModal('${st.id}')">${renderSparklineSvg(st.trend7d)}</button></td></tr>`).join('');
 
       rankingCount.textContent = list.length ? `Toont ${start+1}–${start+pageList.length} van ${list.length}` : '0 meetpunten';
       rankingPaginationControls.innerHTML = totalPages<=1 ? '' : `<button type="button" ${state.rankingPage<=1?'disabled':`onclick="window.setRankingPage(${state.rankingPage-1})"`} class="px-2.5 py-1 rounded-lg border disabled:opacity-40">← Vorige 50</button><span class="px-2 font-semibold">${state.rankingPage} / ${totalPages}</span><button type="button" ${state.rankingPage>=totalPages?'disabled':`onclick="window.setRankingPage(${state.rankingPage+1})"`} class="px-2.5 py-1 rounded-lg border disabled:opacity-40">Volgende 50 →</button>`;
     }
 
-    // =========================================================================
-    // SNEEUWHISTORIE: SELECTOREN, 7-DAGENTREND & VERGELIJKING
-    // =========================================================================
     function formatHistoryOptionLabel(s) {
       const wCount = Number(s.historyMeta?.winterCount || 0);
-      const histSuffix = wCount > 0 ? `${wCount} winters` : 'alleen lopend seizoen';
-      return `${s.altitude.toLocaleString('nl-NL')} m · ${formatStationDisplay(s)} · ${s.country} (${histSuffix})`;
+      return `${s.altitude.toLocaleString('nl-NL')} m · ${formatStationDisplay(s)} · ${s.country} (${wCount > 0 ? wCount + ' winters' : 'lopend seizoen'})`;
     }
 
     function populateHistorySelectors(preserveSelectedStation = false) {
       const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
       historyArchiveCountBadge.textContent = `${withHist.length} meetpunten met historie`;
-
       const pool = withHist.length ? withHist : STATIONS.slice().sort(sortHistoryStations);
       const countries = [...new Set(pool.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.historyCountry !== 'all' && !countries.includes(state.historyCountry)) {
-        state.historyCountry = 'all';
-      }
+      if (state.historyCountry !== 'all' && !countries.includes(state.historyCountry)) state.historyCountry = 'all';
 
-      historyCountrySelect.innerHTML = `<option value="all">Alle landen (${pool.length})</option>` +
-        countries.map(c => {
-          const cnt = pool.filter(s => s.country === c).length;
-          return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${cnt})</option>`;
-        }).join('');
+      historyCountrySelect.innerHTML = `<option value="all">Alle landen (${pool.length})</option>` + countries.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)} (${pool.filter(s=>s.country===c).length})</option>`).join('');
       historyCountrySelect.value = state.historyCountry;
 
-      const matches = pool
-        .filter(s => (state.historyCountry === 'all' || s.country === state.historyCountry)
-          && (state.historyAltitude === 'all'
-            || (state.historyAltitude === 'high' && s.altitude > 2200)
-            || (state.historyAltitude === 'mid' && s.altitude >= 1200 && s.altitude <= 2200)
-            || (state.historyAltitude === 'low' && s.altitude < 1200)))
-        .sort(sortHistoryStations);
-
+      const matches = pool.filter(s => (state.historyCountry==='all'||s.country===state.historyCountry) && (state.historyAltitude==='all'||(state.historyAltitude==='high'&&s.altitude>2200)||(state.historyAltitude==='mid'&&s.altitude>=1200&&s.altitude<=2200)||(state.historyAltitude==='low'&&s.altitude<1200))).sort(sortHistoryStations);
       const selectedSt = STATIONS.find(s => s.id === state.historyStationId);
-      let stationOptionsHtml = matches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
-
+      let opts = matches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
       if (preserveSelectedStation && selectedSt && !matches.some(s => s.id === selectedSt.id)) {
-        stationOptionsHtml = `<option value="${selectedSt.id}">${escapeHtml(formatHistoryOptionLabel(selectedSt))}</option>` + stationOptionsHtml;
+        opts = `<option value="${selectedSt.id}">${escapeHtml(formatHistoryOptionLabel(selectedSt))}</option>` + opts;
       } else if (matches.length && !matches.some(s => s.id === state.historyStationId)) {
         state.historyStationId = matches[0].id;
       }
-
-      historyStationSelect.innerHTML = stationOptionsHtml || '<option value="">Geen meetpunten gevonden</option>';
+      historyStationSelect.innerHTML = opts || '<option value="">Geen meetpunten</option>';
       historyStationSelect.value = state.historyStationId;
 
       const comparablePool = withHist.filter(s => s.id !== state.historyStationId);
-      if (state.compareStationId && !comparablePool.some(s => s.id === state.compareStationId)) {
-        state.compareStationId = '';
-      }
-      compareStationSelect.innerHTML = '<option value="">Geen vergelijking</option>' +
-        comparablePool.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
+      if (state.compareStationId && !comparablePool.some(s => s.id === state.compareStationId)) state.compareStationId = '';
+      compareStationSelect.innerHTML = '<option value="">Geen vergelijking</option>' + comparablePool.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
       compareStationSelect.value = state.compareStationId;
     }
 
-    function renderHistory7dTrend(st) {
-      const trend = Array.isArray(st.trend7d) && st.trend7d.length === 7
-        ? st.trend7d
-        : [null, null, null, null, null, null, st.snowDepth];
-      const labels = buildLast7DayLabels(st.measuredAt);
-      const deltas = trend.map((v, i) => (i === 0 || v === null || trend[i - 1] === null ? null : v - trend[i - 1]));
-      const valid = trend.filter(v => v !== null && v !== undefined);
-      const net7d = valid.length >= 2 ? valid[valid.length - 1] - valid[0] : null;
+    function renderHistorySeriesCharts(st, rangeKey) {
+      document.querySelectorAll('.hist-series-btn').forEach(b => setBlue(b, b.dataset.seriesrange === rangeKey));
+      const lbl = periodLabelNl(rangeKey);
+      histSeriesHeading.textContent = `Verloop (${lbl})`;
 
-      histTrendNetBadge.textContent = net7d === null
-        ? '7d netto: —'
-        : `7d netto: ${net7d > 0 ? '+' : ''}${net7d} cm`;
-      histTrendNetBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold ' + (
-        net7d === null
-          ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-          : (net7d > 0
-            ? 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300'
-            : (net7d < 0
-              ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
-              : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'))
-      );
+      const pts = getStationSeriesPoints(st, rangeKey);
+      const labels = pts.map(p => p.label);
+      const depths = pts.map(p => p.cm);
+      const deltas = depths.map((v,i) => (i===0 || v===null || depths[i-1]===null) ? null : Math.round((v - depths[i-1]) * 10) / 10);
+      const valid = depths.filter(v => v !== null && !Number.isNaN(v));
+      const net = valid.length >= 2 ? Math.round((valid[valid.length-1] - valid[0]) * 10) / 10 : null;
 
-      histTrendNewMeta.textContent = `24u: +${st.new24h || 0} cm · 48u: +${st.new48h || 0} cm · 72u: +${st.new72h || 0} cm · Laatste meting: ${formatMeasuredAt(st.measuredAt)}`;
-      histTrendOpenModalBtn.onclick = () => window.openTrendModal(st.id);
+      histTrendNetBadge.textContent = net === null ? `${lbl} netto: —` : `${lbl} netto: ${net>0?'+':''}${net} cm`;
+      histTrendNewMeta.textContent = `${pts.length} metingen · Laatste: ${formatMeasuredAt(st.measuredAt)}`;
+      histTrendOpenModalBtn.onclick = () => window.openTrendModal(st.id, rangeKey);
 
       const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
       const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
@@ -1235,90 +1020,40 @@
       if (histTrendDepthChartInstance) histTrendDepthChartInstance.destroy();
       const minD = valid.length ? Math.min(...valid) : 0;
       const maxD = valid.length ? Math.max(...valid) : 50;
-      const padD = Math.max(8, Math.round((maxD - minD) * 0.25));
+      const padD = Math.max(6, Math.round((maxD - minD) * 0.2));
 
       histTrendDepthChartInstance = new Chart(histTrendDepthChart.getContext('2d'), {
         type: 'line',
-        data: {
-          labels,
-          datasets: [{
-            data: trend,
-            borderColor: '#0284c7',
-            backgroundColor: state.darkMode ? 'rgba(14,165,233,0.16)' : 'rgba(2,132,199,0.10)',
-            borderWidth: 2.5,
-            pointRadius: 3.5,
-            pointBackgroundColor: '#ffffff',
-            pointBorderColor: '#0284c7',
-            pointBorderWidth: 2,
-            fill: true,
-            spanGaps: false,
-            tension: 0,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: c => c.parsed.y === null ? 'Geen meting' : `${c.parsed.y} cm` } },
-          },
-          scales: {
-            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0 } },
-            y: { suggestedMin: Math.max(0, minD - padD), suggestedMax: maxD + padD, grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v} cm` } },
-          },
-        },
+        data: { labels, datasets: [{ data: depths, borderColor: '#0284c7', backgroundColor: 'rgba(2,132,199,0.12)', borderWidth: 2.2, pointRadius: depths.length > 24 ? 1.5 : 3.5, fill: true, spanGaps: false, tension: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxTicksLimit: 6, maxRotation: 0 } }, y: { suggestedMin: Math.max(0, minD - padD), suggestedMax: maxD + padD, grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v} cm` } } } },
       });
 
       if (histTrendDeltaChartInstance) histTrendDeltaChartInstance.destroy();
       histTrendDeltaChartInstance = new Chart(histTrendDeltaChart.getContext('2d'), {
         type: 'bar',
-        data: {
-          labels,
-          datasets: [{
-            data: deltas,
-            backgroundColor: deltas.map(d => d === null ? 'transparent' : (d >= 0 ? '#06b6d4' : '#e11d48')),
-            borderRadius: 5,
-            maxBarThickness: 32,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: c => c.parsed.y === null ? 'Geen dagverschil' : `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y} cm` } },
-          },
-          scales: {
-            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0 } },
-            y: { grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v > 0 ? '+' : ''}${v} cm` } },
-          },
-        },
+        data: { labels, datasets: [{ data: deltas, backgroundColor: deltas.map(d => d===null?'transparent':(d>=0?'#06b6d4':'#e11d48')), borderRadius: 4, maxBarThickness: 28 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v>0?'+':''}${v} cm` } } } },
       });
     }
 
     async function renderHistorySection() {
-      const st = STATIONS.find(s=>s.id===state.historyStationId) || STATIONS[0];
+      const st = STATIONS.find(s => s.id === state.historyStationId) || STATIONS[0];
       if (!st) return;
 
       document.querySelectorAll('.year-range-btn').forEach(b => setBlue(b, b.dataset.yearrange === state.yearRange));
       const isFullYear = state.periodStartMonth===0 && state.periodEndMonth===11;
       const isWinter = state.periodStartMonth===0 && state.periodEndMonth===7;
       document.querySelectorAll('.time-window-btn').forEach(b => setBlue(b, (b.dataset.window==='year'&&isFullYear)||(b.dataset.window==='season'&&isWinter)));
-      periodStartMonth.value = String(state.periodStartMonth);
-      periodEndMonth.value = String(state.periodEndMonth);
+      periodStartMonth.value = String(state.periodStartMonth); periodEndMonth.value = String(state.periodEndMonth);
 
       histNowVal.textContent = `${st.snowDepth} cm`;
       histAltVal.textContent = `${st.altitude.toLocaleString('nl-NL')} m`;
       histMeasuredAtMeta.textContent = `· Laatste meting: ${formatMeasuredAt(st.measuredAt)}`;
       histStationTitle.textContent = `${st.flag} ${formatStationDisplay(st)}`;
-      const locParts = [];
-      if (st.skiArea) locParts.push(st.skiArea);
-      const subLoc = formatSubtitleLocation(st);
-      if (subLoc) locParts.push(subLoc);
-      histSkiLine.textContent = locParts.join(' · ');
+      histSkiLine.textContent = [st.skiArea, formatSubtitleLocation(st)].filter(Boolean).join(' · ');
       histRecordSourceMeta.textContent = `Record: ${st.recordCm} cm (${formatRecordDateNl(st.recordDate)}) · Bron: ${st.source || '-'}`;
 
-      renderHistory7dTrend(st);
+      renderHistorySeriesCharts(st, state.seriesRange);
 
       const hist = await loadStationHistory(st);
       const allWinters = hist.winters || [];
@@ -1330,12 +1065,8 @@
 
       const completeCount = allWinters.filter(w => w.status === 'complete').length;
       const partialCount = allWinters.filter(w => w.status === 'partial').length;
-      coverageSummaryTitle.textContent = allWinters.length
-        ? `${state.historyIncludePartial ? completeCount + partialCount : completeCount} van ${allWinters.length} winters weergegeven (${partialCount} gedeeltelijk)`
-        : 'Geen voorgaande winters beschikbaar';
-      coverageDetailText.textContent = allWinters.length
-        ? (state.historyIncludePartial ? 'Gedeeltelijk ontbrekende winters worden meegetekend.' : 'Standaard worden alleen winters met volledige winterdekking getoond.')
-        : 'Voor dit meetpunt zijn momenteel alleen actuele metingen en de 7-dagentrend beschikbaar.';
+      coverageSummaryTitle.textContent = allWinters.length ? `${state.historyIncludePartial ? completeCount+partialCount : completeCount} van ${allWinters.length} winters weergegeven (${partialCount} gedeeltelijk)` : 'Geen voorgaande winters beschikbaar';
+      coverageDetailText.textContent = allWinters.length ? (state.historyIncludePartial ? 'Gedeeltelijk ontbrekende winters worden meegetekend.' : 'Standaard worden alleen winters met volledige winterdekking getoond.') : 'Alleen actuele metingen en het verloop per meting beschikbaar.';
 
       const rangeSpan = allWinters.length ? `${allWinters[0].year}–${allWinters[allWinters.length-1].year+1}` : (hist.currentSeasonLabel || state.currentSeasonLabel);
       historyChartTitle.textContent = `${formatStationDisplay(st)} · ${st.altitude.toLocaleString('nl-NL')} m · Meetreeks ${rangeSpan}`;
@@ -1343,256 +1074,142 @@
       legendCurrentLabel.textContent = `Huidige winter (${hist.currentSeasonLabel || state.currentSeasonLabel})`;
 
       const hlWinter = visibleWinters.find(w => w.year === state.highlightedYear);
-      if (hlWinter && state.highlightedYear !== null) {
-        highlightedWinterPill.classList.remove('hidden');
-        highlightedWinterPill.classList.add('flex');
-        highlightedWinterLabel.textContent = `Winter ${hlWinter.label} · piek ${hlWinter.peak} cm (${hlWinter.peakDate})`;
-      } else {
-        highlightedWinterPill.classList.add('hidden');
-        highlightedWinterPill.classList.remove('flex');
-      }
+      highlightedWinterPill.classList.toggle('hidden', !(hlWinter && state.highlightedYear !== null));
+      highlightedWinterPill.classList.toggle('flex', Boolean(hlWinter && state.highlightedYear !== null));
+      if (hlWinter) highlightedWinterLabel.textContent = `Winter ${hlWinter.label} · piek ${hlWinter.peak} cm (${hlWinter.peakDate})`;
 
       const sIdx = SNOW_MONTHS[state.periodStartMonth]?.startIdx ?? 0;
       const eIdx = SNOW_MONTHS[state.periodEndMonth]?.endIdx ?? 34;
       const rawLabels = (hist.labels || SEASON_LABELS).slice(sIdx, eIdx + 1);
-      const axisLabels = rawLabels.map((_, i) => {
-        const globalIdx = sIdx + i;
-        return Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, globalIdx) ? MONTH_FIRST_LABELS[MONTH_FIRST_IDX[globalIdx]] : '';
-      });
+      const axisLabels = rawLabels.map((_, i) => Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, sIdx + i) ? MONTH_FIRST_LABELS[MONTH_FIRST_IDX[sIdx + i]] : '');
 
-      const datasets = visibleWinters.map(w => ({
-        label: `Winter ${w.label}`,
-        data: w.data.slice(sIdx, eIdx + 1),
-        borderColor: w.year === state.highlightedYear ? '#f59e0b' : (w.status === 'partial' ? 'rgba(217,119,6,0.35)' : 'rgba(100,116,139,0.25)'),
-        borderWidth: w.year === state.highlightedYear ? 3 : 1.1,
-        borderDash: w.status === 'partial' && w.year !== state.highlightedYear ? [4,3] : [],
-        pointRadius: 0,
-        spanGaps: false,
-        tension: 0,
-      }));
-      datasets.push({ label:'Mediaan', data:(hist.median||[]).slice(sIdx,eIdx+1), borderColor: state.darkMode ? '#cbd5e1' : '#334155', borderDash:[6,4], borderWidth:2, pointRadius:0, tension:0 });
+      const datasets = visibleWinters.map(w => ({ label: `Winter ${w.label}`, data: w.data.slice(sIdx, eIdx+1), borderColor: w.year===state.highlightedYear?'#f59e0b':(w.status==='partial'?'rgba(217,119,6,0.35)':'rgba(100,116,139,0.25)'), borderWidth: w.year===state.highlightedYear?3:1.1, borderDash: w.status==='partial'&&w.year!==state.highlightedYear?[4,3]:[], pointRadius:0, spanGaps:false, tension:0 }));
+      datasets.push({ label:'Mediaan', data:(hist.median||[]).slice(sIdx,eIdx+1), borderColor:state.darkMode?'#cbd5e1':'#334155', borderDash:[6,4], borderWidth:2, pointRadius:0, tension:0 });
       datasets.push({ label:`Huidig (${formatStationDisplay(st)})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
 
       if (state.compareStationId && state.compareStationId !== st.id) {
         const cmp = STATIONS.find(s => s.id === state.compareStationId);
         if (cmp) {
           const cmpHist = await loadStationHistory(cmp);
-          datasets.push({
-            label: `Vergelijking (${formatStationDisplay(cmp)})`,
-            data: (cmpHist.current || []).slice(sIdx, eIdx + 1),
-            borderColor: '#9333ea',
-            borderWidth: 3,
-            pointRadius: 2.5,
-            pointBackgroundColor: '#9333ea',
-            spanGaps: false,
-            tension: 0,
-          });
-          legendCompareLabel.textContent = `${formatStationDisplay(cmp)} (${cmp.altitude.toLocaleString('nl-NL')} m)`;
+          datasets.push({ label:`Vergelijking (${formatStationDisplay(cmp)})`, data:(cmpHist.current||[]).slice(sIdx,eIdx+1), borderColor:'#9333ea', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
+          legendCompareLabel.textContent = `${formatStationDisplay(cmp)} (${cmp.altitude} m)`;
           legendCompareItem.classList.remove('hidden');
-        } else {
-          legendCompareItem.classList.add('hidden');
         }
-      } else {
-        legendCompareItem.classList.add('hidden');
-      }
-
-      const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
-      const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
+      } else { legendCompareItem.classList.add('hidden'); }
 
       if (historyChartInstance) historyChartInstance.destroy();
       historyChartInstance = new Chart(historyChart.getContext('2d'), {
-        type: 'line',
-        data: { labels: axisLabels, datasets },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: 'nearest', intersect: false },
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                title: items => rawLabels[items[0].dataIndex] || '',
-                label: c => `${c.dataset.label}: ${c.parsed.y !== null ? c.parsed.y + ' cm' : 'geen data'}`,
-              },
-            },
-          },
-          scales: {
-            x: { grid: { color: gridColor }, ticks: { color: tickColor, autoSkip: false, maxRotation: 0 } },
-            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => `${v} cm` } },
-          },
-        },
+        type: 'line', data: { labels: axisLabels, datasets },
+        options: { responsive:true, maintainAspectRatio:false, interaction:{mode:'nearest',intersect:false}, plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>rawLabels[items[0].dataIndex]||'',label:c=>`${c.dataset.label}: ${c.parsed.y!==null?c.parsed.y+' cm':'geen data'}`}}}, scales:{x:{ticks:{autoSkip:false,maxRotation:0}},y:{beginAtZero:true,ticks:{callback:v=>`${v} cm`}}} }
       });
 
       winterTilesCount.textContent = `${visibleWinters.length} winters`;
       winterTilesGrid.innerHTML = visibleWinters.map(w => `<button type="button" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${w.year===state.highlightedYear?'bg-amber-500 text-white border-amber-500':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'}">${w.shortLabel}${w.status==='partial'?' *':''}</button>`).join('');
     }
 
-    window.openTrendModal = function(id) {
+    function renderTrendModalContent(st, rangeKey) {
+      state.modalSeriesRange = rangeKey;
+      document.querySelectorAll('.modal-series-btn').forEach(b => setBlue(b, b.dataset.seriesrange === rangeKey));
+      const pts = getStationSeriesPoints(st, rangeKey);
+      const labels = pts.map(p => p.label);
+      const depths = pts.map(p => p.cm);
+      const deltas = depths.map((v,i) => (i===0||v===null||depths[i-1]===null)?null:Math.round((v-depths[i-1])*10)/10);
+      const valid = depths.filter(v => v !== null && !Number.isNaN(v));
+      const net = valid.length >= 2 ? Math.round((valid[valid.length-1]-valid[0])*10)/10 : null;
+      const lbl = periodLabelNl(rangeKey);
+
+      tmNet7dBadge.textContent = net === null ? `${lbl} netto: —` : `${lbl} netto: ${net>0?'+':''}${net} cm`;
+      trendModalTableBody.innerHTML = pts.slice().reverse().map((p, revIdx) => {
+        const origIdx = pts.length - 1 - revIdx;
+        const d = deltas[origIdx];
+        const dTxt = d===null?'—':(d>0?`+${d} cm`:`${d} cm`);
+        const dCls = d===null?'text-slate-400':(d>0?'text-cyan-600 font-bold':(d<0?'text-rose-600 font-bold':'text-slate-400'));
+        return `<tr><td class="py-2 px-3">${escapeHtml(p.label)}</td><td class="py-2 px-3 text-right font-bold text-sky-600">${p.cm===null?'—':p.cm+' cm'}</td><td class="py-2 px-3 text-right ${dCls}">${dTxt}</td><td class="py-2 px-3 text-right text-slate-500">${p.cm===null?'Geen meting':(d>=10?'Verse sneeuw':(d<=-2?'Dooi':'OK'))}</td></tr>`;
+      }).join('');
+
+      if (trendDepthChartInstance) trendDepthChartInstance.destroy();
+      trendDepthChartInstance = new Chart(trendDepthChart.getContext('2d'), { type:'line', data:{labels,datasets:[{data:depths,borderColor:'#0284c7',tension:0,spanGaps:false,pointRadius:depths.length>24?1.5:3.5}]}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:6,maxRotation:0}},y:{ticks:{callback:v=>`${v} cm`}}}} });
+
+      if (trendDeltaChartInstance) trendDeltaChartInstance.destroy();
+      trendDeltaChartInstance = new Chart(trendDeltaChart.getContext('2d'), { type:'bar', data:{labels,datasets:[{data:deltas,backgroundColor:deltas.map(d=>d===null?'transparent':(d>=0?'#06b6d4':'#e11d48'))}]}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:6,maxRotation:0}},y:{ticks:{callback:v=>`${v>0?'+':''}${v} cm`}}}} });
+    }
+
+    window.openTrendModal = function(id, rangeKey = state.seriesRange) {
       const st = STATIONS.find(s => s.id === id);
       if (!st) return;
+      state.modalStationId = st.id;
       trendModal.classList.remove('hidden'); trendModal.classList.add('flex');
       trendModalTitle.textContent = `${st.flag} ${formatStationDisplay(st)}`;
-      trendModalSubtitle.textContent = `${formatFullLocation(st)} · ${st.altitude.toLocaleString('nl-NL')} m · Laatste meting: ${formatMeasuredAt(st.measuredAt)} · Bron: ${st.source || '-'}`;
+      trendModalSubtitle.textContent = `${formatFullLocation(st)} · ${st.altitude} m · Laatste meting: ${formatMeasuredAt(st.measuredAt)} · Bron: ${st.source || '-'}`;
       const melt = isMeltActive(st);
       trendModalMeltBadge.textContent = `Dooi (${st.melt24h || 0} cm)`;
       trendModalMeltBadge.classList.toggle('hidden', !melt);
       tmNow.textContent = `${st.snowDepth} cm`; tm24.textContent = `+${st.new24h} cm`; tm48.textContent = `+${st.new48h} cm`; tm72.textContent = `+${st.new72h} cm`;
-      const trend = Array.isArray(st.trend7d)&&st.trend7d.length===7 ? st.trend7d : [null,null,null,null,null,null,st.snowDepth];
-      const labels = buildLast7DayLabels(st.measuredAt);
-      const deltas = trend.map((v,i)=>i===0||v===null||trend[i-1]===null?null:v-trend[i-1]);
-      const valid = trend.filter(v=>v!==null);
-      tmNet7dBadge.textContent = valid.length>=2 ? `7d netto: ${valid[valid.length-1]-valid[0]>0?'+':''}${valid[valid.length-1]-valid[0]} cm` : '7d netto: —';
-      trendModalTableBody.innerHTML = trend.map((v,i)=>`<tr><td class="py-2 px-3">${escapeHtml(labels[i])}</td><td class="py-2 px-3 text-right font-bold">${v===null?'—':v+' cm'}</td><td class="py-2 px-3 text-right">${deltas[i]===null?'—':(deltas[i]>0?'+'+deltas[i]+' cm':deltas[i]+' cm')}</td><td class="py-2 px-3 text-right">${v===null?'Geen meting':'OK'}</td></tr>`).join('');
-      if (trendDepthChartInstance) trendDepthChartInstance.destroy();
-      trendDepthChartInstance = new Chart(trendDepthChart.getContext('2d'),{type:'line',data:{labels,datasets:[{data:trend,borderColor:'#0284c7',tension:0,spanGaps:false,pointRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
-      if (trendDeltaChartInstance) trendDeltaChartInstance.destroy();
-      trendDeltaChartInstance = new Chart(trendDeltaChart.getContext('2d'),{type:'bar',data:{labels,datasets:[{data:deltas,backgroundColor:deltas.map(d=>d===null?'transparent':d>=0?'#06b6d4':'#e11d48')}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});
-      if (hasStationHistory(st)) {
-        trendModalGoHistoryBtn.classList.remove('hidden');
-        trendModalGoHistoryBtn.onclick = () => { trendModal.classList.add('hidden'); trendModal.classList.remove('flex'); window.selectStationForHistory(st.id,true); };
-      } else {
-        trendModalGoHistoryBtn.classList.add('hidden');
-      }
+      renderTrendModalContent(st, rangeKey);
+      trendModalGoHistoryBtn.classList.toggle('hidden', !hasStationHistory(st));
+      trendModalGoHistoryBtn.onclick = () => { trendModal.classList.add('hidden'); trendModal.classList.remove('flex'); window.selectStationForHistory(st.id,true); };
     };
 
-    window.setRankingCountry = c => { state.rankingCountry = c; state.rankingRegion = 'all'; state.rankingPage = 1; renderRankingSection(); };
-    window.setRankingRegion = r => { state.rankingRegion = r; state.rankingPage = 1; renderRankingSection(); };
-    window.setRankingPeriod = p => { state.rankingPeriod = p; state.rankingPage = 1; renderRankingSection(); };
-    window.setRankingPage = p => { state.rankingPage = p; renderRankingSection(); ranglijst.scrollIntoView({behavior:'smooth'}); };
-
-    window.toggleFavorite = id => {
-      state.favorites.has(id) ? state.favorites.delete(id) : state.favorites.add(id);
-      try { localStorage.setItem('snowdata_favs', JSON.stringify([...state.favorites])); } catch (_) {}
-      renderRankingSection();
-      if (state.favoritesOnly) renderMap();
-    };
-
-    window.selectStationForHistory = (id, scroll=false) => {
-      state.historyStationId = id;
-      state.highlightedYear = null;
-      if (state.compareStationId === id) state.compareStationId = '';
-      populateHistorySelectors(true);
-      renderHistorySection();
-      if (scroll) historie.scrollIntoView({behavior:'smooth'});
-    };
-
+    window.setRankingCountry = c => { state.rankingCountry=c; state.rankingRegion='all'; state.rankingPage=1; renderRankingSection(); };
+    window.setRankingRegion = r => { state.rankingRegion=r; state.rankingPage=1; renderRankingSection(); };
+    window.setRankingPeriod = p => { state.rankingPeriod=p; state.rankingPage=1; renderRankingSection(); };
+    window.setRankingPage = p => { state.rankingPage=p; renderRankingSection(); ranglijst.scrollIntoView({behavior:'smooth'}); };
+    window.toggleFavorite = id => { state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id); try{localStorage.setItem('snowdata_favs',JSON.stringify([...state.favorites]));}catch(_){} renderRankingSection(); if(state.favoritesOnly)renderMap(); };
+    window.selectStationForHistory = (id, scroll=false) => { state.historyStationId=id; state.highlightedYear=null; if(state.compareStationId===id)state.compareStationId=''; populateHistorySelectors(true); renderHistorySection(); if(scroll)historie.scrollIntoView({behavior:'smooth'}); };
     window.toggleHighlightWinter = y => { state.highlightedYear=state.highlightedYear===y?null:y; renderHistorySection(); };
 
     document.addEventListener('DOMContentLoaded', async () => {
       document.documentElement.classList.toggle('dark', state.darkMode);
-      themeIcon.textContent = state.darkMode ? '☀️' : '🌙';
-      themeLabel.textContent = state.darkMode ? 'Licht' : 'Donker';
-
+      themeIcon.textContent = state.darkMode ? '☀️' : '🌙'; themeLabel.textContent = state.darkMode ? 'Licht' : 'Donker';
       await tryLoadLiveData();
-      populateFilterDropdowns();
-      populateHistorySelectors(false);
-      updateChipStyles();
-      initMap();
+      populateFilterDropdowns(); populateHistorySelectors(false); updateChipStyles(); initMap();
 
-      themeToggleBtn.onclick = () => {
-        state.darkMode = !state.darkMode;
-        localStorage.setItem('snowdata_theme', state.darkMode ? 'dark' : 'light');
-        document.documentElement.classList.toggle('dark', state.darkMode);
-        themeIcon.textContent = state.darkMode ? '☀️' : '🌙';
-        themeLabel.textContent = state.darkMode ? 'Licht' : 'Donker';
-        updateMapTiles();
-        renderMap();
-        renderHistorySection();
-      };
+      themeToggleBtn.onclick = () => { state.darkMode=!state.darkMode; localStorage.setItem('snowdata_theme',state.darkMode?'dark':'light'); document.documentElement.classList.toggle('dark',state.darkMode); themeIcon.textContent=state.darkMode?'☀️':'🌙'; themeLabel.textContent=state.darkMode?'Licht':'Donker'; updateMapTiles(); renderMap(); renderHistorySection(); };
+      searchInput.oninput = e => { state.search=e.target.value; renderSearchSuggestions(); renderMap(); };
+      searchInput.onfocus = () => { if(searchInput.value.trim())renderSearchSuggestions(); };
+      clearSearchBtn.onclick = () => { searchInput.value=''; state.search=''; clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden'); renderMap(); };
+      document.addEventListener('click', e => { if(!searchBoxWrap.contains(e.target))searchSuggestions.classList.add('hidden'); if(!historySearchBoxWrap.contains(e.target))historySearchSuggestions.classList.add('hidden'); });
 
-      // Zoekbalk + live suggesties
-      searchInput.oninput = e => {
-        state.search = e.target.value;
-        renderSearchSuggestions();
-        renderMap();
-      };
-      searchInput.onfocus = () => {
-        if (searchInput.value.trim()) renderSearchSuggestions();
-      };
-      searchInput.onkeydown = e => {
-        if (e.key === 'Enter') {
-          const matches = getSearchMatches(searchInput.value);
-          if (matches.length) {
-            e.preventDefault();
-            window.pickSearchSuggestion(matches[0].id);
-          }
-        } else if (e.key === 'Escape') {
-          searchSuggestions.classList.add('hidden');
-        }
-      };
-      clearSearchBtn.onclick = () => {
-        searchInput.value = '';
-        state.search = '';
-        clearSearchBtn.classList.add('hidden');
-        searchSuggestions.classList.add('hidden');
-        renderMap();
-      };
-      document.addEventListener('click', e => {
-        if (!searchBoxWrap.contains(e.target)) {
-          searchSuggestions.classList.add('hidden');
-        }
-      });
+      historySearchInput.oninput = () => renderHistorySearchSuggestions();
+      historySearchInput.onfocus = () => { if(historySearchInput.value.trim())renderHistorySearchSuggestions(); };
+      clearHistorySearchBtn.onclick = () => { historySearchInput.value=''; clearHistorySearchBtn.classList.add('hidden'); historySearchSuggestions.classList.add('hidden'); };
 
-      countryFilter.onchange = e => { state.country = e.target.value; populateMapRegionDropdown(); renderMap(); };
-      regionFilter.onchange = e => { state.region = e.target.value; renderMap(); };
-      altitudeFilter.onchange = e => { state.altitude = e.target.value; renderMap(); };
-
-      document.querySelectorAll('.kpi-period-btn').forEach(b => b.onclick = () => {
-        state.period = b.dataset.period;
-        renderKPIs();
-        renderMap();
-      });
-
-      document.querySelectorAll('.map-period-btn').forEach(b => b.onclick = () => {
-        state.period = b.dataset.period;
-        if (state.mapMode === 'depth') state.mapMode = 'new';
-        renderKPIs();
-        renderMap();
-      });
-
-      chipFavorites.onclick = () => { state.favoritesOnly = !state.favoritesOnly; updateChipStyles(); renderMap(); };
-      chipSkiOnly.onclick = () => { state.skiOnly = !state.skiOnly; updateChipStyles(); renderMap(); };
-      chipFreshOnly.onclick = () => { state.freshOnly = !state.freshOnly; updateChipStyles(); renderMap(); };
-      chipMeltOnly.onclick = () => { state.meltOnly = !state.meltOnly; updateChipStyles(); renderMap(); };
-      resetFiltersBtn.onclick = () => {
-        state.search=''; state.country='all'; state.region='all'; state.altitude='all';
-        state.favoritesOnly=false; state.skiOnly=false; state.freshOnly=false; state.meltOnly=false;
-        searchInput.value=''; altitudeFilter.value='all';
-        clearSearchBtn.classList.add('hidden');
-        searchSuggestions.classList.add('hidden');
-        populateFilterDropdowns(); updateChipStyles(); renderMap();
-      };
-
-      document.querySelectorAll('.map-mode-btn').forEach(b => b.onclick = () => { state.mapMode = b.dataset.mapmode; renderMap(); });
+      countryFilter.onchange = e => { state.country=e.target.value; populateMapRegionDropdown(); renderMap(); };
+      regionFilter.onchange = e => { state.region=e.target.value; renderMap(); };
+      altitudeFilter.onchange = e => { state.altitude=e.target.value; renderMap(); };
+      document.querySelectorAll('.kpi-period-btn').forEach(b => b.onclick = () => { state.period=b.dataset.period; renderKPIs(); renderMap(); });
+      document.querySelectorAll('.map-period-btn').forEach(b => b.onclick = () => { state.period=b.dataset.period; if(state.mapMode==='depth')state.mapMode='new'; renderKPIs(); renderMap(); });
+      chipFavorites.onclick = () => { state.favoritesOnly=!state.favoritesOnly; updateChipStyles(); renderMap(); };
+      chipSkiOnly.onclick = () => { state.skiOnly=!state.skiOnly; updateChipStyles(); renderMap(); };
+      chipFreshOnly.onclick = () => { state.freshOnly=!state.freshOnly; updateChipStyles(); renderMap(); };
+      chipMeltOnly.onclick = () => { state.meltOnly=!state.meltOnly; updateChipStyles(); renderMap(); };
+      resetFiltersBtn.onclick = () => { state.search=''; state.country='all'; state.region='all'; state.altitude='all'; state.favoritesOnly=false; state.skiOnly=false; state.freshOnly=false; state.meltOnly=false; searchInput.value=''; altitudeFilter.value='all'; clearSearchBtn.classList.add('hidden'); populateFilterDropdowns(); updateChipStyles(); renderMap(); };
+      document.querySelectorAll('.map-mode-btn').forEach(b => b.onclick = () => { state.mapMode=b.dataset.mapmode; renderMap(); });
       const zooms = { europe:[[52,12],4], alps:[[46.7,10.2],7], scandi:[[63.5,16],5], pyrenees:[[42.7,0.8],8] };
       document.querySelectorAll('.map-zoom-btn').forEach(b => b.onclick = () => mapInstance && mapInstance.flyTo(...zooms[b.dataset.zoom]));
+      document.querySelectorAll('.view-mode-btn').forEach(b => b.onclick = () => { state.rankingViewMode=b.dataset.viewmode; state.rankingPage=1; renderRankingSection(); });
 
-      document.querySelectorAll('.view-mode-btn').forEach(b => b.onclick = () => {
-        state.rankingViewMode = b.dataset.viewmode;
-        state.rankingPage = 1;
-        renderRankingSection();
+      historyCountrySelect.onchange = e => { state.historyCountry=e.target.value; populateHistorySelectors(false); renderHistorySection(); };
+      historyAltitudeSelect.onchange = e => { state.historyAltitude=e.target.value; populateHistorySelectors(false); renderHistorySection(); };
+      historyStationSelect.onchange = e => { state.historyStationId=e.target.value; state.highlightedYear=null; if(state.compareStationId===state.historyStationId)state.compareStationId=''; populateHistorySelectors(true); renderHistorySection(); };
+      compareStationSelect.onchange = e => { state.compareStationId=e.target.value; renderHistorySection(); };
+      historyIncludePartialToggle.onchange = e => { state.historyIncludePartial=e.target.checked; renderHistorySection(); };
+
+      document.querySelectorAll('.hist-series-btn').forEach(b => b.onclick = () => {
+        state.seriesRange = b.dataset.seriesrange;
+        const st = STATIONS.find(s => s.id === state.historyStationId) || STATIONS[0];
+        if (st) renderHistorySeriesCharts(st, state.seriesRange);
+      });
+      document.querySelectorAll('.modal-series-btn').forEach(b => b.onclick = () => {
+        const st = STATIONS.find(s => s.id === state.modalStationId) || STATIONS[0];
+        if (st) renderTrendModalContent(st, b.dataset.seriesrange);
       });
 
-      historyCountrySelect.onchange = e => { state.historyCountry = e.target.value; populateHistorySelectors(false); renderHistorySection(); };
-      historyAltitudeSelect.onchange = e => { state.historyAltitude = e.target.value; populateHistorySelectors(false); renderHistorySection(); };
-      historyStationSelect.onchange = e => {
-        state.historyStationId = e.target.value;
-        state.highlightedYear = null;
-        if (state.compareStationId === state.historyStationId) state.compareStationId = '';
-        populateHistorySelectors(true);
-        renderHistorySection();
-      };
-      compareStationSelect.onchange = e => { state.compareStationId = e.target.value; renderHistorySection(); };
-      historyIncludePartialToggle.onchange = e => { state.historyIncludePartial = e.target.checked; renderHistorySection(); };
-      document.querySelectorAll('.year-range-btn').forEach(b => b.onclick = () => { state.yearRange = b.dataset.yearrange; renderHistorySection(); });
-      document.querySelectorAll('.time-window-btn').forEach(b => b.onclick = () => {
-        if (b.dataset.window === 'year') { state.periodStartMonth = 0; state.periodEndMonth = 11; }
-        else { state.periodStartMonth = 0; state.periodEndMonth = 7; }
-        renderHistorySection();
-      });
-      periodStartMonth.onchange = e => { state.periodStartMonth = parseInt(e.target.value,10); if(state.periodStartMonth>state.periodEndMonth)state.periodEndMonth=state.periodStartMonth; renderHistorySection(); };
-      periodEndMonth.onchange = e => { state.periodEndMonth = parseInt(e.target.value,10); if(state.periodEndMonth<state.periodStartMonth)state.periodStartMonth=state.periodEndMonth; renderHistorySection(); };
-      clearHighlightBtn.onclick = () => { state.highlightedYear = null; renderHistorySection(); };
+      document.querySelectorAll('.year-range-btn').forEach(b => b.onclick = () => { state.yearRange=b.dataset.yearrange; renderHistorySection(); });
+      document.querySelectorAll('.time-window-btn').forEach(b => b.onclick = () => { if(b.dataset.window==='year'){state.periodStartMonth=0;state.periodEndMonth=11;}else{state.periodStartMonth=0;state.periodEndMonth=7;} renderHistorySection(); });
+      periodStartMonth.onchange = e => { state.periodStartMonth=parseInt(e.target.value,10); if(state.periodStartMonth>state.periodEndMonth)state.periodEndMonth=state.periodStartMonth; renderHistorySection(); };
+      periodEndMonth.onchange = e => { state.periodEndMonth=parseInt(e.target.value,10); if(state.periodEndMonth<state.periodStartMonth)state.periodStartMonth=state.periodEndMonth; renderHistorySection(); };
+      clearHighlightBtn.onclick = () => { state.highlightedYear=null; renderHistorySection(); };
       closeTrendModalBtn.onclick = () => { trendModal.classList.add('hidden'); trendModal.classList.remove('flex'); };
       trendModal.onclick = e => { if(e.target.id==='trendModal'){trendModal.classList.add('hidden');trendModal.classList.remove('flex');} };
       document.addEventListener('keydown', e => { if(e.key==='Escape'){trendModal.classList.add('hidden');trendModal.classList.remove('flex');} });
