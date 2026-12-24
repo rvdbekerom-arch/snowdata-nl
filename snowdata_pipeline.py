@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.8)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.9)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.8 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/1.9 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -233,6 +233,18 @@ def safe_float(val: Any) -> Optional[float]:
         return None
 
 
+def parse_iso_utc(ts_raw: Any) -> datetime:
+    if not ts_raw:
+        return datetime.now(timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return datetime.now(timezone.utc)
+
+
 def sanitize_reported_new24(
     reported_cm: Optional[float],
     depth_cm: float,
@@ -342,17 +354,24 @@ def init_db(db_path: Path) -> sqlite3.Connection:
             station_id TEXT NOT NULL,
             obs_date TEXT NOT NULL,
             snow_depth_cm REAL NOT NULL,
+            origin TEXT NOT NULL DEFAULT 'live',
             PRIMARY KEY (station_id, obs_date)
         );
         CREATE INDEX IF NOT EXISTS idx_hist_station_date ON daily_history (station_id, obs_date);
         """
     )
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_history)").fetchall()}
+    if "origin" not in cols:
+        conn.execute("ALTER TABLE daily_history ADD COLUMN origin TEXT NOT NULL DEFAULT 'live'")
     conn.commit()
     return conn
 
 
 def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
-    """Ruimt eerdere uitschieters en onmogelijke 24u-waarden uit de gecachete SQLite-database op."""
+    """
+    Ruimt uitschieters, onmogelijke 24u-waarden en vervuilde recente proxy-archiefwaarden
+    (zoals buurstation-waarden op lwd-*/slf-* in de afgelopen 14 dagen) op uit snowdata.db.
+    """
     del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
     fix_n = conn.execute(
@@ -367,11 +386,38 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         )
         """
     ).rowcount
+
+    cutoff_14d = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+    del_proxy_recent = conn.execute(
+        """
+        DELETE FROM daily_history
+        WHERE obs_date >= ?
+          AND (
+            origin = 'proxy_archive'
+            OR (
+              (
+                station_id LIKE 'lwd-%'
+                OR station_id LIKE 'slf-%'
+                OR station_id LIKE 'hydrotirol-%'
+                OR station_id LIKE 'arso-%'
+                OR station_id LIKE 'aineva-%'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM measurements m
+                WHERE m.station_id = daily_history.station_id
+                  AND substr(m.measured_at, 1, 10) = daily_history.obs_date
+              )
+            )
+          )
+        """,
+        (cutoff_14d,),
+    ).rowcount
+
     conn.commit()
-    if del_m or del_h or fix_n:
+    if del_m or del_h or fix_n or del_proxy_recent:
         log.info(
-            "Database-opschoning: %d foutieve metingen verwijderd, %d archiefwaarden verwijderd, %d onmogelijke 24u-waarden opgeschoond",
-            del_m, del_h, fix_n,
+            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden en %d recente proxy-rijen opgeschoond",
+            del_m, del_h, fix_n, del_proxy_recent,
         )
 
 
@@ -434,10 +480,14 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
         )
         conn.execute(
             """
-            INSERT INTO daily_history (station_id, obs_date, snow_depth_cm)
-            VALUES (?, ?, ?)
+            INSERT INTO daily_history (station_id, obs_date, snow_depth_cm, origin)
+            VALUES (?, ?, ?, 'live')
             ON CONFLICT(station_id, obs_date) DO UPDATE SET
-                snow_depth_cm = MAX(daily_history.snow_depth_cm, excluded.snow_depth_cm)
+                snow_depth_cm = CASE
+                    WHEN daily_history.origin = 'live' THEN MAX(daily_history.snow_depth_cm, excluded.snow_depth_cm)
+                    ELSE excluded.snow_depth_cm
+                END,
+                origin = 'live'
             """,
             (obs.station_id, day_iso, round(obs.snow_depth_cm, 1)),
         )
@@ -469,7 +519,7 @@ def fetch_geosphere_austria() -> List[SnowObservation]:
                 continue
             payload = resp.json()
             timestamps = payload.get("timestamps", [])
-            ts = datetime.fromisoformat(timestamps[-1].replace("Z", "+00:00")) if timestamps else datetime.now(timezone.utc)
+            ts = parse_iso_utc(timestamps[-1]) if timestamps else datetime.now(timezone.utc)
             for feat in payload.get("features", []):
                 props = feat.get("properties", {})
                 sid_raw = str(props.get("station"))
@@ -505,6 +555,8 @@ def fetch_geosphere_austria() -> List[SnowObservation]:
 
 def fetch_slf_switzerland() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
+    now = datetime.now(timezone.utc)
+
     try:
         st_meta = {s["code"]: s for s in SESSION.get("https://measurement-api.slf.ch/public/api/imis/stations", timeout=HTTP_TIMEOUT).json()}
         for row in SESSION.get("https://measurement-api.slf.ch/public/api/imis/daily-snow", timeout=HTTP_TIMEOUT).json():
@@ -513,8 +565,9 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
             hs = safe_float(row.get("HS"))
             if not meta or hs is None:
                 continue
-            ts_raw = row.get("measure_date")
-            ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00")) if ts_raw else datetime.now(timezone.utc)
+            ts = parse_iso_utc(row.get("measure_date"))
+            is_fresh = (now - ts).total_seconds() <= 36 * 3600
+            raw_hn = safe_float(row.get("HN_1D")) if is_fresh else None
             obs_list.append(
                 SnowObservation(
                     station_id=f"slf-imis-{code.lower()}",
@@ -525,7 +578,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
                     lng=float(meta["lon"]),
                     altitude=int(round(meta.get("elevation") or 0)),
                     snow_depth_cm=hs,
-                    new_24h_cm=sanitize_reported_new24(safe_float(row.get("HN_1D")), hs),
+                    new_24h_cm=sanitize_reported_new24(raw_hn, hs),
                     measured_at=ts,
                     source="WSL/SLF (IMIS / White Risk)",
                     source_url="https://www.slf.ch/en/snow-maps/",
@@ -537,21 +590,17 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
 
     try:
         sp_meta = {s["code"]: s for s in SESSION.get("https://measurement-api.slf.ch/public/api/study-plot/stations", timeout=HTTP_TIMEOUT).json()}
-        latest_sp: Dict[str, Dict[str, Any]] = {}
-        for row in SESSION.get("https://measurement-api.slf.ch/public/api/study-plot/measurements", timeout=HTTP_TIMEOUT).json():
+        sp_rows = SESSION.get("https://measurement-api.slf.ch/public/api/study-plot/measurements", timeout=HTTP_TIMEOUT).json()
+        sp_rows.sort(key=lambda r: str(r.get("measure_date") or ""))
+        for row in sp_rows:
             code = row.get("station_code")
-            if not code or safe_float(row.get("HS")) is None:
-                continue
-            prev = latest_sp.get(code)
-            if not prev or str(row.get("measure_date", "")) > str(prev.get("measure_date", "")):
-                latest_sp[code] = row
-        for code, row in latest_sp.items():
             meta = sp_meta.get(code)
             hs = safe_float(row.get("HS"))
-            if not meta or hs is None:
+            if not code or not meta or hs is None:
                 continue
-            ts_raw = row.get("measure_date")
-            ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00")) if ts_raw else datetime.now(timezone.utc)
+            ts = parse_iso_utc(row.get("measure_date"))
+            is_fresh = (now - ts).total_seconds() <= 36 * 3600
+            raw_hn = safe_float(row.get("HN_1D")) if is_fresh else None
             obs_list.append(
                 SnowObservation(
                     station_id=f"slf-sp-{code.lower()}",
@@ -562,7 +611,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
                     lng=float(meta["lon"]),
                     altitude=int(round(meta.get("elevation") or 0)),
                     snow_depth_cm=hs,
-                    new_24h_cm=sanitize_reported_new24(safe_float(row.get("HN_1D")), hs),
+                    new_24h_cm=sanitize_reported_new24(raw_hn, hs),
                     measured_at=ts,
                     source="WSL/SLF (Study Plots / White Risk)",
                     source_url="https://www.slf.ch/en/snow-maps/",
@@ -572,7 +621,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
     except Exception as exc:
         log.warning("WSL/SLF Study Plots fout: %s", exc)
 
-    log.info("WSL/SLF Zwitserland: %d stations opgehaald", len(obs_list))
+    log.info("WSL/SLF Zwitserland: %d metingen opgehaald", len(obs_list))
     return obs_list
 
 
@@ -640,8 +689,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                 country, src, url = "Slovenië", "ARSO Slovenië", "https://meteo.arso.gov.si"
             else:
                 country, src, url = "Oostenrijk", "Lawinenwarndienste (avalanche.report)", "https://avalanche.report"
-            ts_raw = props.get("date")
-            ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00")) if ts_raw else datetime.now(timezone.utc)
+            ts = parse_iso_utc(props.get("date"))
             obs_list.append(
                 SnowObservation(
                     station_id=f"lwd-{code}",
@@ -926,7 +974,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
             sss_m = safe_float(rows[-1].get("sss"))
             if sss_m is None:
                 continue
-            ts = datetime.fromisoformat(rows[-1]["validity_time"].replace("Z", "+00:00"))
+            ts = parse_iso_utc(rows[-1].get("validity_time"))
             obs_list.append(
                 SnowObservation(
                     station_id=f"mf-{sid}",
@@ -1118,15 +1166,23 @@ def fetch_ogimet_synop() -> List[SnowObservation]:
     return obs_list
 
 
-def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, str, float]]) -> int:
+def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, str, float, str]]) -> int:
     if not rows:
         return 0
     conn.executemany(
         """
-        INSERT INTO daily_history (station_id, obs_date, snow_depth_cm)
-        VALUES (?, ?, ?)
+        INSERT INTO daily_history (station_id, obs_date, snow_depth_cm, origin)
+        VALUES (?, ?, ?, ?)
         ON CONFLICT(station_id, obs_date) DO UPDATE SET
-            snow_depth_cm = MAX(daily_history.snow_depth_cm, excluded.snow_depth_cm)
+            snow_depth_cm = CASE
+                WHEN daily_history.origin = 'live' THEN daily_history.snow_depth_cm
+                ELSE MAX(daily_history.snow_depth_cm, excluded.snow_depth_cm)
+            END,
+            origin = CASE
+                WHEN daily_history.origin = 'live' THEN 'live'
+                WHEN excluded.origin = 'own_archive' THEN 'own_archive'
+                ELSE daily_history.origin
+            END
         """,
         rows,
     )
@@ -1138,7 +1194,9 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     meta_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata"
     data_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d"
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now = datetime.now(timezone.utc)
+    today_str = now.strftime("%Y-%m-%d")
+    proxy_cutoff = (now - timedelta(days=14)).strftime("%Y-%m-%d")
 
     try:
         meta_resp = SESSION.get(meta_url, timeout=HTTP_TIMEOUT)
@@ -1160,9 +1218,9 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
             "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk'"
         ).fetchall()
 
-        klima_to_live: Dict[str, List[str]] = {}
+        klima_to_live: Dict[str, List[Tuple[str, bool]]] = {}
         for sid, s_lat, s_lng, s_alt in live_austria:
-            scored: List[Tuple[float, str]] = []
+            scored: List[Tuple[float, str, bool]] = []
             for ks in klima_stations:
                 kid = str(ks.get("id"))
                 k_lat = safe_float(ks.get("lat"))
@@ -1172,11 +1230,12 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                     continue
                 dist = haversine_km(float(s_lat), float(s_lng), k_lat, k_lng)
                 alt_diff = abs(int(s_alt) - k_alt)
-                if dist <= 8.0 and alt_diff <= 350:
-                    scored.append((dist + alt_diff / 250.0, kid))
+                is_exact_own = sid == f"geosphere-{kid}" or (sid.startswith("geosphere-") and dist <= 0.5 and alt_diff <= 40)
+                if is_exact_own or (dist <= 8.0 and alt_diff <= 350):
+                    scored.append((0.0 if is_exact_own else (dist + alt_diff / 250.0), kid, is_exact_own))
             scored.sort(key=lambda x: x[0])
-            for _, kid in scored[:2]:
-                klima_to_live.setdefault(kid, []).append(sid)
+            for _, kid, is_own in scored[:1]:
+                klima_to_live.setdefault(kid, []).append((sid, is_own))
 
         matched_kids = list(klima_to_live.keys())
         for i in range(0, len(matched_kids), 3):
@@ -1196,11 +1255,11 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                     continue
                 payload = resp.json()
                 dates = [t[:10] for t in payload.get("timestamps", [])]
-                batch_insert: List[Tuple[str, str, float]] = []
+                batch_insert: List[Tuple[str, str, float, str]] = []
                 for feat in payload.get("features", []):
                     props = feat.get("properties", {})
-                    target_sids = klima_to_live.get(str(props.get("station")), [])
-                    if not target_sids:
+                    target_entries = klima_to_live.get(str(props.get("station")), [])
+                    if not target_entries:
                         continue
                     f_params = props.get("parameters", {})
                     day_best: Dict[str, float] = {}
@@ -1214,9 +1273,12 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                             cm_val = round(cm * factor, 1)
                             if 0 <= cm_val <= 700 and (d_str not in day_best or cm_val > day_best[d_str]):
                                 day_best[d_str] = cm_val
-                    for target_sid in target_sids:
+                    for target_sid, is_own in target_entries:
+                        origin = "own_archive" if is_own else "proxy_archive"
                         for d_str, cm_val in day_best.items():
-                            batch_insert.append((target_sid, d_str, cm_val))
+                            if not is_own and d_str >= proxy_cutoff:
+                                continue
+                            batch_insert.append((target_sid, d_str, cm_val, origin))
                 total_rows += insert_daily_history_batch(conn, batch_insert)
                 time.sleep(0.1)
             except Exception:
@@ -1231,6 +1293,7 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
 def backfill_dwd_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
+    proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     live_de = conn.execute(
         "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Duitsland'"
     ).fetchall()
@@ -1246,11 +1309,11 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
             zresp = SESSION.get(hist_index_url + match.group(1), timeout=35)
             if zresp.status_code != 200:
                 continue
-            target_sids = {sid}
+            target_entries: Dict[str, bool] = {sid: True}
             for l_sid, l_lat, l_lng, l_alt in live_de:
-                if haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 6.0 and abs(int(l_alt) - alt) <= 500:
-                    target_sids.add(l_sid)
-            batch: List[Tuple[str, str, float]] = []
+                if l_sid != sid and haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 6.0 and abs(int(l_alt) - alt) <= 500:
+                    target_entries[l_sid] = False
+            batch: List[Tuple[str, str, float, str]] = []
             with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
                 prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_tag_")]
                 if not prod_files:
@@ -1263,8 +1326,10 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
                         if len(d_raw) == 8 and cm is not None and 0 <= cm <= 700:
                             iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
                             cm_r = round(cm, 1)
-                            for t_sid in target_sids:
-                                batch.append((t_sid, iso_d, cm_r))
+                            for t_sid, is_own in target_entries.items():
+                                if not is_own and iso_d >= proxy_cutoff:
+                                    continue
+                                batch.append((t_sid, iso_d, cm_r, "own_archive" if is_own else "proxy_archive"))
             total_rows += insert_daily_history_batch(conn, batch)
         log.info("DWD CDC archief-backfill: %d dagwaarden verwerkt", total_rows)
     except Exception as exc:
@@ -1274,6 +1339,7 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
 
 def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
+    proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     live_ch = conn.execute(
         "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Zwitserland'"
     ).fetchall()
@@ -1285,11 +1351,11 @@ def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
             resp = SESSION.get(hist_url, timeout=20)
             if resp.status_code != 200:
                 continue
-            target_sids = {sid}
+            target_entries: Dict[str, bool] = {sid: True}
             for l_sid, l_lat, l_lng, l_alt in live_ch:
-                if haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 4.0 and abs(int(l_alt) - alt) <= 250:
-                    target_sids.add(l_sid)
-            batch: List[Tuple[str, str, float]] = []
+                if l_sid != sid and haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 4.0 and abs(int(l_alt) - alt) <= 250:
+                    target_entries[l_sid] = False
+            batch: List[Tuple[str, str, float, str]] = []
             for row in csv.DictReader(io.StringIO(resp.text), delimiter=";"):
                 cm = safe_float(row.get("hto000d0") or row.get("htoautd0"))
                 ts_str = (row.get("reference_timestamp") or "").strip()
@@ -1299,8 +1365,10 @@ def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
                     dt = datetime.strptime(ts_str.split()[0], "%d.%m.%Y")
                     iso_d = dt.strftime("%Y-%m-%d")
                     cm_r = round(cm, 1)
-                    for t_sid in target_sids:
-                        batch.append((t_sid, iso_d, cm_r))
+                    for t_sid, is_own in target_entries.items():
+                        if not is_own and iso_d >= proxy_cutoff:
+                            continue
+                        batch.append((t_sid, iso_d, cm_r, "own_archive" if is_own else "proxy_archive"))
                 except ValueError:
                     continue
             total_rows += insert_daily_history_batch(conn, batch)
@@ -1319,14 +1387,14 @@ def backfill_smhi_history(conn: sqlite3.Connection) -> int:
             resp = SESSION.get(url, timeout=20)
             if resp.status_code != 200:
                 continue
-            batch: List[Tuple[str, str, float]] = []
+            batch: List[Tuple[str, str, float, str]] = []
             for line in resp.text.splitlines():
                 if not re.match(r"^\d{4}-\d{2}-\d{2};", line):
                     continue
                 parts = line.split(";")
                 depth_m = safe_float(parts[2]) if len(parts) >= 3 else None
                 if depth_m is not None and 0 <= depth_m <= 7.0:
-                    batch.append((sid, parts[0], round(depth_m * 100.0, 1)))
+                    batch.append((sid, parts[0], round(depth_m * 100.0, 1), "own_archive"))
             total_rows += insert_daily_history_batch(conn, batch)
         except Exception:
             continue
@@ -1348,14 +1416,14 @@ def backfill_meteo_france_nivose(conn: sqlite3.Connection) -> int:
                 if r.status_code != 200:
                     continue
                 text = gzip.decompress(r.content).decode("utf-8", errors="replace")
-                batch: List[Tuple[str, str, float]] = []
+                batch: List[Tuple[str, str, float, str]] = []
                 for row in csv.DictReader(io.StringIO(text), delimiter=";"):
                     sid_raw = (row.get("numer_sta") or "").strip()
                     d_raw = (row.get("date") or "").strip()
                     hs_m = safe_float(row.get("ht_neige"))
                     if not sid_raw or len(d_raw) < 8 or hs_m is None or not (0 <= hs_m <= 7.0):
                         continue
-                    batch.append((f"mf-{sid_raw}", f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}", round(hs_m * 100.0, 1)))
+                    batch.append((f"mf-{sid_raw}", f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}", round(hs_m * 100.0, 1), "own_archive"))
                 total_rows += insert_daily_history_batch(conn, batch)
             except Exception:
                 continue
@@ -1385,18 +1453,19 @@ def compute_delta_cm(
     hours: int,
 ) -> Tuple[int, int, Optional[float]]:
     """
-    Berekent het sneeuwverschil over 24u/48u/72u op basis van uurmetingen,
-    met fallback op daily_history (dezelfde reeks als de 7-dagen grafiek).
-    Geeft (nieuw_cm, dooi_cm, vorige_cm) terug.
+    Berekent het sneeuwverschil over 24u/48u/72u op basis van eigen uurmetingen,
+    met fallback op eigen dagwaarden (origin IN ('live', 'own_archive')).
+    Vergelijkt NOOIT met gekoppelde buurstation-archieven (proxy_archive).
     """
     target = (latest_ts - timedelta(hours=hours)).isoformat()
+    min_ts = (latest_ts - timedelta(hours=hours + 18)).isoformat()
     row = conn.execute(
         """
         SELECT snow_depth_cm FROM measurements
-        WHERE station_id = ? AND measured_at <= ?
+        WHERE station_id = ? AND measured_at <= ? AND measured_at >= ?
         ORDER BY measured_at DESC LIMIT 1
         """,
-        (station_id, target),
+        (station_id, target, min_ts),
     ).fetchone()
 
     prev_cm: Optional[float] = float(row[0]) if row is not None else None
@@ -1404,14 +1473,15 @@ def compute_delta_cm(
     if prev_cm is None:
         days_back = max(1, round(hours / 24))
         target_day = (latest_ts - timedelta(days=days_back)).strftime("%Y-%m-%d")
-        min_day = (latest_ts - timedelta(days=days_back + 1)).strftime("%Y-%m-%d")
         hist_row = conn.execute(
             """
             SELECT snow_depth_cm FROM daily_history
-            WHERE station_id = ? AND obs_date <= ? AND obs_date >= ?
-            ORDER BY obs_date DESC LIMIT 1
+            WHERE station_id = ?
+              AND obs_date = ?
+              AND origin IN ('live', 'own_archive')
+            LIMIT 1
             """,
-            (station_id, target_day, min_day),
+            (station_id, target_day),
         ).fetchone()
         if hist_row is not None:
             prev_cm = float(hist_row[0])
@@ -1427,12 +1497,17 @@ def compute_delta_cm(
 
 
 def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float) -> List[Optional[int]]:
-    """Geeft echte dagwaarden terug met None voor ontbrekende dagen (geen valse rechte lijn)."""
+    """Geeft echte eigen dagwaarden terug met None voor ontbrekende dagen (nooit proxy-buurstations)."""
     trend: List[Optional[int]] = []
     for days_ago in range(6, 0, -1):
         day_str = (latest_ts - timedelta(days=days_ago)).strftime("%Y-%m-%d")
         row = conn.execute(
-            "SELECT snow_depth_cm FROM daily_history WHERE station_id = ? AND obs_date = ?",
+            """
+            SELECT snow_depth_cm FROM daily_history
+            WHERE station_id = ?
+              AND obs_date = ?
+              AND origin IN ('live', 'own_archive')
+            """,
             (station_id, day_str),
         ).fetchone()
         trend.append(int(round(row[0])) if row else None)
@@ -1543,18 +1618,18 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
     for r in rows:
         sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, temp_c = r
-        ts = datetime.fromisoformat(measured_at_str)
+        ts = parse_iso_utc(measured_at_str)
         calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24)
-        calc_new48, _, _ = compute_delta_cm(conn, sid, ts, depth_cm, 48)
-        calc_new72, _, _ = compute_delta_cm(conn, sid, ts, depth_cm, 72)
+        calc_new48, _, prev_48h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 48)
+        calc_new72, _, prev_72h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 72)
 
         valid_reported = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
         if depth_cm < 1.0:
             new24, new48, new72 = 0, 0, 0
         else:
             new24 = int(round(valid_reported)) if valid_reported is not None else calc_new24
-            new48 = max(0, calc_new48)
-            new72 = max(0, calc_new72)
+            new48 = max(0, calc_new48) if prev_48h_cm is not None else new24
+            new72 = max(0, calc_new72) if prev_72h_cm is not None else new48
 
         trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
 
