@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.3)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.4)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/2.3 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/2.4 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -367,7 +367,7 @@ def infer_austria_state(lat: float, lng: float) -> str:
     if lng < 12.18:
         return "Tirol"
     if lng < 12.95 and lat < 47.14:
-        return "Tirol"  # Oost-Tirol
+        return "Tirol"
     if 48.10 <= lat <= 48.35 and 16.18 <= lng <= 16.58:
         return "Wenen"
     if lng >= 16.12 and lat < 48.12:
@@ -390,10 +390,7 @@ def normalize_region(
     lng: float,
     region_code: str = "",
 ) -> str:
-    """
-    Zet elke ruwe regio-, kanton-, of beheerdersnaam om naar uitsluitend
-    echte deelstaten, kantons of geografische regio's (nooit organisaties of instituten).
-    """
+    """Zet regio- of beheerdersnamen om naar echte deelstaten, kantons of regio's."""
     raw = re.sub(r"\s+", " ", (raw_region or "").strip())
     low = raw.lower()
     code_u = (region_code or "").strip().upper()
@@ -693,7 +690,6 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         (cutoff_14d,),
     ).rowcount
 
-    # Ruim eerdere onrealistische Zugspitze-waarden (<= 20 cm in winter) op zodat de nieuwe bronmeting direct doorkomt
     del_zug = 0
     if now.month in (11, 12, 1, 2, 3, 4, 5):
         cutoff_7d = (now - timedelta(days=7)).strftime("%Y-%m-%d")
@@ -706,7 +702,6 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
             (cutoff_7d,),
         ).rowcount
 
-    # Normaliseer alle bestaande regio's in de stations-tabel naar echte deelstaten/regio's
     reg_updates = []
     for sid, reg, country, lat, lng in conn.execute("SELECT station_id, region, country, lat, lng FROM stations").fetchall():
         clean_reg = normalize_region(reg, country, float(lat), float(lng))
@@ -1229,11 +1224,6 @@ def _fetch_dwd_cdc_reading(dwd5: str, now: datetime) -> Optional[Tuple[float, Op
 
 
 def fetch_dwd_germany() -> List[SnowObservation]:
-    """
-    Haalt Duitse sneeuwhoogtes op via DWD CDC (kwaliteitsgecontroleerde 06:00 UTC dagmeting),
-    DWD POI (uurlijks) en OGIMET SYNOP (sectie 333). Vergelijkt POI met CDC zodat een
-    verwaaide/afwijkende uurlijkse sensorwaarde een officiële CDC-meting niet overschrijft.
-    """
     obs_list: List[SnowObservation] = []
     now = datetime.now(timezone.utc)
 
@@ -1247,11 +1237,9 @@ def fetch_dwd_germany() -> List[SnowObservation]:
         if cdc is not None and poi is not None:
             cdc_cm, cdc_temp, cdc_dt = cdc
             poi_cm, poi_temp, poi_dt = poi
-            # Voorkom dat een verwaaide lage POI-sensorwaarde een veel hogere officiële CDC-meting overschrijft
             if cdc_cm >= 30 and poi_cm < cdc_cm * 0.4:
                 chosen = (cdc_cm, poi_temp if poi_temp is not None else cdc_temp, cdc_dt, "Deutscher Wetterdienst (DWD CDC)")
             elif wmo == "10961":
-                # Bij Zugspitze is CDC SHK_TAG de officiële klimaatmeting (vergelijkbaar met het archief)
                 chosen = (cdc_cm, poi_temp if poi_temp is not None else cdc_temp, cdc_dt, "Deutscher Wetterdienst (DWD CDC)")
             else:
                 chosen = (poi_cm, poi_temp, poi_dt, "Deutscher Wetterdienst (DWD)")
@@ -1859,6 +1847,44 @@ def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datet
     return trend
 
 
+def compute_recent_series(
+    conn: sqlite3.Connection,
+    station_id: str,
+    latest_ts: datetime,
+    latest_cm: float,
+    days: int = 7,
+    max_points: int = 168,
+) -> List[Dict[str, Any]]:
+    """Geeft recente metingen (tot 7 dagen terug) met UTC-tijdstip en sneeuwhoogte."""
+    cutoff = (latest_ts - timedelta(days=days)).isoformat()
+    rows = conn.execute(
+        """
+        SELECT measured_at, snow_depth_cm
+        FROM measurements
+        WHERE station_id = ? AND measured_at >= ? AND measured_at <= ?
+        ORDER BY measured_at ASC
+        """,
+        (station_id, cutoff, latest_ts.isoformat()),
+    ).fetchall()
+
+    points: List[Dict[str, Any]] = []
+    for ts_str, depth_val in rows:
+        cm = round(float(depth_val), 1)
+        if 0 <= cm <= 700:
+            points.append({"ts": ts_str, "cm": cm})
+
+    latest_iso = latest_ts.astimezone(timezone.utc).isoformat()
+    if not points or points[-1]["ts"] != latest_iso:
+        points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
+
+    if len(points) > max_points:
+        step = len(points) / max_points
+        sampled = [points[int(i * step)] for i in range(max_points - 1)]
+        sampled.append(points[-1])
+        return sampled
+    return points
+
+
 def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[str, Any]:
     rows = conn.execute(
         "SELECT obs_date, snow_depth_cm FROM daily_history WHERE station_id = ? ORDER BY obs_date ASC",
@@ -1996,6 +2022,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
             new72 = max(new48, raw_72)
 
         trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
+        recent_series = compute_recent_series(conn, sid, ts, depth_cm, days=7, max_points=168)
 
         tmax_row = conn.execute(
             "SELECT MAX(temp_c) FROM measurements WHERE station_id = ? AND measured_at >= ?",
@@ -2042,6 +2069,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
                 "recordDate": rec_row[1] if rec_row else ts.strftime("%Y-%m-%d"),
                 "trend7d": trend7d,
+                "recentSeries": recent_series,
                 "historyFile": f"data/history/{sid}.json",
                 "historyMeta": hist_meta,
             }
