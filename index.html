@@ -310,7 +310,7 @@
         </div>
         <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold self-start">
           <button type="button" data-sort="snowDepth" class="main-sort-btn px-2.5 py-1 rounded-lg transition">Meeste sneeuw</button>
-          <button type="button" data-sort="newPeriod" class="main-sort-btn px-2.5 py-1 rounded-lg transition">Meeste nieuw</button>
+          <button type="button" data-sort="newPeriod" id="mainSortNewBtn" class="main-sort-btn px-2.5 py-1 rounded-lg transition">Meeste nieuw (24u)</button>
           <button type="button" data-sort="altitude" class="main-sort-btn px-2.5 py-1 rounded-lg transition">Hoogte</button>
         </div>
       </div>
@@ -325,9 +325,9 @@
               <th class="py-3 px-3">Land</th>
               <th class="py-3 px-3 text-right">Hoogte</th>
               <th class="py-3 px-3 text-right">Sneeuw</th>
-              <th class="py-3 px-3 text-right">24u</th>
-              <th class="py-3 px-3 text-right">48u</th>
-              <th class="py-3 px-3 text-right">72u</th>
+              <th id="thMain24" class="py-3 px-3 text-right">24u</th>
+              <th id="thMain48" class="py-3 px-3 text-right">48u</th>
+              <th id="thMain72" class="py-3 px-3 text-right">72u</th>
               <th class="py-3 px-3 text-center">7d trend</th>
             </tr>
           </thead>
@@ -355,7 +355,7 @@
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold self-start">
             <button type="button" data-countryview="depth" class="country-view-btn px-2.5 py-1 rounded-lg transition">Sneeuwhoogtes</button>
-            <button type="button" data-countryview="new" class="country-view-btn px-2.5 py-1 rounded-lg transition">Nieuwe sneeuw</button>
+            <button type="button" data-countryview="new" id="countryViewNewBtn" class="country-view-btn px-2.5 py-1 rounded-lg transition">Nieuwe sneeuw (24u)</button>
             <button type="button" data-countryview="both" class="country-view-btn px-2.5 py-1 rounded-lg transition">Alles naast elkaar</button>
           </div>
         </div>
@@ -981,6 +981,19 @@
       const lp = document.getElementById('legendPeriodLabel');
       if (mp) mp.textContent = state.period;
       if (lp) lp.textContent = state.period;
+
+      // Duidelijke periode-labels op sorteerknoppen en kolomkoppen
+      const mainSortNewBtn = document.getElementById('mainSortNewBtn');
+      if (mainSortNewBtn) mainSortNewBtn.textContent = `Meeste nieuw (${state.period})`;
+      const countryViewNewBtn = document.getElementById('countryViewNewBtn');
+      if (countryViewNewBtn) countryViewNewBtn.textContent = `Nieuwe sneeuw (${state.period})`;
+
+      const th24 = document.getElementById('thMain24');
+      const th48 = document.getElementById('thMain48');
+      const th72 = document.getElementById('thMain72');
+      if (th24) th24.classList.toggle('text-cyan-600', state.period === '24h');
+      if (th48) th48.classList.toggle('text-cyan-600', state.period === '48h');
+      if (th72) th72.classList.toggle('text-cyan-600', state.period === '72h');
     }
 
     // =========================================================================
@@ -1243,16 +1256,19 @@
               <td class="py-3 px-3 whitespace-nowrap text-xs font-medium">${st.flag} ${escapeHtml(st.country)}</td>
               <td class="py-3 px-3 text-right whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">${st.altitude.toLocaleString('nl-NL')} m</td>
               <td class="py-3 px-3 text-right whitespace-nowrap font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</td>
-              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new24h, true)}</td>
-              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new48h, false)}</td>
-              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new72h, false)}</td>
+              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new24h, state.period === '24h')}</td>
+              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new48h, state.period === '48h')}</td>
+              <td class="py-3 px-3 text-right whitespace-nowrap text-xs">${formatNewSnowCell(st.new72h, state.period === '72h')}</td>
               <td class="py-3 px-3 text-center">${renderTrendButtonHtml(st)}</td>
             </tr>
           `;
         }).join('');
       }
 
-      document.getElementById('mainRankingCount').textContent = `${visible.length} van ${list.length} meetpunten getoond`;
+      const sortDesc = state.mainSort === 'newPeriod'
+        ? ` · gesorteerd op meeste nieuw (${state.period})`
+        : (state.mainSort === 'altitude' ? ' · gesorteerd op hoogte' : '');
+      document.getElementById('mainRankingCount').textContent = `${visible.length} van ${list.length} meetpunten getoond${sortDesc}`;
       const toggleBtn = document.getElementById('toggleShowAllMainBtn');
       if (list.length > 15) {
         toggleBtn.classList.remove('hidden');
@@ -1313,9 +1329,10 @@
       const maxD = totalStations ? Math.max(...countryStations.map(s => s.snowDepth)) : 0;
       const maxN = totalStations ? Math.max(...countryStations.map(s => getPeriodNew(s))) : 0;
       const flag = totalStations ? countryStations[0].flag : '';
+      const sortNote = state.countryView === 'new' ? ` · gesorteerd op nieuw ${state.period}` : '';
 
       document.getElementById('countrySummaryBar').innerHTML = `
-        <div class="font-bold text-slate-800 dark:text-slate-100">${flag} ${escapeHtml(state.activeCountryTab)} — ranglijst (${totalStations} meetpunten${totalPages > 1 ? `, toont ${startIdx + 1}–${endIdx}` : ''})</div>
+        <div class="font-bold text-slate-800 dark:text-slate-100">${flag} ${escapeHtml(state.activeCountryTab)} — ranglijst (${totalStations} meetpunten${totalPages > 1 ? `, toont ${startIdx + 1}–${endIdx}` : ''}${sortNote})</div>
         <div class="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-300">
           <span>Hoogste sneeuw: <strong class="text-sky-600 dark:text-sky-400">${maxD} cm</strong></span>
           <span>Meeste nieuw (${state.period}): <strong class="text-cyan-600 dark:text-cyan-400">${maxN > 0 ? '+' + maxN : '0'} cm</strong></span>
@@ -1362,9 +1379,9 @@
             <th class="py-3 pl-4 pr-2 w-10">#</th>
             <th class="py-3 px-3">Meetpunt &amp; Skigebied</th>
             <th class="py-3 px-3 text-right">Hoogte</th>
-            <th class="py-3 px-3 text-right">Nieuw 24u</th>
-            <th class="py-3 px-3 text-right">Nieuw 48u</th>
-            <th class="py-3 px-3 text-right">Nieuw 72u</th>
+            <th class="py-3 px-3 text-right ${state.period === '24h' ? 'text-cyan-600 dark:text-cyan-400' : ''}">Nieuw 24u${state.period === '24h' ? ' ↓' : ''}</th>
+            <th class="py-3 px-3 text-right ${state.period === '48h' ? 'text-cyan-600 dark:text-cyan-400' : ''}">Nieuw 48u${state.period === '48h' ? ' ↓' : ''}</th>
+            <th class="py-3 px-3 text-right ${state.period === '72h' ? 'text-cyan-600 dark:text-cyan-400' : ''}">Nieuw 72u${state.period === '72h' ? ' ↓' : ''}</th>
             <th class="py-3 px-3 text-center">7d trend</th>
           </tr>
         `;
@@ -1382,9 +1399,9 @@
                 <div class="text-xs text-slate-500 dark:text-slate-400">${st.skiArea ? `🎿 ${escapeHtml(st.skiArea)} · ` : ''}${escapeHtml(formatLocationLabel(st))}</div>
               </td>
               <td class="py-3 px-3 text-right text-xs text-slate-600 dark:text-slate-400">${st.altitude.toLocaleString('nl-NL')} m</td>
-              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new24h, true)}</td>
-              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new48h, true)}</td>
-              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new72h, true)}</td>
+              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new24h, state.period === '24h')}</td>
+              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new48h, state.period === '48h')}</td>
+              <td class="py-3 px-3 text-right">${formatNewSnowCell(st.new72h, state.period === '72h')}</td>
               <td class="py-3 px-3 text-center">${renderTrendButtonHtml(st)}</td>
             </tr>
           `;
@@ -1417,9 +1434,9 @@
               </td>
               <td class="py-3 px-3 text-right text-xs text-slate-600 dark:text-slate-400">${st.altitude.toLocaleString('nl-NL')} m</td>
               <td class="py-3 px-3 text-right font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</td>
-              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new24h, true)}</td>
-              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new48h, false)}</td>
-              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new72h, false)}</td>
+              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new24h, state.period === '24h')}</td>
+              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new48h, state.period === '48h')}</td>
+              <td class="py-3 px-3 text-right text-xs">${formatNewSnowCell(st.new72h, state.period === '72h')}</td>
               <td class="py-3 px-3 text-center">${renderTrendButtonHtml(st)}</td>
             </tr>
           `;
@@ -1572,7 +1589,6 @@
       if (!st) return;
       state.historyStationId = st.id;
 
-      // Knoppen direct blauw markeren bij klik
       document.querySelectorAll('.year-range-btn').forEach(btn => {
         setBlueToggleStyle(btn, btn.dataset.yearrange === state.yearRange);
       });
@@ -1633,7 +1649,6 @@
         document.getElementById('coverageDetailText').textContent = missingTxt + partialTxt;
       }
 
-      // Filter op Laatste 10 / 30 / 50 / Alle winters
       let visibleWinters = [...winters];
       if (state.yearRange === '10') visibleWinters = winters.slice(-10);
       else if (state.yearRange === '30') visibleWinters = winters.slice(-30);
