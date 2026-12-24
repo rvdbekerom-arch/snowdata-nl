@@ -236,14 +236,10 @@
           </div>
         </div>
 
-        <!-- Landen -->
         <div id="rankingCountryTabs" class="flex flex-wrap gap-2"></div>
-
-        <!-- Regio's (klikbare knoppen bij gekozen land, of compacte keuzelijst bij Alle landen) -->
         <div id="rankingRegionContainer" class="pt-2 border-t border-slate-100 dark:border-slate-800/80"></div>
       </div>
 
-      <!-- Samenvattingsbalk + (indien relevant) periodekeuze voor Nieuwe sneeuw -->
       <div id="rankingSummaryBar" class="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs"></div>
 
       <div class="overflow-x-auto">
@@ -265,7 +261,7 @@
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
             <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Sneeuwhistorie</h2>
-            <p class="mt-1 text-sm text-slate-500">Vergelijk het huidige seizoen met voorgaande winters op basis van echte metingen.</p>
+            <p class="mt-1 text-sm text-slate-500">Bekijk de 7-dagentrend en vergelijk het huidige seizoen met voorgaande winters.</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full lg:w-auto lg:min-w-[600px]">
@@ -294,24 +290,56 @@
             <input id="historyIncludePartialToggle" type="checkbox" class="w-4 h-4 rounded cursor-pointer" />
             <span>Ook gedeeltelijk ontbrekende winters tonen</span>
           </label>
-          <span id="historyArchiveCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700">--</span>
+          <span id="historyArchiveCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
         </div>
       </div>
 
-      <!-- Kop boven de grafiek (zonder nieuwe sneeuw) -->
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 id="histStationTitle" class="text-lg font-bold">--</h3>
-            <span id="histSkiBadge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700"></span>
+      <!-- Stationskop in de visuele stijl van de Pitztaler Gletscher KPI-kaart -->
+      <div class="flex flex-col md:flex-row md:items-start justify-between gap-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-5">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-baseline gap-2.5">
+            <span id="histNowVal" class="text-3xl sm:text-4xl font-extrabold text-sky-600 dark:text-sky-400">-- cm</span>
+            <span id="histAltVal" class="text-sm font-medium text-slate-500 dark:text-slate-400">-- m</span>
           </div>
-          <p id="histStationMeta" class="text-xs text-slate-600 dark:text-slate-300">--</p>
+          <h3 id="histStationTitle" class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">--</h3>
+          <p id="histSkiLine" class="text-xs font-medium text-slate-500 dark:text-slate-400">--</p>
+          <p id="histRecordSourceMeta" class="text-xs text-slate-500 dark:text-slate-400 pt-1">--</p>
         </div>
-        <select id="compareStationSelect" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
-          <option value="">Geen vergelijking</option>
-        </select>
+
+        <div class="shrink-0 w-full md:w-72">
+          <label for="compareStationSelect" class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Vergelijk met ander meetpunt</label>
+          <select id="compareStationSelect" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="">Geen vergelijking</option>
+          </select>
+        </div>
       </div>
 
+      <!-- 7-DAGENTREND DIRECT IN SNEEUWHISTORIE -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100">7-dagentrend</h4>
+            <span id="histTrendNetBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
+            <span id="histTrendNewMeta" class="text-xs text-slate-500 dark:text-slate-400">--</span>
+          </div>
+          <button id="histTrendOpenModalBtn" type="button" class="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+            Dag-voor-dag tabel →
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Sneeuwhoogte (cm)</div>
+            <div class="relative h-40 w-full"><canvas id="histTrendDepthChart"></canvas></div>
+          </div>
+          <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Dagverschil (cm)</div>
+            <div class="relative h-40 w-full"><canvas id="histTrendDeltaChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DATADEKKING & MEERJARIGE HISTORIEGRAFIEK -->
       <div id="coverageBox" class="rounded-xl border border-slate-200 dark:border-slate-700/80 p-4 space-y-1">
         <div class="text-sm font-bold" id="coverageSummaryTitle">Datadekking archief</div>
         <p id="coverageDetailText" class="text-xs text-slate-500">--</p>
@@ -332,12 +360,11 @@
         </div>
       </div>
 
-      <div id="highlightedWinterPill" class="hidden items-center justify-between rounded-xl bg-amber-50 px-3.5 py-2 text-xs">
-        <span id="highlightedWinterLabel" class="font-semibold text-amber-800">--</span>
-        <button id="clearHighlightBtn" type="button" class="font-bold text-amber-700 hover:underline">Deselecteren ✕</button>
+      <div id="highlightedWinterPill" class="hidden items-center justify-between rounded-xl bg-amber-50 dark:bg-amber-950/40 px-3.5 py-2 text-xs">
+        <span id="highlightedWinterLabel" class="font-semibold text-amber-800 dark:text-amber-200">--</span>
+        <button id="clearHighlightBtn" type="button" class="font-bold text-amber-700 dark:text-amber-300 hover:underline">Deselecteren ✕</button>
       </div>
 
-      <!-- Grafiektitel -->
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <h4 id="historyChartTitle" class="text-sm font-bold text-slate-800 dark:text-slate-100">--</h4>
         <span id="historyChartSubtitle" class="text-xs text-slate-500"></span>
@@ -347,7 +374,25 @@
         <canvas id="historyChart"></canvas>
       </div>
 
-      <div class="flex items-center justify-between text-xs text-slate-400">
+      <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+        <span class="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-400">
+          <span class="w-5 h-1 rounded bg-sky-500"></span> <span id="legendCurrentLabel">Huidige winter</span>
+        </span>
+        <span id="legendCompareItem" class="hidden inline-flex items-center gap-1.5 font-semibold text-purple-600 dark:text-purple-400">
+          <span class="w-5 h-1 rounded bg-purple-600"></span> <span id="legendCompareLabel">--</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-5 h-0.5 border-t-2 border-dashed border-slate-500"></span> Mediaan
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-5 h-0.5 bg-slate-400/70"></span> Voorgaande winters
+        </span>
+        <span class="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+          <span class="w-5 h-1 rounded bg-amber-500"></span> Uitgelichte winter
+        </span>
+      </div>
+
+      <div class="flex items-center justify-between text-xs text-slate-400 pt-1">
         <span>Klik op een winter om deze uit te lichten</span>
         <span id="winterTilesCount"></span>
       </div>
@@ -457,8 +502,8 @@
       // Eigen, onafhankelijke status voor Sneeuwranglijst
       rankingCountry: 'all',
       rankingRegion: 'all',
-      rankingViewMode: 'both',   // 'depth' | 'new' | 'both'
-      rankingPeriod: '24h',      // '24h' | '48h' | '72h'
+      rankingViewMode: 'both',
+      rankingPeriod: '24h',
       rankingPage: 1,
       rankingPageSize: 50,
 
@@ -477,7 +522,9 @@
       currentSeasonLabel: nowSeason.label,
     };
 
-    let mapInstance=null, mapTileLayer=null, markersLayer=null, historyChartInstance=null, trendDepthChartInstance=null, trendDeltaChartInstance=null;
+    let mapInstance=null, mapTileLayer=null, markersLayer=null;
+    let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
+    let trendDepthChartInstance=null, trendDeltaChartInstance=null;
 
     const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     const periodLabelNl = p => p === '48h' ? '48u' : (p === '72h' ? '72u' : '24u');
@@ -492,7 +539,27 @@
 
     const getPeriodNew = (st, p=state.period) => p==='48h'?Number(st.new48h||0):p==='72h'?Number(st.new72h||0):Number(st.new24h||0);
     const hasStationHistory = st => Boolean(st?.hasHistory) || Number(st?.historyMeta?.winterCount || 0) > 0;
+    const hasCurrentSeasonMeasurement = st => st && st.snowDepth !== null && st.snowDepth !== undefined && !Number.isNaN(Number(st.snowDepth));
+    const hasComparableHistory = st => hasStationHistory(st) && hasCurrentSeasonMeasurement(st);
     const isMeltActive = st => Boolean(st?.meltActive) || (Number(st?.melt24h || 0) <= -2 && Number(st?.temp24hMax ?? -1) >= 1);
+
+    function sortHistoryStations(a, b) {
+      return b.altitude - a.altitude
+        || Number(b.historyMeta?.winterCount || 0) - Number(a.historyMeta?.winterCount || 0)
+        || (a.name || '').localeCompare(b.name || '', 'nl');
+    }
+
+    function formatRecordDateNl(dateStr) {
+      if (!dateStr) return '-';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        if (!Number.isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        }
+      }
+      return dateStr;
+    }
 
     function formatStationDisplay(st) {
       if (!st.valleyTown) return st.name;
@@ -543,7 +610,7 @@
           const dt = new Date(p.updatedAt);
           lastUpdatedText.textContent = `Bijgewerkt ${dt.toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })} · ${STATIONS.length} meetpunten`;
         }
-        const withHist = STATIONS.filter(hasStationHistory).sort((a,b)=>b.altitude-a.altitude);
+        const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
         state.historyStationId = (withHist[0] || STATIONS[0]).id;
       } catch (_) {}
     }
@@ -561,7 +628,6 @@
       return empty;
     }
 
-    // Filter alleen voor de interactieve kaart
     function getMapFilteredStations() {
       const q = state.search.trim().toLowerCase();
       return STATIONS.filter(st => {
@@ -579,7 +645,6 @@
       });
     }
 
-    // Volledig onafhankelijk filter voor de Sneeuwranglijst
     function getRankingStations() {
       return STATIONS.filter(st => {
         if (state.rankingCountry !== 'all' && st.country !== state.rankingCountry) return false;
@@ -727,7 +792,6 @@
     function renderRankingSection() {
       document.querySelectorAll('.view-mode-btn').forEach(b => setBlue(b, b.dataset.viewmode === state.rankingViewMode));
 
-      // 1. Landenknoppen (onafhankelijk)
       const allCountries = [...new Set(STATIONS.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
       rankingCountryTabs.innerHTML = `<button type="button" onclick="window.setRankingCountry('all')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${state.rankingCountry==='all'?'bg-sky-600 text-white border-sky-600 shadow-sm':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">Alle landen (${STATIONS.length})</button>` +
         allCountries.map(c => {
@@ -737,7 +801,6 @@
           return `<button type="button" onclick="window.setRankingCountry('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${active?'bg-sky-600 text-white border-sky-600 shadow-sm':'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">${flag} ${escapeHtml(c)} (${count})</button>`;
         }).join('');
 
-      // 2. Regio-selectie binnen Sneeuwranglijst
       const countryPool = state.rankingCountry === 'all' ? STATIONS : STATIONS.filter(s => s.country === state.rankingCountry);
       const regionMap = new Map();
       countryPool.forEach(s => {
@@ -773,7 +836,6 @@
         `;
       }
 
-      // 3. Filter & logische sortering op basis van gekozen weergave
       const p = state.rankingPeriod;
       const pLbl = periodLabelNl(p);
       const list = getRankingStations().sort((a,b) => {
@@ -791,7 +853,6 @@
       const maxD = list.length ? Math.max(...list.map(s => s.snowDepth)) : 0;
       const maxN = list.length ? Math.max(...list.map(s => getPeriodNew(s, p))) : 0;
 
-      // 4. Samenvattingsbalk (met periodekeuze bij 'Nieuwe sneeuw')
       const areaLabel = `${state.rankingCountry === 'all' ? 'Europa' : escapeHtml(state.rankingCountry)}${state.rankingRegion !== 'all' ? ' · ' + escapeHtml(state.rankingRegion) : ''}`;
       const periodControlHtml = state.rankingViewMode === 'new'
         ? `<div class="inline-flex items-center gap-1.5">
@@ -813,7 +874,6 @@
         </div>
       `;
 
-      // 5. Tabel visueel logisch aangepast per modus
       const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400';
 
       if (state.rankingViewMode === 'depth') {
@@ -885,20 +945,152 @@
       rankingPaginationControls.innerHTML = totalPages<=1 ? '' : `<button type="button" ${state.rankingPage<=1?'disabled':`onclick="window.setRankingPage(${state.rankingPage-1})"`} class="px-2.5 py-1 rounded-lg border disabled:opacity-40">← Vorige 50</button><span class="px-2 font-semibold">${state.rankingPage} / ${totalPages}</span><button type="button" ${state.rankingPage>=totalPages?'disabled':`onclick="window.setRankingPage(${state.rankingPage+1})"`} class="px-2.5 py-1 rounded-lg border disabled:opacity-40">Volgende 50 →</button>`;
     }
 
-    function populateHistorySelectors() {
-      const withHist = STATIONS.filter(hasStationHistory);
+    // =========================================================================
+    // SNEEUWHISTORIE: SELECTOREN, 7-DAGENTREND & VERGELIJKING
+    // =========================================================================
+    function formatHistoryOptionLabel(s) {
+      const wCount = Number(s.historyMeta?.winterCount || 0);
+      const histSuffix = wCount > 0 ? `${wCount} winters` : 'alleen lopend seizoen';
+      return `${s.altitude.toLocaleString('nl-NL')} m · ${formatStationDisplay(s)} · ${s.country} (${histSuffix})`;
+    }
+
+    function populateHistorySelectors(preserveSelectedStation = false) {
+      const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
       historyArchiveCountBadge.textContent = `${withHist.length} meetpunten met historie`;
-      const pool = withHist.length ? withHist : STATIONS;
-      const countries = [...new Set(pool.map(s=>s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.historyCountry!=='all' && !countries.includes(state.historyCountry)) state.historyCountry='all';
-      historyCountrySelect.innerHTML = `<option value="all">Alle landen (${pool.length})</option>` + countries.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+      const pool = withHist.length ? withHist : STATIONS.slice().sort(sortHistoryStations);
+      const countries = [...new Set(pool.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
+      if (state.historyCountry !== 'all' && !countries.includes(state.historyCountry)) {
+        state.historyCountry = 'all';
+      }
+
+      historyCountrySelect.innerHTML = `<option value="all">Alle landen (${pool.length})</option>` +
+        countries.map(c => {
+          const cnt = pool.filter(s => s.country === c).length;
+          return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${cnt})</option>`;
+        }).join('');
       historyCountrySelect.value = state.historyCountry;
-      const matches = pool.filter(s=>(state.historyCountry==='all'||s.country===state.historyCountry)&&(state.historyAltitude==='all'||(state.historyAltitude==='high'&&s.altitude>2200)||(state.historyAltitude==='mid'&&s.altitude>=1200&&s.altitude<=2200)||(state.historyAltitude==='low'&&s.altitude<1200))).sort((a,b)=>b.altitude-a.altitude);
-      historyStationSelect.innerHTML = matches.map(s=>`<option value="${s.id}">${s.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(formatStationDisplay(s))} (${s.historyMeta?.winterCount||0} winters)</option>`).join('');
-      if (matches.length && !matches.some(s=>s.id===state.historyStationId)) state.historyStationId = matches[0].id;
-      historyStationSelect.value = matches.length ? state.historyStationId : '';
-      compareStationSelect.innerHTML = '<option value="">Geen vergelijking</option>' + pool.map(s=>`<option value="${s.id}">${s.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(formatStationDisplay(s))}</option>`).join('');
+
+      const matches = pool
+        .filter(s => (state.historyCountry === 'all' || s.country === state.historyCountry)
+          && (state.historyAltitude === 'all'
+            || (state.historyAltitude === 'high' && s.altitude > 2200)
+            || (state.historyAltitude === 'mid' && s.altitude >= 1200 && s.altitude <= 2200)
+            || (state.historyAltitude === 'low' && s.altitude < 1200)))
+        .sort(sortHistoryStations);
+
+      const selectedSt = STATIONS.find(s => s.id === state.historyStationId);
+      let stationOptionsHtml = matches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
+
+      if (preserveSelectedStation && selectedSt && !matches.some(s => s.id === selectedSt.id)) {
+        stationOptionsHtml = `<option value="${selectedSt.id}">${escapeHtml(formatHistoryOptionLabel(selectedSt))}</option>` + stationOptionsHtml;
+      } else if (matches.length && !matches.some(s => s.id === state.historyStationId)) {
+        state.historyStationId = matches[0].id;
+      }
+
+      historyStationSelect.innerHTML = stationOptionsHtml || '<option value="">Geen meetpunten gevonden</option>';
+      historyStationSelect.value = state.historyStationId;
+
+      // Vergelijk-pulldownmenu: alleen meetpunten met echte sneeuwhistorie & lopend seizoen, exact zelfde sortering
+      const comparablePool = withHist.filter(s => s.id !== state.historyStationId);
+      if (state.compareStationId && !comparablePool.some(s => s.id === state.compareStationId)) {
+        state.compareStationId = '';
+      }
+      compareStationSelect.innerHTML = '<option value="">Geen vergelijking</option>' +
+        comparablePool.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
       compareStationSelect.value = state.compareStationId;
+    }
+
+    function renderHistory7dTrend(st) {
+      const trend = Array.isArray(st.trend7d) && st.trend7d.length === 7
+        ? st.trend7d
+        : [null, null, null, null, null, null, st.snowDepth];
+      const labels = buildLast7DayLabels(st.measuredAt);
+      const deltas = trend.map((v, i) => (i === 0 || v === null || trend[i - 1] === null ? null : v - trend[i - 1]));
+      const valid = trend.filter(v => v !== null && v !== undefined);
+      const net7d = valid.length >= 2 ? valid[valid.length - 1] - valid[0] : null;
+
+      histTrendNetBadge.textContent = net7d === null
+        ? '7d netto: —'
+        : `7d netto: ${net7d > 0 ? '+' : ''}${net7d} cm`;
+      histTrendNetBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold ' + (
+        net7d === null
+          ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+          : (net7d > 0
+            ? 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300'
+            : (net7d < 0
+              ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
+              : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'))
+      );
+
+      histTrendNewMeta.textContent = `24u: +${st.new24h || 0} cm · 48u: +${st.new48h || 0} cm · 72u: +${st.new72h || 0} cm`;
+      histTrendOpenModalBtn.onclick = () => window.openTrendModal(st.id);
+
+      const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
+      const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
+
+      if (histTrendDepthChartInstance) histTrendDepthChartInstance.destroy();
+      const minD = valid.length ? Math.min(...valid) : 0;
+      const maxD = valid.length ? Math.max(...valid) : 50;
+      const padD = Math.max(8, Math.round((maxD - minD) * 0.25));
+
+      histTrendDepthChartInstance = new Chart(histTrendDepthChart.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: trend,
+            borderColor: '#0284c7',
+            backgroundColor: state.darkMode ? 'rgba(14,165,233,0.16)' : 'rgba(2,132,199,0.10)',
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#ffffff',
+            pointBorderColor: '#0284c7',
+            pointBorderWidth: 2,
+            fill: true,
+            spanGaps: false,
+            tension: 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => c.parsed.y === null ? 'Geen meting' : `${c.parsed.y} cm` } },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0 } },
+            y: { suggestedMin: Math.max(0, minD - padD), suggestedMax: maxD + padD, grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v} cm` } },
+          },
+        },
+      });
+
+      if (histTrendDeltaChartInstance) histTrendDeltaChartInstance.destroy();
+      histTrendDeltaChartInstance = new Chart(histTrendDeltaChart.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            data: deltas,
+            backgroundColor: deltas.map(d => d === null ? 'transparent' : (d >= 0 ? '#06b6d4' : '#e11d48')),
+            borderRadius: 5,
+            maxBarThickness: 32,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => c.parsed.y === null ? 'Geen dagverschil' : `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y} cm` } },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 10 }, maxRotation: 0 } },
+            y: { grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 4, callback: v => `${v > 0 ? '+' : ''}${v} cm` } },
+          },
+        },
+      });
     }
 
     async function renderHistorySection() {
@@ -912,6 +1104,20 @@
       periodStartMonth.value = String(state.periodStartMonth);
       periodEndMonth.value = String(state.periodEndMonth);
 
+      // Stationskop in de look van Pitztaler Gletscher
+      histNowVal.textContent = `${st.snowDepth} cm`;
+      histAltVal.textContent = `${st.altitude.toLocaleString('nl-NL')} m`;
+      histStationTitle.textContent = `${st.flag} ${formatStationDisplay(st)}`;
+      const locParts = [];
+      if (st.skiArea) locParts.push(st.skiArea);
+      const subLoc = formatSubtitleLocation(st);
+      if (subLoc) locParts.push(subLoc);
+      histSkiLine.textContent = locParts.join(' · ');
+      histRecordSourceMeta.textContent = `Record: ${st.recordCm} cm (${formatRecordDateNl(st.recordDate)}) · Bron: ${st.source || '-'}`;
+
+      // 7-dagentrend altijd bijwerken voor het gekozen station
+      renderHistory7dTrend(st);
+
       const hist = await loadStationHistory(st);
       const allWinters = hist.winters || [];
       const winters = allWinters.filter(w => w.data && (w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial')));
@@ -920,22 +1126,19 @@
       else if (state.yearRange === '30') visibleWinters = winters.slice(-30);
       else if (state.yearRange === '50') visibleWinters = winters.slice(-50);
 
-      histStationTitle.textContent = `${st.flag} ${formatStationDisplay(st)}`;
-      if (st.skiArea) { histSkiBadge.textContent = st.skiArea; histSkiBadge.classList.remove('hidden'); } else { histSkiBadge.classList.add('hidden'); }
-      histStationMeta.textContent = `Actueel: ${st.snowDepth} cm · Record: ${st.recordCm} cm (${st.recordDate || '-'}) · Hoogte: ${st.altitude.toLocaleString('nl-NL')} m · ${formatSubtitleLocation(st)} · Bron: ${st.source || '-'}`;
-
       const completeCount = allWinters.filter(w => w.status === 'complete').length;
       const partialCount = allWinters.filter(w => w.status === 'partial').length;
       coverageSummaryTitle.textContent = allWinters.length
         ? `${state.historyIncludePartial ? completeCount + partialCount : completeCount} van ${allWinters.length} winters weergegeven (${partialCount} gedeeltelijk)`
         : 'Geen voorgaande winters beschikbaar';
-      coverageDetailText.textContent = state.historyIncludePartial
-        ? 'Gedeeltelijk ontbrekende winters worden meegetekend.'
-        : 'Standaard worden alleen winters met volledige winterdekking getoond.';
+      coverageDetailText.textContent = allWinters.length
+        ? (state.historyIncludePartial ? 'Gedeeltelijk ontbrekende winters worden meegetekend.' : 'Standaard worden alleen winters met volledige winterdekking getoond.')
+        : 'Voor dit meetpunt zijn momenteel alleen actuele metingen en de 7-dagentrend beschikbaar.';
 
       const rangeSpan = allWinters.length ? `${allWinters[0].year}–${allWinters[allWinters.length-1].year+1}` : (hist.currentSeasonLabel || state.currentSeasonLabel);
       historyChartTitle.textContent = `${formatStationDisplay(st)} · ${st.altitude.toLocaleString('nl-NL')} m · Meetreeks ${rangeSpan}`;
       historyChartSubtitle.textContent = `Periode: ${SNOW_MONTHS[state.periodStartMonth].short} – ${SNOW_MONTHS[state.periodEndMonth].short}`;
+      legendCurrentLabel.textContent = `Huidige winter (${hist.currentSeasonLabel || state.currentSeasonLabel})`;
 
       const hlWinter = visibleWinters.find(w => w.year === state.highlightedYear);
       if (hlWinter && state.highlightedYear !== null) {
@@ -965,16 +1168,34 @@
         spanGaps: false,
         tension: 0,
       }));
-      datasets.push({ label:'Mediaan', data:(hist.median||[]).slice(sIdx,eIdx+1), borderColor:'#334155', borderDash:[6,4], borderWidth:2, pointRadius:0, tension:0 });
-      datasets.push({ label:`Huidig (${hist.currentSeasonLabel||state.currentSeasonLabel})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2, spanGaps:false, tension:0 });
+      datasets.push({ label:'Mediaan', data:(hist.median||[]).slice(sIdx,eIdx+1), borderColor: state.darkMode ? '#cbd5e1' : '#334155', borderDash:[6,4], borderWidth:2, pointRadius:0, tension:0 });
+      datasets.push({ label:`Huidig (${formatStationDisplay(st)})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
 
       if (state.compareStationId && state.compareStationId !== st.id) {
         const cmp = STATIONS.find(s => s.id === state.compareStationId);
         if (cmp) {
           const cmpHist = await loadStationHistory(cmp);
-          datasets.push({ label:cmp.name, data:(cmpHist.current||[]).slice(sIdx,eIdx+1), borderColor:'#9333ea', borderWidth:2.5, pointRadius:2, spanGaps:false, tension:0 });
+          datasets.push({
+            label: `Vergelijking (${formatStationDisplay(cmp)})`,
+            data: (cmpHist.current || []).slice(sIdx, eIdx + 1),
+            borderColor: '#9333ea',
+            borderWidth: 3,
+            pointRadius: 2.5,
+            pointBackgroundColor: '#9333ea',
+            spanGaps: false,
+            tension: 0,
+          });
+          legendCompareLabel.textContent = `${formatStationDisplay(cmp)} (${cmp.altitude.toLocaleString('nl-NL')} m)`;
+          legendCompareItem.classList.remove('hidden');
+        } else {
+          legendCompareItem.classList.add('hidden');
         }
+      } else {
+        legendCompareItem.classList.add('hidden');
       }
+
+      const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
+      const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
 
       if (historyChartInstance) historyChartInstance.destroy();
       historyChartInstance = new Chart(historyChart.getContext('2d'), {
@@ -983,6 +1204,7 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          interaction: { mode: 'nearest', intersect: false },
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -993,8 +1215,8 @@
             },
           },
           scales: {
-            x: { ticks: { autoSkip: false, maxRotation: 0 } },
-            y: { beginAtZero: true, ticks: { callback: v => `${v} cm` } },
+            x: { grid: { color: gridColor }, ticks: { color: tickColor, autoSkip: false, maxRotation: 0 } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, callback: v => `${v} cm` } },
           },
         },
       });
@@ -1031,7 +1253,6 @@
       }
     };
 
-    // Onafhankelijke acties voor Sneeuwranglijst
     window.setRankingCountry = c => { state.rankingCountry = c; state.rankingRegion = 'all'; state.rankingPage = 1; renderRankingSection(); };
     window.setRankingRegion = r => { state.rankingRegion = r; state.rankingPage = 1; renderRankingSection(); };
     window.setRankingPeriod = p => { state.rankingPeriod = p; state.rankingPage = 1; renderRankingSection(); };
@@ -1043,7 +1264,16 @@
       renderRankingSection();
       if (state.favoritesOnly) renderMap();
     };
-    window.selectStationForHistory = (id, scroll=false) => { state.historyStationId=id; state.highlightedYear=null; populateHistorySelectors(); renderHistorySection(); if(scroll) historie.scrollIntoView({behavior:'smooth'}); };
+
+    window.selectStationForHistory = (id, scroll=false) => {
+      state.historyStationId = id;
+      state.highlightedYear = null;
+      if (state.compareStationId === id) state.compareStationId = '';
+      populateHistorySelectors(true);
+      renderHistorySection();
+      if (scroll) historie.scrollIntoView({behavior:'smooth'});
+    };
+
     window.toggleHighlightWinter = y => { state.highlightedYear=state.highlightedYear===y?null:y; renderHistorySection(); };
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -1053,7 +1283,7 @@
 
       await tryLoadLiveData();
       populateFilterDropdowns();
-      populateHistorySelectors();
+      populateHistorySelectors(false);
       updateChipStyles();
       initMap();
 
@@ -1067,7 +1297,6 @@
         renderHistorySection();
       };
 
-      // Bovenste filters werken uitsluitend op KPI's en Kaart (niet op Sneeuwranglijst)
       searchInput.oninput = e => { state.search = e.target.value; renderMap(); };
       countryFilter.onchange = e => { state.country = e.target.value; populateMapRegionDropdown(); renderMap(); };
       regionFilter.onchange = e => { state.region = e.target.value; renderMap(); };
@@ -1088,17 +1317,21 @@
       const zooms = { europe:[[52,12],4], alps:[[46.7,10.2],7], scandi:[[63.5,16],5], pyrenees:[[42.7,0.8],8] };
       document.querySelectorAll('.map-zoom-btn').forEach(b => b.onclick = () => mapInstance && mapInstance.flyTo(...zooms[b.dataset.zoom]));
 
-      // Sneeuwranglijst weergaveknoppen
       document.querySelectorAll('.view-mode-btn').forEach(b => b.onclick = () => {
         state.rankingViewMode = b.dataset.viewmode;
         state.rankingPage = 1;
         renderRankingSection();
       });
 
-      // Sneeuwhistorie
-      historyCountrySelect.onchange = e => { state.historyCountry = e.target.value; populateHistorySelectors(); renderHistorySection(); };
-      historyAltitudeSelect.onchange = e => { state.historyAltitude = e.target.value; populateHistorySelectors(); renderHistorySection(); };
-      historyStationSelect.onchange = e => { state.historyStationId = e.target.value; state.highlightedYear = null; renderHistorySection(); };
+      historyCountrySelect.onchange = e => { state.historyCountry = e.target.value; populateHistorySelectors(false); renderHistorySection(); };
+      historyAltitudeSelect.onchange = e => { state.historyAltitude = e.target.value; populateHistorySelectors(false); renderHistorySection(); };
+      historyStationSelect.onchange = e => {
+        state.historyStationId = e.target.value;
+        state.highlightedYear = null;
+        if (state.compareStationId === state.historyStationId) state.compareStationId = '';
+        populateHistorySelectors(true);
+        renderHistorySection();
+      };
       compareStationSelect.onchange = e => { state.compareStationId = e.target.value; renderHistorySection(); };
       historyIncludePartialToggle.onchange = e => { state.historyIncludePartial = e.target.checked; renderHistorySection(); };
       document.querySelectorAll('.year-range-btn').forEach(b => b.onclick = () => { state.yearRange = b.dataset.yearrange; renderHistorySection(); });
