@@ -3167,3 +3167,9 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
     for r in rows:
         sid, name, ski_area, country, region, lat,
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="snowdata.nl sneeuwdata-pipeline")
+    parser.add_argument("--backfill-history", action="store_true")
+    parser.add_argument("--ehyd-dir", type=Path, default=None)
+    args = parser.parse_args()
+    run_pipeline(backfill_history=args.backfill_history, ehyd_dir=args.ehyd_dir)
