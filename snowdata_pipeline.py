@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v1.9)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v2.0)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -54,7 +54,7 @@ METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "snowdata.nl/1.9 (+https://snowdata.nl)"})
+SESSION.headers.update({"User-Agent": "snowdata.nl/2.0 (+https://snowdata.nl)"})
 
 COUNTRY_FLAGS = {
     "Oostenrijk": "🇦🇹",
@@ -1627,9 +1627,11 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         if depth_cm < 1.0:
             new24, new48, new72 = 0, 0, 0
         else:
-            new24 = int(round(valid_reported)) if valid_reported is not None else calc_new24
-            new48 = max(0, calc_new48) if prev_48h_cm is not None else new24
-            new72 = max(0, calc_new72) if prev_72h_cm is not None else new48
+            new24 = max(0, int(round(valid_reported)) if valid_reported is not None else calc_new24)
+            raw_48 = max(0, calc_new48) if prev_48h_cm is not None else new24
+            new48 = max(new24, raw_48)
+            raw_72 = max(0, calc_new72) if prev_72h_cm is not None else new48
+            new72 = max(new48, raw_72)
 
         trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
 
@@ -1652,9 +1654,9 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "source": source_label, "sourceUrl": source_url, "measuredAt": measured_at_str,
                 "lat": round(float(lat), 5), "lng": round(float(lng), 5), "altitude": int(alt),
                 "snowDepth": int(round(depth_cm)),
-                "new24h": max(0, new24),
-                "new48h": max(0, new48),
-                "new72h": max(0, new72),
+                "new24h": new24,
+                "new48h": new48,
+                "new72h": new72,
                 "temp24hMax": temp_24h_max,
                 "melt24h": melt24,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
