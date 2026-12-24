@@ -24,6 +24,17 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 
   <style>
+    .snow-marker-wrap { background: transparent; border: none; }
+    .snow-pill-marker {
+      display: inline-flex; align-items: center; width: max-content; border-radius: 9999px;
+      font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35); border: 1.5px solid rgba(255, 255, 255, 0.9);
+      overflow: hidden; transform: translate(-50%, -50%); transition: transform 0.15s ease;
+    }
+    .snow-pill-marker:hover { transform: translate(-50%, -50%) scale(1.12); z-index: 9999 !important; }
+    .snow-pill-depth { padding: 4px 7px; color: #ffffff; }
+    .snow-pill-new { padding: 4px 6px; background: #06b6d4; color: #083344; border-left: 1px solid rgba(255, 255, 255, 0.5); }
+    .snow-pill-melt { padding: 4px 6px; background: #e11d48; color: #ffffff; border-left: 1px solid rgba(255, 255, 255, 0.5); }
     .leaflet-container { font-family: Inter, system-ui, -apple-system, sans-serif; z-index: 1; }
     .dark .leaflet-popup-content-wrapper, .dark .leaflet-popup-tip { background: #0f172a; color: #f1f5f9; border: 1px solid #334155; }
     .snow-map-tooltip { font-size: 12px; padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); }
@@ -156,12 +167,12 @@
       </div>
     </section>
 
-    <!-- INTERACTIEVE KAART (GEKLEURDE STIPPEN ZONDER CLUSTERING) -->
+    <!-- INTERACTIEVE KAART (PIL-MARKERS ZONDER GROEPERING) -->
     <section id="kaart" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
       <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-start justify-between gap-3">
         <div>
           <h2 class="text-lg font-bold">Interactieve sneeuwkaart Europa</h2>
-          <p class="text-xs text-slate-500">Gekleurde meetpunten zonder groepering · nieuw-tijdvak: <span id="mapPeriodLabel" class="font-semibold">24u</span>. Klik op een stip voor details.</p>
+          <p class="text-xs text-slate-500">Sneeuwhoogte, nieuwe sneeuw (<span id="mapPeriodLabel" class="font-semibold">24u</span>) en afname bij dooi zonder groepering.</p>
         </div>
 
         <div class="flex flex-wrap items-start gap-3">
@@ -496,7 +507,7 @@
       currentSeasonLabel: nowSeason.label,
     };
 
-    let mapInstance=null, mapTileLayer=null, markersLayer=null, canvasRenderer=null;
+    let mapInstance=null, mapTileLayer=null, markersLayer=null;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let trendDepthChartInstance=null, trendDeltaChartInstance=null;
 
@@ -516,6 +527,30 @@
     const hasCurrentSeasonMeasurement = st => st && st.snowDepth !== null && st.snowDepth !== undefined && !Number.isNaN(Number(st.snowDepth));
     const hasComparableHistory = st => hasStationHistory(st) && hasCurrentSeasonMeasurement(st);
     const isMeltActive = st => Boolean(st?.meltActive) || (Number(st?.melt24h || 0) <= -2 && Number(st?.temp24hMax ?? -1) >= 1);
+
+    // Berekent de afname (negatief getal in cm) voor 24u/48u/72u op basis van melt24h en trend7d
+    function getPeriodDecrease(st, p = state.period) {
+      const m24 = Number(st?.melt24h || 0);
+      let dec = m24 < 0 ? m24 : 0;
+      const t = Array.isArray(st?.trend7d) && st.trend7d.length === 7 ? st.trend7d : null;
+      if (t && t[6] !== null && t[6] !== undefined) {
+        const refIdx = p === '72h' ? 3 : (p === '48h' ? 4 : 5);
+        if (t[refIdx] !== null && t[refIdx] !== undefined) {
+          const diff = t[6] - t[refIdx];
+          if (diff < 0) dec = dec < 0 ? Math.min(dec, diff) : diff;
+        }
+      }
+      return dec;
+    }
+
+    // Geeft netto verandering (+cm bij verse sneeuw, -cm bij dooi/afname, of 0)
+    function getPeriodNetChange(st, p = state.period) {
+      const nv = getPeriodNew(st, p);
+      if (nv > 0) return nv;
+      const dec = getPeriodDecrease(st, p);
+      if (dec < 0) return dec;
+      return 0;
+    }
 
     function formatMeasuredAt(tsStr) {
       if (!tsStr) return 'tijdstip onbekend';
@@ -581,25 +616,11 @@
       });
     }
 
-    // Kleurschalen voor gekleurde stippen op de kaart (stijl lawinen.report)
-    function getDepthDotColor(cm) {
-      if (cm <= 0) return '#cbd5e1';
-      if (cm < 25) return '#7dd3fc';
-      if (cm < 50) return '#38bdf8';
-      if (cm < 100) return '#0284c7';
-      if (cm < 150) return '#2563eb';
-      if (cm < 200) return '#4338ca';
-      if (cm < 300) return '#7c3aed';
-      return '#a21caf';
-    }
-
-    function getNewSnowDotColor(cm) {
-      if (cm <= 0) return '#cbd5e1';
-      if (cm < 10) return '#67e8f9';
-      if (cm < 20) return '#06b6d4';
-      if (cm < 40) return '#2563eb';
-      if (cm < 60) return '#7c3aed';
-      return '#be185d';
+    function getDepthPillColor(cm) {
+      if (cm >= 200) return '#4338ca';
+      if (cm >= 100) return '#2563eb';
+      if (cm >= 30) return '#0284c7';
+      return '#64748b';
     }
 
     async function tryLoadLiveData() {
@@ -699,7 +720,9 @@
 
       const pLbl = periodLabelNl(state.period);
       searchSuggestions.innerHTML = matches.map(st => {
-        const nv = getPeriodNew(st, state.period);
+        const net = getPeriodNetChange(st, state.period);
+        const netCls = net > 0 ? 'text-cyan-600 dark:text-cyan-400' : (net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400');
+        const netTxt = net > 0 ? `+${net} cm (${pLbl})` : (net < 0 ? `${net} cm (${pLbl})` : `0 cm (${pLbl})`);
         return `
           <button type="button" onclick="window.pickSearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800/80 flex items-center justify-between gap-3 transition">
             <div class="min-w-0">
@@ -708,7 +731,7 @@
             </div>
             <div class="shrink-0 text-right">
               <div class="text-xs font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</div>
-              <div class="text-[11px] font-semibold ${nv > 0 ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'}">${nv > 0 ? `+${nv} cm (${pLbl})` : `0 cm (${pLbl})`}</div>
+              <div class="text-[11px] font-semibold ${netCls}">${netTxt}</div>
             </div>
           </button>
         `;
@@ -721,7 +744,6 @@
       if (!st) return;
       searchInput.value = formatStationDisplay(st);
       state.search = st.name;
-      // Zorg dat het gekozen meetpunt niet door andere kaartfilters verborgen blijft
       if (state.country !== 'all' && st.country !== state.country) {
         state.country = 'all';
         countryFilter.value = 'all';
@@ -822,12 +844,11 @@
     }
 
     // =========================================================================
-    // INTERACTIEVE KAART MET GEKLEURDE STIPPEN (GEEN CLUSTERING)
+    // INTERACTIEVE KAART MET OUDE PIL-MARKERS (ZONDER GROEPERING)
     // =========================================================================
     function initMap() {
       if (typeof L === 'undefined' || mapInstance) return;
-      canvasRenderer = L.canvas({ padding: 0.5 });
-      mapInstance = L.map('snowMap', { center:[47.4,10.8], zoom:5, maxZoom:18, preferCanvas: true });
+      mapInstance = L.map('snowMap', { center:[47.4,10.8], zoom:5, maxZoom:18 });
       markersLayer = L.layerGroup().addTo(mapInstance);
       updateMapTiles();
     }
@@ -843,49 +864,23 @@
 
     function renderMapLegend() {
       const pLbl = periodLabelNl(state.period);
-      const dot = (color, label) => `<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full border border-slate-300 dark:border-slate-600" style="background:${color}"></span>${label}</span>`;
-
-      if (state.mapMode === 'new') {
-        mapLegendBar.innerHTML = `
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="font-semibold text-slate-700 dark:text-slate-300">Nieuwe sneeuw (${pLbl}):</span>
-            ${dot('#cbd5e1', '0 cm')}
-            ${dot('#67e8f9', '1–9 cm')}
-            ${dot('#06b6d4', '10–19 cm')}
-            ${dot('#2563eb', '20–39 cm')}
-            ${dot('#7c3aed', '40–59 cm')}
-            ${dot('#be185d', '60+ cm')}
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
-              <span class="w-3 h-3 rounded-full bg-slate-200 border-2 border-rose-600"></span> Rand = actieve dooi
-            </span>
-          </div>
-        `;
-      } else {
-        const extra = state.mapMode === 'combined'
-          ? `<span class="inline-flex items-center gap-1.5 font-semibold text-cyan-700 dark:text-cyan-400"><span class="w-3 h-3 rounded-full bg-sky-500 border-2 border-cyan-300"></span> Cyaan rand = nieuwe sneeuw (${pLbl})</span>`
-          : '';
-        mapLegendBar.innerHTML = `
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="font-semibold text-slate-700 dark:text-slate-300">Sneeuwhoogte:</span>
-            ${dot('#cbd5e1', '0 cm')}
-            ${dot('#7dd3fc', '1–24 cm')}
-            ${dot('#38bdf8', '25–49 cm')}
-            ${dot('#0284c7', '50–99 cm')}
-            ${dot('#2563eb', '100–149 cm')}
-            ${dot('#4338ca', '150–199 cm')}
-            ${dot('#7c3aed', '200–299 cm')}
-            ${dot('#a21caf', '300+ cm')}
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            ${extra}
-            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
-              <span class="w-3 h-3 rounded-full bg-sky-500 border-2 border-rose-600"></span> Rode rand = actieve dooi
-            </span>
-          </div>
-        `;
-      }
+      mapLegendBar.innerHTML = `
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-semibold text-slate-700 dark:text-slate-300">Sneeuwhoogte:</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-slate-500"></span> &lt; 30 cm</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-sky-600"></span> 30–99 cm</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-blue-600"></span> 100–199 cm</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-indigo-700"></span> 200+ cm</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400">
+            <span class="px-1.5 py-0.5 rounded bg-cyan-400 text-cyan-950 font-bold">+cm</span> Nieuwe sneeuw (${pLbl})
+          </span>
+          <span class="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400">
+            <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">-cm</span> Afname / dooi (${pLbl})
+          </span>
+        </div>
+      `;
     }
 
     function renderMap() {
@@ -899,63 +894,76 @@
       MAP_MARKERS_BY_ID.clear();
       const pLbl = periodLabelNl(state.period);
 
-      // Teken hogere waarden als laatste zodat ze bovenop liggen (zoals lawinen.report)
-      const sorted = getMapFilteredStations().slice().sort((a, b) => {
-        if (state.mapMode === 'new') return getPeriodNew(a, state.period) - getPeriodNew(b, state.period);
-        return a.snowDepth - b.snowDepth;
-      });
-
-      sorted.forEach(st => {
+      getMapFilteredStations().forEach(st => {
         const nv = getPeriodNew(st, state.period);
+        const dec = getPeriodDecrease(st, state.period);
+        const net = getPeriodNetChange(st, state.period);
         const melt = isMeltActive(st);
-        const fillColor = state.mapMode === 'new' ? getNewSnowDotColor(nv) : getDepthDotColor(st.snowDepth);
+        const depthBg = getDepthPillColor(st.snowDepth);
 
-        let strokeColor = state.darkMode ? '#0f172a' : '#ffffff';
-        let strokeWeight = 1.4;
-        if (melt) {
-          strokeColor = '#e11d48';
-          strokeWeight = 2.4;
-        } else if (state.mapMode === 'combined' && nv >= 5) {
-          strokeColor = '#22d3ee';
-          strokeWeight = 2.2;
+        let pillHtml = '';
+        let zOffset = st.snowDepth;
+
+        if (state.mapMode === 'new') {
+          if (nv > 0) {
+            const newBg = nv >= 20 ? '#0891b2' : '#06b6d4';
+            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${newBg}">+${nv}</span></div>`;
+            zOffset = 400 + nv * 5;
+          } else if (dec < 0) {
+            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#e11d48">${dec}</span></div>`;
+            zOffset = 350 + Math.abs(dec) * 5;
+          } else {
+            pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#64748b">0</span></div>`;
+            zOffset = 0;
+          }
+        } else if (state.mapMode === 'depth') {
+          const meltPart = (melt && dec < 0) ? `<span class="snow-pill-melt">${dec}</span>` : '';
+          pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${depthBg}">${st.snowDepth}</span>${meltPart}</div>`;
+          zOffset = st.snowDepth + (melt ? 150 : 0);
+        } else {
+          // Gecombineerd: links sneeuwhoogte, rechts +cm (nieuwe sneeuw) of -cm (afname/dooi)
+          let rightPart = '';
+          if (nv > 0) {
+            rightPart = `<span class="snow-pill-new">+${nv}</span>`;
+            zOffset = st.snowDepth + 200 + nv * 3;
+          } else if (dec < 0) {
+            rightPart = `<span class="snow-pill-melt">${dec}</span>`;
+            zOffset = st.snowDepth + 180 + Math.abs(dec) * 3;
+          }
+          pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${depthBg}">${st.snowDepth}</span>${rightPart}</div>`;
         }
-
-        const radius = state.mapMode === 'new'
-          ? (nv >= 20 ? 7.5 : (nv > 0 ? 6.5 : 5))
-          : (st.snowDepth >= 150 ? 7.5 : (st.snowDepth > 0 ? 6.5 : 5));
 
         const histBtn = hasStationHistory(st)
           ? `<button type="button" onclick="window.selectStationForHistory('${st.id}',true)" style="flex:1;padding:5px 8px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">Historie →</button>`
           : '';
 
         const measuredTxt = formatMeasuredAt(st.measuredAt);
+        const changeHtml = net > 0
+          ? `<span style="color:#0891b2;font-weight:700;">+${net} cm (${pLbl})</span>`
+          : (net < 0
+            ? `<span style="color:#e11d48;font-weight:700;">${net} cm (${pLbl})</span>`
+            : `<span style="opacity:0.7;">0 cm (${pLbl})</span>`);
 
-        const marker = L.circleMarker([st.lat, st.lng], {
-          renderer: canvasRenderer,
-          radius,
-          fillColor,
-          color: strokeColor,
-          weight: strokeWeight,
-          opacity: 1,
-          fillOpacity: 0.92,
+        const marker = L.marker([st.lat, st.lng], {
+          icon: L.divIcon({ className: 'snow-marker-wrap', html: pillHtml, iconSize: [0, 0], iconAnchor: [0, 0] }),
+          zIndexOffset: Math.round(zOffset),
         });
 
         marker.bindTooltip(
           `<strong>${st.flag} ${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude.toLocaleString('nl-NL')} m)<br>` +
-          `<span style="font-weight:700;color:#0284c7;">${st.snowDepth} cm</span> · ` +
-          `<span style="font-weight:700;color:#0891b2;">+${nv} cm (${pLbl})</span>` +
+          `<span style="font-weight:700;color:#0284c7;">${st.snowDepth} cm</span> · ${changeHtml}` +
           `${melt ? ' · <span style="color:#e11d48;font-weight:700;">Dooi</span>' : ''}<br>` +
-          `<span style="font-size:11px;opacity:0.75;">Meting: ${escapeHtml(measuredTxt)}</span>`,
-          { direction: 'top', offset: [0, -6], opacity: 0.97, className: 'snow-map-tooltip' }
+          `<span style="font-size:11px;opacity:0.75;">Laatste meting: ${escapeHtml(measuredTxt)}</span>`,
+          { direction: 'top', offset: [0, -14], opacity: 0.97, className: 'snow-map-tooltip' }
         );
 
         marker.bindPopup(`
           <div style="min-width:220px;font-family:Inter,system-ui,sans-serif;">
             <div style="font-weight:800;font-size:13px;">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div>
             <div style="font-size:11px;opacity:0.75;margin-bottom:6px;">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude.toLocaleString('nl-NL')} m</div>
-            <div style="font-size:12px;margin-bottom:4px;"><strong>${st.snowDepth} cm</strong> sneeuw · <span style="color:#0891b2;font-weight:700;">+${nv} cm (${pLbl})</span></div>
+            <div style="font-size:12px;margin-bottom:4px;"><strong>${st.snowDepth} cm</strong> sneeuw · ${changeHtml}</div>
             <div style="font-size:11px;opacity:0.7;margin-bottom:6px;">Laatste meting: ${escapeHtml(measuredTxt)}</div>
-            ${melt ? `<div style="font-size:11px;color:#e11d48;font-weight:700;margin-bottom:6px;">Dooi actief (${st.melt24h || 0} cm)</div>` : ''}
+            ${melt ? `<div style="font-size:11px;color:#e11d48;font-weight:700;margin-bottom:6px;">Dooi actief (${st.melt24h || dec} cm in 24u)</div>` : ''}
             <div style="display:flex;gap:6px;">
               <button type="button" onclick="window.openTrendModal('${st.id}')" style="flex:1;padding:5px 8px;border-radius:8px;border:1px solid #cbd5e1;background:transparent;font-size:11px;font-weight:700;cursor:pointer;">7d trend</button>
               ${histBtn}
