@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.1)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.2)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 diepe historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -58,7 +58,7 @@ DB_PATH = Path(os.getenv("SNOWDATA_DB_PATH", "snowdata.db"))
 METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
-USER_AGENT = "snowdata.nl/3.1 (+https://snowdata.nl)"
+USER_AGENT = "snowdata.nl/3.2 (+https://snowdata.nl)"
 _THREAD_LOCAL = threading.local()
 
 
@@ -752,6 +752,7 @@ def sanitize_reported_new24(
     reported_cm: Optional[float],
     depth_cm: float,
     prev_24h_cm: Optional[float] = None,
+    max_cm: float = 150.0,
 ) -> Optional[float]:
     if reported_cm is None:
         return None
@@ -761,7 +762,7 @@ def sanitize_reported_new24(
         return 0.0
     if depth_cm < 1.0:
         return 0.0
-    if reported_cm > 150.0:
+    if reported_cm > max_cm:
         return None
     if reported_cm > depth_cm + 5.0:
         return None
@@ -839,6 +840,10 @@ def init_db(db_path: Path) -> sqlite3.Connection:
                 PRIMARY KEY (station_id, obs_date)
             );
             CREATE INDEX IF NOT EXISTS idx_hist_station_date ON daily_history (station_id, obs_date);
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                migration_id TEXT PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            );
             """
         )
         cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_history)").fetchall()}
@@ -929,6 +934,28 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
             (cutoff_7d,),
         ).rowcount
 
+    # Eenmalige migratie (v3.2): verwijder recente live metingen van linea/Zuid-Tirol die eerder
+    # in meters (SI) i.p.v. cm zijn opgeslagen, zodat het sprongfilter de echte cm-waarden niet blokkeert.
+    # Historische archiefwinters (origin='own_archive'/'proxy_archive') blijven volledig behouden.
+    del_si_m = 0
+    del_si_h = 0
+    mig_id = "fix_linea_si_units_v32"
+    if conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (mig_id,)).fetchone() is None:
+        cutoff_5d_iso = (now - timedelta(days=5)).isoformat()
+        cutoff_5d_day = (now - timedelta(days=5)).strftime("%Y-%m-%d")
+        del_si_m = conn.execute(
+            "DELETE FROM measurements WHERE measured_at >= ? AND (station_id LIKE 'lwd-%' OR station_id LIKE 'it-bz-%')",
+            (cutoff_5d_iso,),
+        ).rowcount
+        del_si_h = conn.execute(
+            "DELETE FROM daily_history WHERE obs_date >= ? AND origin = 'live' AND (station_id LIKE 'lwd-%' OR station_id LIKE 'it-bz-%')",
+            (cutoff_5d_day,),
+        ).rowcount
+        conn.execute(
+            "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+            (mig_id, now.isoformat()),
+        )
+
     reg_updates = []
     for sid, reg, country, lat, lng in conn.execute("SELECT station_id, region, country, lat, lng FROM stations").fetchall():
         clean_reg = normalize_region(reg, country, float(lat), float(lng))
@@ -938,10 +965,10 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         conn.executemany("UPDATE stations SET region = ? WHERE station_id = ?", reg_updates)
 
     conn.commit()
-    if del_m or del_h or fix_n or del_proxy_recent or del_zug or reg_updates:
+    if del_m or del_h or fix_n or del_proxy_recent or del_zug or del_si_m or del_si_h or reg_updates:
         log.info(
-            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze-correcties, %d regio's genormaliseerd",
-            del_m, del_h, fix_n, del_proxy_recent, del_zug, len(reg_updates),
+            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze, %d/%d SI-meter-herstel, %d regio's",
+            del_m, del_h, fix_n, del_proxy_recent, del_zug, del_si_m, del_si_h, len(reg_updates),
         )
 
 
@@ -966,8 +993,8 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             continue
 
         clean_new24 = sanitize_reported_new24(obs.new_24h_cm, obs.snow_depth_cm)
-        clean_new48 = sanitize_reported_new24(obs.new_48h_cm, obs.snow_depth_cm)
-        clean_new72 = sanitize_reported_new24(obs.new_72h_cm, obs.snow_depth_cm)
+        clean_new48 = sanitize_reported_new24(obs.new_48h_cm, obs.snow_depth_cm, max_cm=200.0)
+        clean_new72 = sanitize_reported_new24(obs.new_72h_cm, obs.snow_depth_cm, max_cm=250.0)
         clean_name = format_station_name(obs.name)
         clean_region = normalize_region(obs.region, obs.country, obs.lat, obs.lng)
         ski_area = match_ski_area(obs.lat, obs.lng)
@@ -1277,19 +1304,37 @@ def fetch_meteoswiss() -> List[SnowObservation]:
     return obs_list
 
 
-def _extract_geojson_snow(
+def _extract_geojson_snow_raw(
     props: Dict[str, Any],
-) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], Optional[float], Optional[str]]:
-    """Leest sneeuwhoogte (cm), nieuwe sneeuw 24u/48u/72u (cm), temp (°C) en datum uit GeoJSON properties."""
-    def _pick_first(d: Dict[str, Any], keys: Tuple[str, ...]) -> Optional[float]:
+) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], Optional[float], Optional[str], Optional[str]]:
+    """
+    Leest sneeuwhoogte, 24u/48u/72u-verschil, temperatuur en datum uit GeoJSON properties.
+    Geeft als laatste waarde `explicit_unit` terug ('cm', 'm', of None indien eenheid niet expliciet vermeld staat).
+    Ondersteunt zowel oude Euregio-velden (HS, HSD24, LT) als SMET/Linea-velden (HS, HSD_24, HSD_48, HSD_72, TA).
+    """
+    explicit_unit: Optional[str] = None
+
+    def _pick_first(d: Dict[str, Any], keys: Tuple[str, ...], is_snow: bool = True) -> Optional[float]:
+        nonlocal explicit_unit
         for k in keys:
             if k in d and d[k] is not None:
                 v = d[k]
                 if isinstance(v, dict):
                     val = safe_float(v.get("value") if v.get("value") is not None else v.get("val"))
-                    unit = str(v.get("unit") or "cm").lower()
                     if val is not None:
-                        return val * 100.0 if unit == "m" else val
+                        u = str(v.get("unit") or "").strip().lower()
+                        if is_snow and u in {"m", "meter", "meters"}:
+                            explicit_unit = "cm"
+                            return val * 100.0
+                        if is_snow and u in {"cm", "centimeter"}:
+                            explicit_unit = "cm"
+                        return val
+                elif isinstance(v, list) and v:
+                    # Tijdreeks-array: neem de laatste niet-lege waarde
+                    for item in reversed(v):
+                        val = safe_float(item.get("value") if isinstance(item, dict) else item)
+                        if val is not None:
+                            return val
                 else:
                     val = safe_float(v)
                     if val is not None:
@@ -1297,34 +1342,34 @@ def _extract_geojson_snow(
         return None
 
     hs_keys = ("HS", "hs", "snow_height", "SCHNEE", "snow_depth")
-    d24_keys = ("HSD24", "hsd24", "HS24", "hs24", "HN24", "hn24", "HN_24", "HSD_24", "HN_1D", "HN", "hn", "snow_new_24h", "new_snow_24h", "fresh_snow_24h")
-    d48_keys = ("HSD48", "hsd48", "HS48", "hs48", "HN48", "hn48", "HN_48", "HSD_48", "snow_new_48h")
-    d72_keys = ("HSD72", "hsd72", "HS72", "hs72", "HN72", "hn72", "HN_72", "HSD_72", "snow_new_72h")
-    lt_keys = ("LT", "TA", "TL", "temp", "temperature")
+    d24_keys = ("HSD_24", "hsd_24", "HSD24", "hsd24", "HS_24", "HS24", "hs24", "HN_24", "HN24", "hn24", "HN_1D", "HN", "hn", "snow_new_24h", "new_snow_24h", "fresh_snow_24h")
+    d48_keys = ("HSD_48", "hsd_48", "HSD48", "hsd48", "HS_48", "HS48", "hs48", "HN_48", "HN48", "hn48", "snow_new_48h")
+    d72_keys = ("HSD_72", "hsd_72", "HSD72", "hsd72", "HS_72", "HS72", "hs72", "HN_72", "HN72", "hn72", "snow_new_72h")
+    lt_keys = ("TA", "LT", "TL", "temp", "temperature")
 
-    hs = _pick_first(props, hs_keys)
-    hsd24 = _pick_first(props, d24_keys)
-    hsd48 = _pick_first(props, d48_keys)
-    hsd72 = _pick_first(props, d72_keys)
-    lt = _pick_first(props, lt_keys)
+    hs = _pick_first(props, hs_keys, is_snow=True)
+    hsd24 = _pick_first(props, d24_keys, is_snow=True)
+    hsd48 = _pick_first(props, d48_keys, is_snow=True)
+    hsd72 = _pick_first(props, d72_keys, is_snow=True)
+    lt = _pick_first(props, lt_keys, is_snow=False)
     date_str = props.get("date") or props.get("timestamp") or props.get("lastUpdated")
 
     for container_key in ("measurements", "data", "values", "sensors", "parameters"):
         sub = props.get(container_key)
         if isinstance(sub, dict):
             if hs is None:
-                hs = _pick_first(sub, hs_keys)
+                hs = _pick_first(sub, hs_keys, is_snow=True)
                 for k in hs_keys:
                     if isinstance(sub.get(k), dict):
                         date_str = date_str or sub[k].get("date") or sub[k].get("timestamp")
             if hsd24 is None:
-                hsd24 = _pick_first(sub, d24_keys)
+                hsd24 = _pick_first(sub, d24_keys, is_snow=True)
             if hsd48 is None:
-                hsd48 = _pick_first(sub, d48_keys)
+                hsd48 = _pick_first(sub, d48_keys, is_snow=True)
             if hsd72 is None:
-                hsd72 = _pick_first(sub, d72_keys)
+                hsd72 = _pick_first(sub, d72_keys, is_snow=True)
             if lt is None:
-                lt = _pick_first(sub, lt_keys)
+                lt = _pick_first(sub, lt_keys, is_snow=False)
         elif isinstance(sub, list):
             for item in sub:
                 if not isinstance(item, dict):
@@ -1333,20 +1378,69 @@ def _extract_geojson_snow(
                 val = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
                 if val is None:
                     continue
-                unit = str(item.get("unit") or "cm").lower()
-                val_cm = val * 100.0 if unit == "m" else val
+                u = str(item.get("unit") or "").strip().lower()
+                if u in {"m", "meter", "meters"}:
+                    val_snow = val * 100.0
+                    explicit_unit = "cm"
+                else:
+                    val_snow = val
+                    if u in {"cm", "centimeter"}:
+                        explicit_unit = "cm"
                 if hs is None and tp in {"HS", "SNOW_HEIGHT", "SCHNEE", "SNOW_DEPTH"}:
-                    hs = val_cm
+                    hs = val_snow
                     date_str = date_str or item.get("date") or item.get("timestamp")
-                elif hsd24 is None and tp in {"HSD24", "HS24", "HN24", "HN_24", "HSD_24", "HN_1D", "HN"}:
-                    hsd24 = val_cm
-                elif hsd48 is None and tp in {"HSD48", "HS48", "HN48", "HN_48", "HSD_48"}:
-                    hsd48 = val_cm
-                elif hsd72 is None and tp in {"HSD72", "HS72", "HN72", "HN_72", "HSD_72"}:
-                    hsd72 = val_cm
-                elif lt is None and tp in {"LT", "TA", "TL"}:
+                elif hsd24 is None and tp in {"HSD_24", "HSD24", "HS_24", "HS24", "HN_24", "HN24", "HN_1D", "HN"}:
+                    hsd24 = val_snow
+                elif hsd48 is None and tp in {"HSD_48", "HSD48", "HS_48", "HS48", "HN_48", "HN48"}:
+                    hsd48 = val_snow
+                elif hsd72 is None and tp in {"HSD_72", "HSD72", "HS_72", "HS72", "HN_72", "HN72"}:
+                    hsd72 = val_snow
+                elif lt is None and tp in {"TA", "LT", "TL"}:
                     lt = val
-    return hs, hsd24, hsd48, hsd72, lt, str(date_str) if date_str else None
+
+    return hs, hsd24, hsd48, hsd72, lt, (str(date_str) if date_str else None), explicit_unit
+
+
+def _detect_geojson_uses_meters(
+    url: str,
+    extracted_rows: List[Tuple[Dict[str, Any], List[Any], Optional[float], Optional[float], Optional[float], Optional[float], Optional[float], Optional[str], Optional[str]]],
+) -> bool:
+    """
+    Detecteert of een GeoJSON-feed sneeuwhoogtes in SI-meters (SMET/Linea, bijv. 1.82 m)
+    of in centimeters (oudere stations.geojson, bijv. 182 cm) aanlevert.
+    """
+    hs_untagged = [r[2] for r in extracted_rows if r[2] is not None and r[2] > 0 and r[8] is None]
+    temps = [r[6] for r in extracted_rows if r[6] is not None]
+    if not hs_untagged:
+        return "linea.geojson" in url.lower()
+
+    max_hs = max(hs_untagged)
+    if max_hs > 12.0:
+        return False
+
+    has_kelvin = any(t > 150.0 for t in temps)
+    has_fractional = any((0 < v < 10.0 and abs(v - round(v)) > 0.001) for v in hs_untagged)
+    if has_kelvin or has_fractional or "linea.geojson" in url.lower() or "geoservices.buergernetz.bz.it" in url.lower():
+        return True
+    return False
+
+
+def _normalize_si_snow_and_temp(
+    hs: Optional[float],
+    hsd24: Optional[float],
+    hsd48: Optional[float],
+    hsd72: Optional[float],
+    lt: Optional[float],
+    explicit_unit: Optional[str],
+    feed_is_meters: bool,
+) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], Optional[float]]:
+    mult = 100.0 if (feed_is_meters and explicit_unit is None) else 1.0
+    hs_cm = round(hs * mult, 1) if hs is not None else None
+    d24_cm = round(hsd24 * mult, 1) if hsd24 is not None else None
+    d48_cm = round(hsd48 * mult, 1) if hsd48 is not None else None
+    d72_cm = round(hsd72 * mult, 1) if hsd72 is not None else None
+    temp_c = round(lt - 273.15, 1) if (lt is not None and lt > 150.0) else (round(lt, 1) if lt is not None else None)
+    return hs_cm, d24_cm, d48_cm, d72_cm, temp_c
 
 
 def _classify_avalanche_report_country(
@@ -1378,11 +1472,16 @@ def _classify_avalanche_report_country(
 
 
 def fetch_avalanche_report() -> List[SnowObservation]:
+    """
+    Haalt stations op uit avalanche.report / EAWS (linea.geojson.gz + stations.geojson).
+    Detecteert per feed automatisch of SMET SI-eenheden (meters & Kelvin) of cm/°C worden gebruikt
+    en voegt 24u/48u/72u-waarden (HSD_24 / HSD_48 / HSD_72) samen bij dubbele stations.
+    """
     obs_by_id: Dict[str, SnowObservation] = {}
     sess = get_session()
     feeds = [
-        "https://static.avalanche.report/weather_stations/stations.geojson",
         "https://static.avalanche.report/eaws_weather_stations/linea.geojson.gz",
+        "https://static.avalanche.report/weather_stations/stations.geojson",
         "https://static.avalanche.report/weather_stations/linea.geojson.gz",
     ]
     for url in feeds:
@@ -1391,13 +1490,31 @@ def fetch_avalanche_report() -> List[SnowObservation]:
             if resp.status_code != 200:
                 continue
             geojson = json.loads(decode_maybe_gzip(resp.content))
+            raw_rows = []
             for feat in geojson.get("features", []):
                 props = feat.get("properties") or {}
                 coords = (feat.get("geometry") or {}).get("coordinates") or []
                 if len(coords) < 2:
                     continue
-                hs, hsd24, hsd48, hsd72, lt, date_str = _extract_geojson_snow(props)
+                hs, d24, d48, d72, lt, date_str, exp_u = _extract_geojson_snow_raw(props)
                 if hs is None:
+                    continue
+                raw_rows.append((props, coords, hs, d24, d48, d72, lt, date_str, exp_u))
+
+            if not raw_rows:
+                continue
+
+            is_meters = _detect_geojson_uses_meters(url, raw_rows)
+            feed_count = 0
+            feed_with_new24 = 0
+            max_hs_cm = 0.0
+            max_new24_cm = 0.0
+
+            for props, coords, hs_r, d24_r, d48_r, d72_r, lt_r, date_str, exp_u in raw_rows:
+                hs, hsd24, hsd48, hsd72, lt = _normalize_si_snow_and_temp(
+                    hs_r, d24_r, d48_r, d72_r, lt_r, exp_u, is_meters
+                )
+                if hs is None or not (0 <= hs <= 700):
                     continue
                 lat = float(coords[1])
                 lng = float(coords[0])
@@ -1406,8 +1523,34 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                 if not code:
                     continue
                 sid = f"lwd-{code}"
+                ts = parse_iso_utc(date_str)
+                n24 = sanitize_reported_new24(hsd24, hs)
+                n48 = sanitize_reported_new24(hsd48, hs, max_cm=200.0)
+                n72 = sanitize_reported_new24(hsd72, hs, max_cm=250.0)
+
+                feed_count += 1
+                if hs > max_hs_cm:
+                    max_hs_cm = hs
+                if n24 is not None and n24 > 0:
+                    feed_with_new24 += 1
+                    if n24 > max_new24_cm:
+                        max_new24_cm = n24
+
                 if sid in obs_by_id:
+                    existing = obs_by_id[sid]
+                    if ts > existing.measured_at:
+                        existing.snow_depth_cm = hs
+                        existing.measured_at = ts
+                    if existing.new_24h_cm is None or (n24 is not None and n24 > existing.new_24h_cm):
+                        existing.new_24h_cm = n24
+                    if existing.new_48h_cm is None or (n48 is not None and n48 > existing.new_48h_cm):
+                        existing.new_48h_cm = n48
+                    if existing.new_72h_cm is None or (n72 is not None and n72 > existing.new_72h_cm):
+                        existing.new_72h_cm = n72
+                    if existing.temp_c is None and lt is not None:
+                        existing.temp_c = lt
                     continue
+
                 region_code = str(props.get("region") or props.get("region_id") or "").strip()
                 lwd_region = str(props.get("LWD-Region") or props.get("lwd_region") or "").strip()
                 operator = str(props.get("operator") or props.get("provider") or "").strip()
@@ -1422,15 +1565,25 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     lng=lng,
                     altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0))),
                     snow_depth_cm=hs,
-                    new_24h_cm=sanitize_reported_new24(hsd24, hs),
-                    new_48h_cm=sanitize_reported_new24(hsd48, hs),
-                    new_72h_cm=sanitize_reported_new24(hsd72, hs),
+                    new_24h_cm=n24,
+                    new_48h_cm=n48,
+                    new_72h_cm=n72,
                     temp_c=lt,
-                    measured_at=parse_iso_utc(date_str),
+                    measured_at=ts,
                     source=src,
                     source_url=src_url,
                     license="CC BY 4.0",
                 )
+
+            log.info(
+                "avalanche.report feed %s: %d stations (eenheid=%s, max_HS=%.0f cm, met_nieuw24=%d, max_24u=%.0f cm)",
+                url.rsplit("/", 2)[-2] + "/" + url.rsplit("/", 1)[-1],
+                feed_count,
+                "SI m->cm" if is_meters else "cm",
+                max_hs_cm,
+                feed_with_new24,
+                max_new24_cm,
+            )
         except Exception as exc:
             log.debug("avalanche.report feed %s fout: %s", url, exc)
 
@@ -1438,7 +1591,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
     by_country: Dict[str, int] = {}
     for o in obs_list:
         by_country[o.country] = by_country.get(o.country, 0) + 1
-    log.info("avalanche.report: %d stations opgehaald (%s)", len(obs_list), ", ".join(f"{k}={v}" for k, v in sorted(by_country.items())))
+    log.info("avalanche.report totaal: %d stations (%s)", len(obs_list), ", ".join(f"{k}={v}" for k, v in sorted(by_country.items())))
     return obs_list
 
 
@@ -1581,6 +1734,7 @@ def fetch_lombardia_italy() -> List[SnowObservation]:
 
 
 def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
+    """Haalt Zuid-Tirol (Provinz Bozen, incl. SI m->cm detectie) en Trentino op."""
     obs_by_id: Dict[str, SnowObservation] = {}
     sess = get_session()
 
@@ -1592,14 +1746,29 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
             r = sess.get(url, timeout=15)
             if r.status_code != 200:
                 continue
+            raw_rows = []
             for feat in (r.json().get("features") or []):
                 props = feat.get("properties") or {}
                 coords = (feat.get("geometry") or {}).get("coordinates") or []
                 if len(coords) < 2:
                     continue
-                hs, hsd24, hsd48, hsd72, lt, date_str = _extract_geojson_snow(props)
+                hs, d24, d48, d72, lt, date_str, exp_u = _extract_geojson_snow_raw(props)
                 if hs is None:
                     continue
+                raw_rows.append((props, coords, hs, d24, d48, d72, lt, date_str, exp_u))
+
+            if not raw_rows:
+                continue
+            is_meters = _detect_geojson_uses_meters(url, raw_rows)
+            max_hs_bz = 0.0
+            for props, coords, hs_r, d24_r, d48_r, d72_r, lt_r, date_str, exp_u in raw_rows:
+                hs, hsd24, hsd48, hsd72, lt = _normalize_si_snow_and_temp(
+                    hs_r, d24_r, d48_r, d72_r, lt_r, exp_u, is_meters
+                )
+                if hs is None or not (0 <= hs <= 700):
+                    continue
+                if hs > max_hs_bz:
+                    max_hs_bz = hs
                 scode = str(props.get("SCODE") or props.get("code") or props.get("id") or props.get("name") or "").strip().lower()
                 if not scode:
                     continue
@@ -1614,8 +1783,8 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                     altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("ALT") or props.get("elevation")) or 0))),
                     snow_depth_cm=hs,
                     new_24h_cm=sanitize_reported_new24(hsd24, hs),
-                    new_48h_cm=sanitize_reported_new24(hsd48, hs),
-                    new_72h_cm=sanitize_reported_new24(hsd72, hs),
+                    new_48h_cm=sanitize_reported_new24(hsd48, hs, max_cm=200.0),
+                    new_72h_cm=sanitize_reported_new24(hsd72, hs, max_cm=250.0),
                     temp_c=lt,
                     measured_at=parse_iso_utc(date_str),
                     source="Wetter Südtirol (Provinz Bozen)",
@@ -1623,6 +1792,7 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                     license="CC0 / Open Data",
                 )
             if obs_by_id:
+                log.info("Wetter Südtirol GeoJSON: %d stations (eenheid=%s, max_HS=%.0f cm)", len(obs_by_id), "SI m->cm" if is_meters else "cm", max_hs_bz)
                 break
         except Exception:
             continue
@@ -2057,44 +2227,170 @@ def _extract_fr_station_id(row_l: Dict[str, str], sid_col: Optional[str]) -> Opt
 
 
 def fetch_meteo_france() -> List[SnowObservation]:
+    """
+    Haalt actuele Franse sneeuwmetingen op in volgorde van versheid:
+      1. Live Météo-France DPPaquetObs (uurlijks per bergdepartement, alle Nivôse-stations) indien METEOFRANCE_API_KEY is ingesteld.
+      2. Live 3-uurlijkse open Météo-France SYNOP (geen API-key nodig).
+      3. data.gouv.fr nivo_{jaar} (dagelijkse archief-update, max 72u oud) alleen voor stations zonder versere live-meting.
+    """
     obs_by_id: Dict[str, SnowObservation] = {}
     sess = get_session()
     now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=7)
 
+    # 1. Optionele live Météo-France API (DPPaquetObs per bergdepartement -> alle ~120 bergstations uurlijks!)
+    api_live_count = 0
     if METEOFRANCE_API_KEY:
-        url = "https://public-api.meteofrance.fr/public/DPObs/v1/station/horaire"
         headers = {"apikey": METEOFRANCE_API_KEY}
-        for sid, (name, dept, lat, lng, alt) in FR_KNOWN_STATIONS.items():
-            if len(sid) != 8:
-                continue
+        for dept in ("04", "05", "06", "09", "31", "38", "64", "65", "66", "68", "73", "74"):
             try:
-                r = sess.get(url, params={"id_station": sid, "format": "json"}, headers=headers, timeout=12)
+                r = sess.get(
+                    "https://public-api.meteofrance.fr/public/DPPaquetObs/v1/paquet/horaire",
+                    params={"id-departement": dept, "format": "json"},
+                    headers=headers,
+                    timeout=15,
+                )
                 if r.status_code != 200:
                     continue
                 rows = r.json()
-                if not rows:
+                if not isinstance(rows, list):
                     continue
-                sss_m = safe_float(rows[-1].get("sss"))
-                if sss_m is None:
+                latest_by_sta: Dict[str, Dict[str, Any]] = {}
+                for row in rows:
+                    sid_raw = str(row.get("geo_id_insee") or row.get("id_station") or "").strip()
+                    sss_m = safe_float(row.get("sss"))
+                    if not sid_raw or sss_m is None or not (0 <= sss_m <= 7.0):
+                        continue
+                    ts = parse_iso_utc(row.get("validity_time"))
+                    prev = latest_by_sta.get(sid_raw)
+                    if prev is None or ts > prev["_ts"]:
+                        row["_ts"] = ts
+                        latest_by_sta[sid_raw] = row
+                for sid_raw, row in latest_by_sta.items():
+                    lat = safe_float(row.get("lat"))
+                    lng = safe_float(row.get("lon"))
+                    if lat is None or lng is None:
+                        known = FR_KNOWN_STATIONS.get(sid_raw)
+                        if not known:
+                            continue
+                        name, _, lat, lng, alt = known
+                    else:
+                        name = str(row.get("name") or (FR_KNOWN_STATIONS.get(sid_raw)[0] if sid_raw in FR_KNOWN_STATIONS else f"Météo-France {sid_raw}"))
+                        alt = int(round(safe_float(row.get("reference_height") or row.get("altitude")) or (FR_KNOWN_STATIONS.get(sid_raw)[4] if sid_raw in FR_KNOWN_STATIONS else 0)))
+                    cm = round(float(safe_float(row.get("sss")) or 0) * 100.0, 1)
+                    t_raw = safe_float(row.get("t"))
+                    temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
+                    sid_norm = sid_raw.zfill(8) if sid_raw.isdigit() and 6 <= len(sid_raw) <= 8 else sid_raw
+                    obs_by_id[f"mf-{sid_norm}"] = SnowObservation(
+                        station_id=f"mf-{sid_norm}",
+                        name=name,
+                        country="Frankrijk",
+                        region=normalize_region(dept, "Frankrijk", lat, lng),
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=cm,
+                        temp_c=temp_c,
+                        measured_at=row["_ts"],
+                        source="Météo-France (Live API)",
+                        source_url="https://meteofrance.com",
+                        license="Licence Ouverte",
+                    )
+                    api_live_count += 1
+            except Exception:
+                continue
+
+        # Fallback naar DPObs voor bekende Nivôse-stations als DPPaquetObs niet geactiveerd was
+        if api_live_count == 0:
+            url = "https://public-api.meteofrance.fr/public/DPObs/v1/station/horaire"
+            for sid, (name, dept, lat, lng, alt) in FR_KNOWN_STATIONS.items():
+                if len(sid) != 8:
                     continue
-                obs_by_id[f"mf-{sid}"] = SnowObservation(
-                    station_id=f"mf-{sid}",
-                    name=name,
+                try:
+                    r = sess.get(url, params={"id_station": sid, "format": "json"}, headers=headers, timeout=12)
+                    if r.status_code != 200:
+                        continue
+                    rows = r.json()
+                    if not rows:
+                        continue
+                    sss_m = safe_float(rows[-1].get("sss"))
+                    if sss_m is None:
+                        continue
+                    obs_by_id[f"mf-{sid}"] = SnowObservation(
+                        station_id=f"mf-{sid}",
+                        name=name,
+                        country="Frankrijk",
+                        region=normalize_region(dept, "Frankrijk", lat, lng),
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=round(sss_m * 100.0, 1),
+                        measured_at=parse_iso_utc(rows[-1].get("validity_time")),
+                        source="Météo-France Nivôse",
+                        source_url="https://meteofrance.com",
+                        license="Licence Ouverte",
+                    )
+                    api_live_count += 1
+                except Exception:
+                    continue
+
+    # 2. Live 3-uurlijkse open Météo-France SYNOP (zonder API-key, altijd actueel van vandaag)
+    synop_live_count = 0
+    for where_clause in ("ht_neige > 0", "ht_neige IS NOT NULL AND altitude >= 500"):
+        try:
+            r = sess.get(
+                "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/donnees-synop-essentielles-omm/records",
+                params={"where": where_clause, "order_by": "date DESC", "limit": 100},
+                timeout=15,
+            )
+            if r.status_code != 200:
+                continue
+            for rec in r.json().get("results", []):
+                ts = parse_iso_utc(rec.get("date"))
+                if (now - ts).total_seconds() > 36 * 3600:
+                    continue
+                coords = rec.get("coordonnees") or {}
+                lat = safe_float(coords.get("lat"))
+                lng = safe_float(coords.get("lon"))
+                hs_m = safe_float(rec.get("ht_neige"))
+                sid_raw = str(rec.get("numer_sta") or "").strip()
+                if not sid_raw or lat is None or lng is None or hs_m is None:
+                    continue
+                if not (41.0 <= lat <= 51.5 and -5.5 <= lng <= 10.0):
+                    continue
+                alt = int(round(safe_float(rec.get("altitude")) or 0))
+                cm = round(hs_m * 100.0, 1)
+                if cm < 1.0 and alt < 500:
+                    continue
+                sid_key = f"mf-{sid_raw}"
+                if sid_key in obs_by_id and obs_by_id[sid_key].measured_at >= ts:
+                    continue
+                ssfrai_m = safe_float(rec.get("ssfrai"))
+                new_cm = round(ssfrai_m * 100.0, 1) if ssfrai_m is not None and ssfrai_m >= 0 else None
+                t_raw = safe_float(rec.get("t"))
+                temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
+                dept = str(rec.get("nom_dept") or rec.get("code_dep") or "")
+                obs_by_id[sid_key] = SnowObservation(
+                    station_id=sid_key,
+                    name=str(rec.get("nom") or f"Météo-France {sid_raw}"),
                     country="Frankrijk",
                     region=normalize_region(dept, "Frankrijk", lat, lng),
                     lat=lat,
                     lng=lng,
                     altitude=alt,
-                    snow_depth_cm=round(sss_m * 100.0, 1),
-                    measured_at=parse_iso_utc(rows[-1].get("validity_time")),
-                    source="Météo-France Nivôse",
+                    snow_depth_cm=cm,
+                    new_24h_cm=sanitize_reported_new24(new_cm, cm),
+                    temp_c=temp_c,
+                    measured_at=ts,
+                    source="Météo-France (SYNOP)",
                     source_url="https://meteofrance.com",
                     license="Licence Ouverte",
                 )
-            except Exception:
-                continue
+                synop_live_count += 1
+        except Exception:
+            continue
 
+    # 3. Aanvulling zonder API-key: data.gouv.fr nivo_{jaar} (dagelijkse publicatie, streng beperkt tot <= 72u oud)
+    nivo_cutoff = now - timedelta(hours=72)
     try:
         ds = sess.get(
             "https://www.data.gouv.fr/api/1/datasets/archive-reseau-nivo-meteorologique/",
@@ -2146,7 +2442,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                     ts = parse_iso_utc(date_val)
                     if max_ts_seen is None or ts > max_ts_seen:
                         max_ts_seen = ts
-                    if ts < cutoff:
+                    if ts < nivo_cutoff:
                         continue
                     sid_raw = _extract_fr_station_id(row_l, sid_col)
                     hs_raw = safe_float(row_l.get(hs_col))
@@ -2194,7 +2490,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 if not m:
                     continue
                 sid_key = f"mf-{sid_raw}"
-                if sid_key in obs_by_id:
+                if sid_key in obs_by_id and obs_by_id[sid_key].measured_at >= ts:
                     continue
                 name, dept, lat, lng, alt = m
                 if not (41.0 <= lat <= 51.5 and -5.5 <= lng <= 10.0):
@@ -2218,7 +2514,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 matched_here += 1
 
             log.info(
-                "Météo-France %s: %d rijen (max_date=%s) -> %d recent, %d gekoppeld",
+                "Météo-France %s: %d rijen (max_date=%s) -> %d recent (<=72u), %d gekoppeld",
                 res_title, total_rows_read, max_ts_seen.strftime("%Y-%m-%d") if max_ts_seen else None, recent_rows, matched_here,
             )
             if matched_here > 0:
@@ -2227,7 +2523,10 @@ def fetch_meteo_france() -> List[SnowObservation]:
         log.warning("Météo-France data.gouv.fr fout: %s", exc)
 
     obs_list = list(obs_by_id.values())
-    log.info("Météo-France Frankrijk: %d stations opgehaald", len(obs_list))
+    log.info(
+        "Météo-France Frankrijk: %d stations (live API=%d, live SYNOP=%d, nivo<=72u=%d)",
+        len(obs_list), api_live_count, synop_live_count, max(0, len(obs_list) - api_live_count - synop_live_count),
+    )
     return obs_list
 
 
@@ -3194,7 +3493,7 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
 def export_current_json(conn: sqlite3.Connection) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
-    cutoff = (now - timedelta(hours=168)).isoformat()
+    cutoff = (now - timedelta(hours=72)).isoformat()
     current_winter_start = now.year if now.month >= 10 else now.year - 1
 
     rows = conn.execute(
@@ -3226,8 +3525,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         calc_new72, _, prev_72h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 72)
 
         valid_rep24 = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
-        valid_rep48 = sanitize_reported_new24(new_48h_reported, depth_cm, prev_48h_cm)
-        valid_rep72 = sanitize_reported_new24(new_72h_reported, depth_cm, prev_72h_cm)
+        valid_rep48 = sanitize_reported_new24(new_48h_reported, depth_cm, prev_48h_cm, max_cm=200.0)
+        valid_rep72 = sanitize_reported_new24(new_72h_reported, depth_cm, prev_72h_cm, max_cm=250.0)
         if depth_cm < 1.0:
             new24, new48, new72 = 0, 0, 0
         else:
@@ -3321,7 +3620,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     t0 = time.monotonic()
-    log.info("snowdata.nl pipeline v3.1 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
+    log.info("snowdata.nl pipeline v3.2 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
     conn = init_db(DB_PATH)
     cleanup_invalid_db_rows(conn)
 
