@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.0)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.1)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 diepe historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -58,7 +58,7 @@ DB_PATH = Path(os.getenv("SNOWDATA_DB_PATH", "snowdata.db"))
 METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
-USER_AGENT = "snowdata.nl/3.0 (+https://snowdata.nl)"
+USER_AGENT = "snowdata.nl/3.1 (+https://snowdata.nl)"
 _THREAD_LOCAL = threading.local()
 
 
@@ -405,6 +405,8 @@ class SnowObservation:
     source_url: str
     license: str
     new_24h_cm: Optional[float] = None
+    new_48h_cm: Optional[float] = None
+    new_72h_cm: Optional[float] = None
     temp_c: Optional[float] = None
 
 
@@ -842,6 +844,11 @@ def init_db(db_path: Path) -> sqlite3.Connection:
         cols = {row[1] for row in conn.execute("PRAGMA table_info(daily_history)").fetchall()}
         if "origin" not in cols:
             conn.execute("ALTER TABLE daily_history ADD COLUMN origin TEXT NOT NULL DEFAULT 'live'")
+        m_cols = {row[1] for row in conn.execute("PRAGMA table_info(measurements)").fetchall()}
+        if "new_48h_cm" not in m_cols:
+            conn.execute("ALTER TABLE measurements ADD COLUMN new_48h_cm REAL")
+        if "new_72h_cm" not in m_cols:
+            conn.execute("ALTER TABLE measurements ADD COLUMN new_72h_cm REAL")
         conn.commit()
 
     try:
@@ -959,6 +966,8 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             continue
 
         clean_new24 = sanitize_reported_new24(obs.new_24h_cm, obs.snow_depth_cm)
+        clean_new48 = sanitize_reported_new24(obs.new_48h_cm, obs.snow_depth_cm)
+        clean_new72 = sanitize_reported_new24(obs.new_72h_cm, obs.snow_depth_cm)
         clean_name = format_station_name(obs.name)
         clean_region = normalize_region(obs.region, obs.country, obs.lat, obs.lng)
         ski_area = match_ski_area(obs.lat, obs.lng)
@@ -986,10 +995,10 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
         )
         conn.execute(
             """
-            INSERT OR REPLACE INTO measurements (station_id, measured_at, snow_depth_cm, new_24h_cm, temp_c)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO measurements (station_id, measured_at, snow_depth_cm, new_24h_cm, new_48h_cm, new_72h_cm, temp_c)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (obs.station_id, ts_iso, round(obs.snow_depth_cm, 1), clean_new24, obs.temp_c),
+            (obs.station_id, ts_iso, round(obs.snow_depth_cm, 1), clean_new24, clean_new48, clean_new72, obs.temp_c),
         )
         conn.execute(
             """
@@ -1268,49 +1277,76 @@ def fetch_meteoswiss() -> List[SnowObservation]:
     return obs_list
 
 
-def _extract_geojson_snow(props: Dict[str, Any]) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[str]]:
-    hs = safe_float(props.get("HS") if props.get("HS") is not None else (props.get("hs") if props.get("hs") is not None else props.get("snow_height")))
-    hsd24 = safe_float(props.get("HSD24") if props.get("HSD24") is not None else props.get("hsd24"))
-    lt = safe_float(props.get("LT") if props.get("LT") is not None else (props.get("TA") if props.get("TA") is not None else props.get("temp")))
+def _extract_geojson_snow(
+    props: Dict[str, Any],
+) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], Optional[float], Optional[str]]:
+    """Leest sneeuwhoogte (cm), nieuwe sneeuw 24u/48u/72u (cm), temp (°C) en datum uit GeoJSON properties."""
+    def _pick_first(d: Dict[str, Any], keys: Tuple[str, ...]) -> Optional[float]:
+        for k in keys:
+            if k in d and d[k] is not None:
+                v = d[k]
+                if isinstance(v, dict):
+                    val = safe_float(v.get("value") if v.get("value") is not None else v.get("val"))
+                    unit = str(v.get("unit") or "cm").lower()
+                    if val is not None:
+                        return val * 100.0 if unit == "m" else val
+                else:
+                    val = safe_float(v)
+                    if val is not None:
+                        return val
+        return None
+
+    hs_keys = ("HS", "hs", "snow_height", "SCHNEE", "snow_depth")
+    d24_keys = ("HSD24", "hsd24", "HS24", "hs24", "HN24", "hn24", "HN_24", "HSD_24", "HN_1D", "HN", "hn", "snow_new_24h", "new_snow_24h", "fresh_snow_24h")
+    d48_keys = ("HSD48", "hsd48", "HS48", "hs48", "HN48", "hn48", "HN_48", "HSD_48", "snow_new_48h")
+    d72_keys = ("HSD72", "hsd72", "HS72", "hs72", "HN72", "hn72", "HN_72", "HSD_72", "snow_new_72h")
+    lt_keys = ("LT", "TA", "TL", "temp", "temperature")
+
+    hs = _pick_first(props, hs_keys)
+    hsd24 = _pick_first(props, d24_keys)
+    hsd48 = _pick_first(props, d48_keys)
+    hsd72 = _pick_first(props, d72_keys)
+    lt = _pick_first(props, lt_keys)
     date_str = props.get("date") or props.get("timestamp") or props.get("lastUpdated")
 
     for container_key in ("measurements", "data", "values", "sensors", "parameters"):
         sub = props.get(container_key)
         if isinstance(sub, dict):
             if hs is None:
-                for k in ("HS", "hs", "snow_height", "SCHNEE"):
-                    v = sub.get(k)
-                    if isinstance(v, dict):
-                        val = safe_float(v.get("value") if v.get("value") is not None else v.get("val"))
-                        unit = str(v.get("unit") or "cm").lower()
-                        if val is not None:
-                            hs = val * 100.0 if unit == "m" else val
-                            date_str = date_str or v.get("date") or v.get("timestamp")
-                            break
-                    elif v is not None:
-                        hs = safe_float(v)
-                        if hs is not None:
-                            break
+                hs = _pick_first(sub, hs_keys)
+                for k in hs_keys:
+                    if isinstance(sub.get(k), dict):
+                        date_str = date_str or sub[k].get("date") or sub[k].get("timestamp")
             if hsd24 is None:
-                v24 = sub.get("HSD24") or sub.get("hsd24")
-                hsd24 = safe_float(v24.get("value") if isinstance(v24, dict) else v24)
+                hsd24 = _pick_first(sub, d24_keys)
+            if hsd48 is None:
+                hsd48 = _pick_first(sub, d48_keys)
+            if hsd72 is None:
+                hsd72 = _pick_first(sub, d72_keys)
             if lt is None:
-                vlt = sub.get("LT") or sub.get("TA") or sub.get("TL")
-                lt = safe_float(vlt.get("value") if isinstance(vlt, dict) else vlt)
-        elif isinstance(sub, list) and hs is None:
+                lt = _pick_first(sub, lt_keys)
+        elif isinstance(sub, list):
             for item in sub:
                 if not isinstance(item, dict):
                     continue
                 tp = str(item.get("type") or item.get("code") or item.get("name") or "").upper()
-                if tp in {"HS", "SNOW_HEIGHT", "SCHNEE"}:
-                    val = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
-                    if val is not None:
-                        unit = str(item.get("unit") or "cm").lower()
-                        hs = val * 100.0 if unit == "m" else val
-                        date_str = date_str or item.get("date") or item.get("timestamp")
-                elif tp in {"LT", "TA", "TL"} and lt is None:
-                    lt = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
-    return hs, hsd24, lt, str(date_str) if date_str else None
+                val = safe_float(item.get("value") if item.get("value") is not None else item.get("val"))
+                if val is None:
+                    continue
+                unit = str(item.get("unit") or "cm").lower()
+                val_cm = val * 100.0 if unit == "m" else val
+                if hs is None and tp in {"HS", "SNOW_HEIGHT", "SCHNEE", "SNOW_DEPTH"}:
+                    hs = val_cm
+                    date_str = date_str or item.get("date") or item.get("timestamp")
+                elif hsd24 is None and tp in {"HSD24", "HS24", "HN24", "HN_24", "HSD_24", "HN_1D", "HN"}:
+                    hsd24 = val_cm
+                elif hsd48 is None and tp in {"HSD48", "HS48", "HN48", "HN_48", "HSD_48"}:
+                    hsd48 = val_cm
+                elif hsd72 is None and tp in {"HSD72", "HS72", "HN72", "HN_72", "HSD_72"}:
+                    hsd72 = val_cm
+                elif lt is None and tp in {"LT", "TA", "TL"}:
+                    lt = val
+    return hs, hsd24, hsd48, hsd72, lt, str(date_str) if date_str else None
 
 
 def _classify_avalanche_report_country(
@@ -1360,7 +1396,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                 coords = (feat.get("geometry") or {}).get("coordinates") or []
                 if len(coords) < 2:
                     continue
-                hs, hsd24, lt, date_str = _extract_geojson_snow(props)
+                hs, hsd24, hsd48, hsd72, lt, date_str = _extract_geojson_snow(props)
                 if hs is None:
                     continue
                 lat = float(coords[1])
@@ -1387,6 +1423,8 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0))),
                     snow_depth_cm=hs,
                     new_24h_cm=sanitize_reported_new24(hsd24, hs),
+                    new_48h_cm=sanitize_reported_new24(hsd48, hs),
+                    new_72h_cm=sanitize_reported_new24(hsd72, hs),
                     temp_c=lt,
                     measured_at=parse_iso_utc(date_str),
                     source=src,
@@ -1559,7 +1597,7 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                 coords = (feat.get("geometry") or {}).get("coordinates") or []
                 if len(coords) < 2:
                     continue
-                hs, hsd24, lt, date_str = _extract_geojson_snow(props)
+                hs, hsd24, hsd48, hsd72, lt, date_str = _extract_geojson_snow(props)
                 if hs is None:
                     continue
                 scode = str(props.get("SCODE") or props.get("code") or props.get("id") or props.get("name") or "").strip().lower()
@@ -1576,6 +1614,8 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                     altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("ALT") or props.get("elevation")) or 0))),
                     snow_depth_cm=hs,
                     new_24h_cm=sanitize_reported_new24(hsd24, hs),
+                    new_48h_cm=sanitize_reported_new24(hsd48, hs),
+                    new_72h_cm=sanitize_reported_new24(hsd72, hs),
                     temp_c=lt,
                     measured_at=parse_iso_utc(date_str),
                     source="Wetter Südtirol (Provinz Bozen)",
@@ -2917,20 +2957,59 @@ def compute_delta_cm(
     latest_cm: float,
     hours: int,
 ) -> Tuple[int, int, Optional[float]]:
-    target = (latest_ts - timedelta(hours=hours)).isoformat()
-    min_ts = (latest_ts - timedelta(hours=hours + 18)).isoformat()
-    row = conn.execute(
+    """
+    Berekent sneeuwhoogteverschil over `hours` uur:
+      1. Zoekt dichtstbijzijnde echte meting rond `latest_ts - hours` (met speling -18u .. +3u voor cron-drift).
+      2. Als een station minder dan `hours` uur in `measurements` staat (zoals recent toegevoegde stations),
+         gebruikt de vroegste meting binnen het tijdvak (> target en minstens 1 uur geleden) — en voorkomt
+         dat de late-avondpiek uit `daily_history` de nieuwe sneeuw op 0 zet.
+      3. Valt pas terug op `daily_history` voor een eerdere dag als die dag strikt vóór de vroegste
+         meting in `measurements` ligt.
+    """
+    target_dt = latest_ts - timedelta(hours=hours)
+    target_iso = target_dt.isoformat()
+    min_iso = (target_dt - timedelta(hours=18)).isoformat()
+    after_iso = (target_dt + timedelta(hours=3)).isoformat()
+    one_hour_ago_iso = (latest_ts - timedelta(hours=1)).isoformat()
+
+    row_before = conn.execute(
         """
-        SELECT snow_depth_cm FROM measurements
+        SELECT measured_at, snow_depth_cm FROM measurements
         WHERE station_id = ? AND measured_at <= ? AND measured_at >= ?
         ORDER BY measured_at DESC LIMIT 1
         """,
-        (station_id, target, min_ts),
+        (station_id, target_iso, min_iso),
     ).fetchone()
 
-    prev_cm: Optional[float] = float(row[0]) if row is not None else None
+    row_after = conn.execute(
+        """
+        SELECT measured_at, snow_depth_cm FROM measurements
+        WHERE station_id = ? AND measured_at > ? AND measured_at <= ? AND measured_at <= ?
+        ORDER BY measured_at ASC LIMIT 1
+        """,
+        (station_id, target_iso, after_iso, one_hour_ago_iso),
+    ).fetchone()
+
+    prev_cm: Optional[float] = None
+    if row_before is not None and row_after is not None:
+        dt_b = abs((target_dt - parse_iso_utc(row_before[0])).total_seconds())
+        dt_a = abs((parse_iso_utc(row_after[0]) - target_dt).total_seconds())
+        prev_cm = float(row_before[1]) if dt_b <= dt_a else float(row_after[1])
+    elif row_before is not None:
+        prev_cm = float(row_before[1])
+    elif row_after is not None:
+        prev_cm = float(row_after[1])
 
     if prev_cm is None:
+        earliest_in_win = conn.execute(
+            """
+            SELECT measured_at, snow_depth_cm FROM measurements
+            WHERE station_id = ? AND measured_at > ? AND measured_at <= ?
+            ORDER BY measured_at ASC LIMIT 1
+            """,
+            (station_id, target_iso, one_hour_ago_iso),
+        ).fetchone()
+
         days_back = max(1, round(hours / 24))
         target_day = (latest_ts - timedelta(days=days_back)).strftime("%Y-%m-%d")
         hist_row = conn.execute(
@@ -2943,7 +3022,15 @@ def compute_delta_cm(
             """,
             (station_id, target_day),
         ).fetchone()
-        if hist_row is not None:
+
+        if earliest_in_win is not None:
+            earliest_day = str(earliest_in_win[0])[:10]
+            # Gebruik daily_history alleen als target_day strikt eerder is dan de vroegste live meting
+            if hist_row is not None and target_day < earliest_day:
+                prev_cm = float(hist_row[0])
+            else:
+                prev_cm = float(earliest_in_win[1])
+        elif hist_row is not None:
             prev_cm = float(hist_row[0])
 
     if prev_cm is None:
@@ -3114,7 +3201,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         """
         SELECT s.station_id, s.name, s.ski_area, s.country, s.region, s.lat, s.lng,
                s.altitude, s.source, s.source_url, s.license,
-               m.measured_at, m.snow_depth_cm, m.new_24h_cm, m.temp_c
+               m.measured_at, m.snow_depth_cm, m.new_24h_cm, m.new_48h_cm, m.new_72h_cm, m.temp_c
         FROM stations s
         JOIN measurements m ON m.station_id = s.station_id
         WHERE m.measured_at = (
@@ -3132,20 +3219,26 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     stations_with_winters = 0
 
     for r in rows:
-        sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, temp_c = r
+        sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, new_48h_reported, new_72h_reported, temp_c = r
         ts = parse_iso_utc(measured_at_str)
         calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24)
         calc_new48, _, prev_48h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 48)
         calc_new72, _, prev_72h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 72)
 
-        valid_reported = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
+        valid_rep24 = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
+        valid_rep48 = sanitize_reported_new24(new_48h_reported, depth_cm, prev_48h_cm)
+        valid_rep72 = sanitize_reported_new24(new_72h_reported, depth_cm, prev_72h_cm)
         if depth_cm < 1.0:
             new24, new48, new72 = 0, 0, 0
         else:
-            new24 = max(0, int(round(valid_reported)) if valid_reported is not None else calc_new24)
-            raw_48 = max(0, calc_new48) if prev_48h_cm is not None else new24
+            # Een gerapporteerde 0 (bijv. verouderd dagveld HN_1D=0) mag een echt gemeten stijging nooit overschrijven
+            rep24_i = int(round(valid_rep24)) if (valid_rep24 is not None and melt24 > -5) else 0
+            rep48_i = int(round(valid_rep48)) if valid_rep48 is not None else 0
+            rep72_i = int(round(valid_rep72)) if valid_rep72 is not None else 0
+            new24 = max(0, rep24_i, calc_new24)
+            raw_48 = max(0, rep48_i, calc_new48 if prev_48h_cm is not None else 0)
             new48 = max(new24, raw_48)
-            raw_72 = max(0, calc_new72) if prev_72h_cm is not None else new48
+            raw_72 = max(0, rep72_i, calc_new72 if prev_72h_cm is not None else 0)
             new72 = max(new48, raw_72)
 
         trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
@@ -3228,7 +3321,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     t0 = time.monotonic()
-    log.info("snowdata.nl pipeline v3.0 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
+    log.info("snowdata.nl pipeline v3.1 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
     conn = init_db(DB_PATH)
     cleanup_invalid_db_rows(conn)
 
