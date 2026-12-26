@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.3)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.4)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 diepe historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -58,7 +58,7 @@ DB_PATH = Path(os.getenv("SNOWDATA_DB_PATH", "snowdata.db"))
 METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
-USER_AGENT = "snowdata.nl/3.3 (+https://snowdata.nl)"
+USER_AGENT = "snowdata.nl/3.4 (+https://snowdata.nl)"
 _THREAD_LOCAL = threading.local()
 
 
@@ -2293,16 +2293,20 @@ def fetch_meteo_france() -> List[SnowObservation]:
     sess = get_session()
     now = datetime.now(timezone.utc)
 
-    # 1a. Live Météo-France API: DPPaquetObs (v1 + v2 fallback per bergdepartement)
+    # 1a. Live Météo-France API: DPPaquetObs (v1 + v2 fallback parallel voor alle 17 bergdepartementen:
+    # Alpen, Pyreneeën, Jura, Massif Central en Vogezen)
     api_live_count = 0
     dpobs_extra_count = 0
     if METEOFRANCE_API_KEY:
         headers = {"apikey": METEOFRANCE_API_KEY}
-        for dept in ("04", "05", "06", "09", "31", "38", "64", "65", "66", "68", "73", "74"):
+
+        def _fetch_dppaquet_dept(dept: str) -> List[SnowObservation]:
+            dept_obs: List[SnowObservation] = []
+            d_sess = get_session()
             rows = None
             for ver in ("v1", "v2"):
                 try:
-                    r = sess.get(
+                    r = d_sess.get(
                         f"https://public-api.meteofrance.fr/public/DPPaquetObs/{ver}/paquet/horaire",
                         params={"id-departement": dept, "format": "json"},
                         headers=headers,
@@ -2316,7 +2320,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 except Exception:
                     continue
             if not rows:
-                continue
+                return dept_obs
 
             latest_by_sta: Dict[str, Dict[str, Any]] = {}
             for row in rows:
@@ -2348,22 +2352,36 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 cm = round(float(row["_sss_m"]) * 100.0, 1)
                 t_raw = safe_float(row.get("t"))
                 temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
-                obs_by_id[f"mf-{sid_norm}"] = SnowObservation(
-                    station_id=f"mf-{sid_norm}",
-                    name=name,
-                    country="Frankrijk",
-                    region=normalize_region(dept, "Frankrijk", lat, lng),
-                    lat=lat,
-                    lng=lng,
-                    altitude=alt,
-                    snow_depth_cm=cm,
-                    temp_c=temp_c,
-                    measured_at=row["_ts"],
-                    source="Météo-France (Live API)",
-                    source_url="https://meteofrance.com",
-                    license="Licence Ouverte",
+                dept_obs.append(
+                    SnowObservation(
+                        station_id=f"mf-{sid_norm}",
+                        name=name,
+                        country="Frankrijk",
+                        region=normalize_region(dept, "Frankrijk", lat, lng),
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=cm,
+                        temp_c=temp_c,
+                        measured_at=row["_ts"],
+                        source="Météo-France (Live API)",
+                        source_url="https://meteofrance.com",
+                        license="Licence Ouverte",
+                    )
                 )
-                api_live_count += 1
+            return dept_obs
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(_fetch_dppaquet_dept, dept) for dept in FR_MOUNTAIN_DEPTS]
+            for fut in as_completed(futs):
+                try:
+                    for obs in fut.result():
+                        prev_obs = obs_by_id.get(obs.station_id)
+                        if prev_obs is None or obs.measured_at > prev_obs.measured_at:
+                            obs_by_id[obs.station_id] = obs
+                except Exception:
+                    continue
+        api_live_count = len(obs_by_id)
 
         # 1b. Aanvullend: DPObs (v1 + v2) voor bekende bergstations (zoals Avoriaz 74191406) die nog niet in DPPaquetObs zaten
         missing_known = [
@@ -3682,7 +3700,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     t0 = time.monotonic()
-    log.info("snowdata.nl pipeline v3.3 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
+    log.info("snowdata.nl pipeline v3.4 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
     conn = init_db(DB_PATH)
     cleanup_invalid_db_rows(conn)
 
