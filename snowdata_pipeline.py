@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.2)
+snowdata.nl — Officiële Europese Sneeuwdata Pipeline (v3.3)
 ============================================================
 Haalt actuele sneeuwhoogtes, 24/48/72u-verschillen, temperaturen en
 diepe historische dagreeksen op bij officiële Europese open-data bronnen:
@@ -58,7 +58,7 @@ DB_PATH = Path(os.getenv("SNOWDATA_DB_PATH", "snowdata.db"))
 METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
-USER_AGENT = "snowdata.nl/3.2 (+https://snowdata.nl)"
+USER_AGENT = "snowdata.nl/3.3 (+https://snowdata.nl)"
 _THREAD_LOCAL = threading.local()
 
 
@@ -2226,112 +2226,162 @@ def _extract_fr_station_id(row_l: Dict[str, str], sid_col: Optional[str]) -> Opt
     return None
 
 
+def _fetch_one_dpobs_station(
+    sid: str,
+    info: Tuple[str, str, float, float, int],
+    headers: Dict[str, str],
+) -> Optional[SnowObservation]:
+    """Vraagt DPObs (v1 en v2 fallback) op voor één bekend Frans bergstation en zoekt de nieuwste niet-lege sss-waarde."""
+    name, dept, lat, lng, alt = info
+    sess = get_session()
+    for ver in ("v1", "v2"):
+        url = f"https://public-api.meteofrance.fr/public/DPObs/{ver}/station/horaire"
+        try:
+            r = sess.get(url, params={"id_station": sid, "format": "json"}, headers=headers, timeout=10)
+            if r.status_code != 200:
+                continue
+            rows = r.json()
+            if not isinstance(rows, list) or not rows:
+                continue
+            # Scan van nieuw naar oud: bij ochtend-/handmetingen is sss vaak alleen om 06:00/07:00 gevuld
+            best_row: Optional[Dict[str, Any]] = None
+            best_ts: Optional[datetime] = None
+            best_sss: Optional[float] = None
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                sss_m = safe_float(row.get("sss") if row.get("sss") is not None else row.get("ht_neige"))
+                if sss_m is None or not (0 <= sss_m <= 7.0):
+                    continue
+                ts = parse_iso_utc(row.get("validity_time") or row.get("date"))
+                if best_ts is None or ts > best_ts:
+                    best_ts = ts
+                    best_row = row
+                    best_sss = sss_m
+            if best_row is not None and best_ts is not None and best_sss is not None:
+                t_raw = safe_float(best_row.get("t"))
+                temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
+                return SnowObservation(
+                    station_id=f"mf-{sid}",
+                    name=name,
+                    country="Frankrijk",
+                    region=normalize_region(dept, "Frankrijk", lat, lng),
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=round(best_sss * 100.0, 1),
+                    temp_c=temp_c,
+                    measured_at=best_ts,
+                    source="Météo-France (Live API)",
+                    source_url="https://meteofrance.com",
+                    license="Licence Ouverte",
+                )
+        except Exception:
+            continue
+    return None
+
+
 def fetch_meteo_france() -> List[SnowObservation]:
     """
     Haalt actuele Franse sneeuwmetingen op in volgorde van versheid:
-      1. Live Météo-France DPPaquetObs (uurlijks per bergdepartement, alle Nivôse-stations) indien METEOFRANCE_API_KEY is ingesteld.
-      2. Live 3-uurlijkse open Météo-France SYNOP (geen API-key nodig).
-      3. data.gouv.fr nivo_{jaar} (dagelijkse archief-update, max 72u oud) alleen voor stations zonder versere live-meting.
+      1a. Live Météo-France DPPaquetObs (v1 + v2 fallback, uurlijks per bergdepartement) bij METEOFRANCE_API_KEY.
+      1b. Live Météo-France DPObs (v1 + v2) aanvullend voor bekende bergstations (o.a. Avoriaz 74191406) die niet in DPPaquetObs zaten.
+      2.  Live 3-uurlijkse open Météo-France SYNOP (geen API-key nodig).
+      3.  data.gouv.fr nivo_{jaar} (handmatige pisteursposten zoals Avoriaz, tot 14 dagen terug) zonder live-metingen te overschrijven.
     """
     obs_by_id: Dict[str, SnowObservation] = {}
     sess = get_session()
     now = datetime.now(timezone.utc)
 
-    # 1. Optionele live Météo-France API (DPPaquetObs per bergdepartement -> alle ~120 bergstations uurlijks!)
+    # 1a. Live Météo-France API: DPPaquetObs (v1 + v2 fallback per bergdepartement)
     api_live_count = 0
+    dpobs_extra_count = 0
     if METEOFRANCE_API_KEY:
         headers = {"apikey": METEOFRANCE_API_KEY}
         for dept in ("04", "05", "06", "09", "31", "38", "64", "65", "66", "68", "73", "74"):
-            try:
-                r = sess.get(
-                    "https://public-api.meteofrance.fr/public/DPPaquetObs/v1/paquet/horaire",
-                    params={"id-departement": dept, "format": "json"},
-                    headers=headers,
-                    timeout=15,
-                )
-                if r.status_code != 200:
-                    continue
-                rows = r.json()
-                if not isinstance(rows, list):
-                    continue
-                latest_by_sta: Dict[str, Dict[str, Any]] = {}
-                for row in rows:
-                    sid_raw = str(row.get("geo_id_insee") or row.get("id_station") or "").strip()
-                    sss_m = safe_float(row.get("sss"))
-                    if not sid_raw or sss_m is None or not (0 <= sss_m <= 7.0):
-                        continue
-                    ts = parse_iso_utc(row.get("validity_time"))
-                    prev = latest_by_sta.get(sid_raw)
-                    if prev is None or ts > prev["_ts"]:
-                        row["_ts"] = ts
-                        latest_by_sta[sid_raw] = row
-                for sid_raw, row in latest_by_sta.items():
-                    lat = safe_float(row.get("lat"))
-                    lng = safe_float(row.get("lon"))
-                    if lat is None or lng is None:
-                        known = FR_KNOWN_STATIONS.get(sid_raw)
-                        if not known:
-                            continue
-                        name, _, lat, lng, alt = known
-                    else:
-                        name = str(row.get("name") or (FR_KNOWN_STATIONS.get(sid_raw)[0] if sid_raw in FR_KNOWN_STATIONS else f"Météo-France {sid_raw}"))
-                        alt = int(round(safe_float(row.get("reference_height") or row.get("altitude")) or (FR_KNOWN_STATIONS.get(sid_raw)[4] if sid_raw in FR_KNOWN_STATIONS else 0)))
-                    cm = round(float(safe_float(row.get("sss")) or 0) * 100.0, 1)
-                    t_raw = safe_float(row.get("t"))
-                    temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
-                    sid_norm = sid_raw.zfill(8) if sid_raw.isdigit() and 6 <= len(sid_raw) <= 8 else sid_raw
-                    obs_by_id[f"mf-{sid_norm}"] = SnowObservation(
-                        station_id=f"mf-{sid_norm}",
-                        name=name,
-                        country="Frankrijk",
-                        region=normalize_region(dept, "Frankrijk", lat, lng),
-                        lat=lat,
-                        lng=lng,
-                        altitude=alt,
-                        snow_depth_cm=cm,
-                        temp_c=temp_c,
-                        measured_at=row["_ts"],
-                        source="Météo-France (Live API)",
-                        source_url="https://meteofrance.com",
-                        license="Licence Ouverte",
-                    )
-                    api_live_count += 1
-            except Exception:
-                continue
-
-        # Fallback naar DPObs voor bekende Nivôse-stations als DPPaquetObs niet geactiveerd was
-        if api_live_count == 0:
-            url = "https://public-api.meteofrance.fr/public/DPObs/v1/station/horaire"
-            for sid, (name, dept, lat, lng, alt) in FR_KNOWN_STATIONS.items():
-                if len(sid) != 8:
-                    continue
+            rows = None
+            for ver in ("v1", "v2"):
                 try:
-                    r = sess.get(url, params={"id_station": sid, "format": "json"}, headers=headers, timeout=12)
-                    if r.status_code != 200:
-                        continue
-                    rows = r.json()
-                    if not rows:
-                        continue
-                    sss_m = safe_float(rows[-1].get("sss"))
-                    if sss_m is None:
-                        continue
-                    obs_by_id[f"mf-{sid}"] = SnowObservation(
-                        station_id=f"mf-{sid}",
-                        name=name,
-                        country="Frankrijk",
-                        region=normalize_region(dept, "Frankrijk", lat, lng),
-                        lat=lat,
-                        lng=lng,
-                        altitude=alt,
-                        snow_depth_cm=round(sss_m * 100.0, 1),
-                        measured_at=parse_iso_utc(rows[-1].get("validity_time")),
-                        source="Météo-France Nivôse",
-                        source_url="https://meteofrance.com",
-                        license="Licence Ouverte",
+                    r = sess.get(
+                        f"https://public-api.meteofrance.fr/public/DPPaquetObs/{ver}/paquet/horaire",
+                        params={"id-departement": dept, "format": "json"},
+                        headers=headers,
+                        timeout=15,
                     )
-                    api_live_count += 1
+                    if r.status_code == 200:
+                        data = r.json()
+                        if isinstance(data, list) and data:
+                            rows = data
+                            break
                 except Exception:
                     continue
+            if not rows:
+                continue
+
+            latest_by_sta: Dict[str, Dict[str, Any]] = {}
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                sid_raw = str(row.get("geo_id_insee") or row.get("id_station") or row.get("num_poste") or "").strip()
+                sss_m = safe_float(row.get("sss") if row.get("sss") is not None else row.get("ht_neige"))
+                if not sid_raw or sss_m is None or not (0 <= sss_m <= 7.0):
+                    continue
+                ts = parse_iso_utc(row.get("validity_time") or row.get("date"))
+                prev = latest_by_sta.get(sid_raw)
+                if prev is None or ts > prev["_ts"]:
+                    row["_ts"] = ts
+                    row["_sss_m"] = sss_m
+                    latest_by_sta[sid_raw] = row
+
+            for sid_raw, row in latest_by_sta.items():
+                sid_norm = sid_raw.zfill(8) if sid_raw.isdigit() and 6 <= len(sid_raw) <= 8 else sid_raw
+                lat = safe_float(row.get("lat"))
+                lng = safe_float(row.get("lon"))
+                known = FR_KNOWN_STATIONS.get(sid_norm) or FR_KNOWN_STATIONS.get(sid_raw)
+                if lat is None or lng is None:
+                    if not known:
+                        continue
+                    name, _, lat, lng, alt = known
+                else:
+                    name = str(row.get("name") or (known[0] if known else f"Météo-France {sid_norm}"))
+                    alt = int(round(safe_float(row.get("reference_height") or row.get("altitude")) or (known[4] if known else 0)))
+                cm = round(float(row["_sss_m"]) * 100.0, 1)
+                t_raw = safe_float(row.get("t"))
+                temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
+                obs_by_id[f"mf-{sid_norm}"] = SnowObservation(
+                    station_id=f"mf-{sid_norm}",
+                    name=name,
+                    country="Frankrijk",
+                    region=normalize_region(dept, "Frankrijk", lat, lng),
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=cm,
+                    temp_c=temp_c,
+                    measured_at=row["_ts"],
+                    source="Météo-France (Live API)",
+                    source_url="https://meteofrance.com",
+                    license="Licence Ouverte",
+                )
+                api_live_count += 1
+
+        # 1b. Aanvullend: DPObs (v1 + v2) voor bekende bergstations (zoals Avoriaz 74191406) die nog niet in DPPaquetObs zaten
+        missing_known = [
+            (sid, info)
+            for sid, info in FR_KNOWN_STATIONS.items()
+            if len(sid) == 8 and f"mf-{sid}" not in obs_by_id
+        ]
+        if missing_known:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                futs = [pool.submit(_fetch_one_dpobs_station, sid, info, headers) for sid, info in missing_known]
+                for fut in as_completed(futs):
+                    try:
+                        obs = fut.result()
+                        if obs is not None and obs.station_id not in obs_by_id:
+                            obs_by_id[obs.station_id] = obs
+                            dpobs_extra_count += 1
+                    except Exception:
+                        continue
 
     # 2. Live 3-uurlijkse open Météo-France SYNOP (zonder API-key, altijd actueel van vandaag)
     synop_live_count = 0
@@ -2389,8 +2439,9 @@ def fetch_meteo_france() -> List[SnowObservation]:
         except Exception:
             continue
 
-    # 3. Aanvulling zonder API-key: data.gouv.fr nivo_{jaar} (dagelijkse publicatie, streng beperkt tot <= 72u oud)
-    nivo_cutoff = now - timedelta(hours=72)
+    # 3. Aanvulling voor handmatige pisteursposten (zoals Avoriaz 74191406): data.gouv.fr nivo_{jaar} (tot 14 dagen terug)
+    nivo_cutoff = now - timedelta(days=14)
+    nivo_added_count = 0
     try:
         ds = sess.get(
             "https://www.data.gouv.fr/api/1/datasets/archive-reseau-nivo-meteorologique/",
@@ -2512,9 +2563,10 @@ def fetch_meteo_france() -> List[SnowObservation]:
                     license="Licence Ouverte",
                 )
                 matched_here += 1
+                nivo_added_count += 1
 
             log.info(
-                "Météo-France %s: %d rijen (max_date=%s) -> %d recent (<=72u), %d gekoppeld",
+                "Météo-France %s: %d rijen (max_date=%s) -> %d recent (<=14d), %d gekoppeld",
                 res_title, total_rows_read, max_ts_seen.strftime("%Y-%m-%d") if max_ts_seen else None, recent_rows, matched_here,
             )
             if matched_here > 0:
@@ -2523,9 +2575,15 @@ def fetch_meteo_france() -> List[SnowObservation]:
         log.warning("Météo-France data.gouv.fr fout: %s", exc)
 
     obs_list = list(obs_by_id.values())
+    avoriaz = obs_by_id.get("mf-74191406")
     log.info(
-        "Météo-France Frankrijk: %d stations (live API=%d, live SYNOP=%d, nivo<=72u=%d)",
-        len(obs_list), api_live_count, synop_live_count, max(0, len(obs_list) - api_live_count - synop_live_count),
+        "Météo-France Frankrijk: %d stations (DPPaquetObs=%d, DPObs=%d, SYNOP=%d, NIVO<=14d=%d) | Avoriaz (74191406): %s",
+        len(obs_list),
+        api_live_count,
+        dpobs_extra_count,
+        synop_live_count,
+        nivo_added_count,
+        f"{avoriaz.snow_depth_cm} cm ({avoriaz.measured_at.strftime('%Y-%m-%d %H:%M UTC')}, {avoriaz.source})" if avoriaz else "niet in recente bronnen",
     )
     return obs_list
 
@@ -3494,6 +3552,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
     cutoff = (now - timedelta(hours=72)).isoformat()
+    cutoff_nivo = (now - timedelta(days=14)).isoformat()
     current_winter_start = now.year if now.month >= 10 else now.year - 1
 
     rows = conn.execute(
@@ -3506,10 +3565,13 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         WHERE m.measured_at = (
             SELECT MAX(m2.measured_at) FROM measurements m2 WHERE m2.station_id = s.station_id
         )
-        AND m.measured_at >= ?
+        AND (
+            m.measured_at >= ?
+            OR (s.source LIKE '%Réseau Nivôse%' AND m.measured_at >= ?)
+        )
         ORDER BY m.snow_depth_cm DESC
         """,
-        (cutoff,),
+        (cutoff, cutoff_nivo),
     ).fetchall()
 
     stations_out: List[Dict[str, Any]] = []
@@ -3620,7 +3682,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
 def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None) -> None:
     t0 = time.monotonic()
-    log.info("snowdata.nl pipeline v3.2 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
+    log.info("snowdata.nl pipeline v3.3 gestart (backfill_history=%s, out=%s, db=%s)", backfill_history, OUT_DIR, DB_PATH)
     conn = init_db(DB_PATH)
     cleanup_invalid_db_rows(conn)
 
