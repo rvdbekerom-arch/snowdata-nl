@@ -15,6 +15,11 @@ diepe historische dagreeksen op bij officiële Europese open-data bronnen:
   - Météo-France (nivo_{jaar} met 8-cijferig NUM_POSTE + gestreamde QUOT autres-parametres vanaf 1950)
   - SMHI Zweden (MetObs API parameter 8 + volledig archief voor alle actieve stations)
   - FMI Finland (Open Data WFS)
+  - Noorwegen (MET Norway / WMO SYNOP + NOAA GHCN-Daily & GSOD archief)
+  - Spanje (Meteocat XEMA Catalonië/Pyreneeën + EAWS/AEMET + WMO SYNOP + XEMA/GHCN/GSOD archief)
+  - Andorra (Servei Meteorològic Nacional d'Andorra — live uurlijks + dagarchief vanaf 2016)
+  - Tsjechië (ČHMÚ Open Data + WMO SYNOP + ČHMÚ dagarchief vanaf 1961)
+  - Slowakije (SHMÚ Open Data + WMO SYNOP + NOAA GHCN-Daily & GSOD archief)
   - OGIMET SYNOP (WMO 4E'sss, strikt binnen sectie 333)
 """
 
@@ -709,6 +714,71 @@ def normalize_region(
             return format_station_name(cleaned)
         return "Lapland" if lat >= 66.0 else ("Midden-Finland" if lat >= 62.0 else "Zuid-Finland")
 
+    if country == "Noorwegen":
+        if raw and low not in {"noorwegen", "norway", "no"}:
+            return format_station_name(raw)
+        if lat >= 65.2:
+            return "Noord-Noorwegen"
+        if lat >= 62.6:
+            return "Trøndelag"
+        if lng <= 7.8 and lat >= 59.5:
+            return "West-Noorwegen"
+        if lat < 59.5 and lng <= 9.2:
+            return "Zuid-Noorwegen"
+        return "Oost-Noorwegen"
+
+    if country == "Spanje":
+        if "aran" in low:
+            return "Val d'Aran"
+        if raw and low not in {"spanje", "spain", "es", "catalunya", "catalonië"} and not any(
+            k in low for k in ("aemet", "conselh", "federaci", "servei", "meteocat", "avalanche")
+        ):
+            return format_station_name(raw)
+        if lat >= 42.1 and lng >= -1.8:
+            return "Pyreneeën"
+        if lat >= 42.5 and lng < -1.8:
+            return "Cantabrisch Gebergte"
+        if lat <= 37.6:
+            return "Sierra Nevada"
+        if 40.2 <= lat <= 41.4 and -5.6 <= lng <= -3.0:
+            return "Sierra de Guadarrama"
+        return "Spanje"
+
+    if country == "Andorra":
+        if raw and low not in {"andorra", "ad"}:
+            return format_station_name(raw)
+        return "Pyreneeën"
+
+    if country == "Tsjechië":
+        if raw and low not in {"tsjechië", "czechia", "czech republic", "cz"}:
+            return format_station_name(raw)
+        if lat >= 50.55 and 15.1 <= lng <= 16.3:
+            return "Reuzengebergte"
+        if lat >= 50.25 and lng < 13.8:
+            return "Ertsgebergte"
+        if lat <= 49.45 and lng < 14.3:
+            return "Bohemer Woud"
+        if lat >= 49.9 and 16.7 <= lng <= 17.7:
+            return "Jeseníky"
+        if lng >= 17.8:
+            return "Beskiden"
+        return "Tsjechië"
+
+    if country == "Slowakije":
+        if raw and low not in {"slowakije", "slovakia", "sk"}:
+            return format_station_name(raw)
+        if lat >= 49.05 and 19.75 <= lng <= 20.55:
+            return "Hoge Tatra"
+        if 48.75 <= lat < 49.05 and 19.15 <= lng <= 20.35:
+            return "Lage Tatra"
+        if lat >= 49.20 and 18.85 <= lng < 19.75:
+            return "Orava"
+        if lat >= 48.85 and 18.60 <= lng < 19.35:
+            return "Fatra"
+        if lng >= 20.35:
+            return "Oost-Slowakije"
+        return "Slowakije"
+
     if raw:
         cleaned = re.sub(r"\s*\((LWD|AINEVA|ARSO|OGD|DWD|ARPA)\)\s*", "", raw, flags=re.I).strip()
         cleaned = re.sub(r"\s*/\s*(ARSO|LWD|AINEVA|ARPA)$", "", cleaned, flags=re.I).strip()
@@ -774,11 +844,19 @@ def sanitize_reported_new24(
 
 
 def parse_synop_snow_cm(synop_text: str) -> Optional[float]:
+    """
+    Leest sneeuwhoogte (groep 4E'sss) uit WMO SYNOP sectie 3 (333).
+    Volgens WMO FM-12 staan sectie-3 groepen in oplopende volgorde (0..4 vóór 5..9).
+    Na groep 5xxxx (zoals 553SS zonneschijn) komen stralingsgroepen 2FFFF/4FFFF voor —
+    daarom stoppen we strikt zodra een groep beginnend met 5..9 verschijnt.
+    """
     if " 333 " not in synop_text:
         return None
     sec3 = synop_text.split(" 333 ", 1)[1]
     sec3 = re.split(r"\s+(?:444|555)\b|=", sec3, maxsplit=1)[0]
     for token in sec3.split():
+        if token and token[0] in "56789":
+            break
         if re.fullmatch(r"4[0-9/][0-9]{3}", token):
             sss = int(token[2:])
             if sss == 997:
@@ -787,6 +865,143 @@ def parse_synop_snow_cm(synop_text: str) -> Optional[float]:
                 return None
             return float(sss)
     return None
+
+
+def parse_synop_temp_c(synop_text: str) -> Optional[float]:
+    """Leest luchttemperatuur (1sTTT) uit sectie 1 van een WMO SYNOP-bericht."""
+    main_part = synop_text.split(" 333 ", 1)[0]
+    tokens = main_part.split()
+    # Typisch: AAXX YYGGi IIiii iihVV Nddff 1sTTT 2sTdTdTd ...
+    start_idx = 0
+    for i, tok in enumerate(tokens):
+        if tok in ("AAXX", "BBXX"):
+            start_idx = i + 5
+            break
+    if start_idx == 0:
+        start_idx = min(4, len(tokens))
+    for tok in tokens[start_idx : start_idx + 5]:
+        if re.fullmatch(r"1[01][0-9]{3}", tok):
+            sign = -1.0 if tok[1] == "1" else 1.0
+            val = sign * (int(tok[2:]) / 10.0)
+            if -45.0 <= val <= 45.0:
+                return round(val, 1)
+            return None
+    return None
+
+
+_OGIMET_BLOCK_CACHE: Dict[Tuple[str, int], Dict[str, List[Tuple[float, Optional[float], datetime]]]] = {}
+_NOAA_ISD_CACHE: Optional[Dict[str, Dict[str, Tuple[str, float, float, int, str, int, int]]]] = None
+
+
+def _fetch_ogimet_block_snow(block: str, hours_back: int = 168) -> Dict[str, List[Tuple[float, Optional[float], datetime]]]:
+    """
+    Haalt in één verzoek de recente WMO SYNOP-sneeuwhoogtereeks (4E'sss) over de afgelopen dagen
+    voor een 2-cijferig WMO-blok op (chronologisch per station, alleen stations met meting <48u).
+    """
+    cache_key = (block, hours_back)
+    if cache_key in _OGIMET_BLOCK_CACHE:
+        return _OGIMET_BLOCK_CACHE[cache_key]
+    by_wmo_ts: Dict[str, Dict[datetime, Tuple[float, Optional[float]]]] = {}
+    now = datetime.now(timezone.utc)
+    attempts = [hours_back] if hours_back <= 48 else [hours_back, 48]
+    for hrs in attempts:
+        begin = (now - timedelta(hours=hrs)).strftime("%Y%m%d%H00")
+        try:
+            resp = get_session().get(
+                "https://www.ogimet.com/cgi-bin/getsynop",
+                params={"block": block, "begin": begin},
+                timeout=35,
+            )
+            if resp.status_code != 200 or not resp.text.strip():
+                log.warning("OGIMET block=%s (%du) HTTP %d", block, hrs, resp.status_code)
+                continue
+            for line in resp.text.splitlines():
+                parts = line.split(",")
+                if len(parts) < 7:
+                    continue
+                wmo = parts[0].strip()
+                if not (len(wmo) == 5 and wmo.isdigit()):
+                    continue
+                msg = ",".join(parts[6:])
+                snow_cm = parse_synop_snow_cm(msg)
+                if snow_cm is None or not (0.0 <= snow_cm <= 700.0):
+                    continue
+                try:
+                    ts = datetime(
+                        int(parts[1]),
+                        int(parts[2]),
+                        int(parts[3]),
+                        int(parts[4]),
+                        int(parts[5]),
+                        tzinfo=timezone.utc,
+                    )
+                except Exception:
+                    continue
+                temp_c = parse_synop_temp_c(msg)
+                by_wmo_ts.setdefault(wmo, {})[ts] = (snow_cm, temp_c)
+            if by_wmo_ts:
+                break
+        except Exception as exc:
+            log.warning("OGIMET block=%s (%du) fout: %s", block, hrs, exc)
+
+    fresh_cutoff = now - timedelta(hours=48)
+    result: Dict[str, List[Tuple[float, Optional[float], datetime]]] = {}
+    for wmo, ts_map in by_wmo_ts.items():
+        series = [(val[0], val[1], ts) for ts, val in sorted(ts_map.items())]
+        if series and series[-1][2] >= fresh_cutoff:
+            result[wmo] = series
+    _OGIMET_BLOCK_CACHE[cache_key] = result
+    return result
+
+
+def _load_noaa_isd_catalog(country_fips: Set[str]) -> Dict[str, Tuple[str, float, float, int, str, int, int]]:
+    """
+    Laadt stationsmetadata uit NOAA isd-history.csv (gecached in geheugen per run).
+    Retourneert per 5-cijferige WMO-code: (naam, lat, lng, alt_m, gsod_id_11, begin_year, end_year).
+    """
+    global _NOAA_ISD_CACHE
+    if _NOAA_ISD_CACHE is None:
+        by_ctry: Dict[str, Dict[str, Tuple[str, float, float, int, str, int, int]]] = {}
+        try:
+            resp = get_session().get(
+                "https://www.ncei.noaa.gov/pub/data/noaa/isd-history.csv",
+                timeout=35,
+            )
+            if resp.status_code == 200:
+                reader = csv.DictReader(io.StringIO(resp.text))
+                for row in reader:
+                    ctry = (row.get("CTRY") or "").strip().upper()
+                    if ctry not in {"NO", "LO", "EZ", "SP", "PL"}:
+                        continue
+                    usaf = (row.get("USAF") or "").strip()
+                    wban = (row.get("WBAN") or "").strip().zfill(5)
+                    if not (len(usaf) == 6 and usaf.isdigit() and usaf.endswith("0")):
+                        continue
+                    wmo = usaf[:5]
+                    lat = safe_float(row.get("LAT"))
+                    lng = safe_float(row.get("LON"))
+                    elev = safe_float(row.get("ELEV(M)"))
+                    if lat is None or lng is None or (lat == 0.0 and lng == 0.0):
+                        continue
+                    name = (row.get("STATION NAME") or "").strip()
+                    beg_s = (row.get("BEGIN") or "").strip()
+                    end_s = (row.get("END") or "").strip()
+                    beg_y = int(beg_s[:4]) if len(beg_s) >= 4 and beg_s[:4].isdigit() else 1973
+                    end_y = int(end_s[:4]) if len(end_s) >= 4 and end_s[:4].isdigit() else datetime.now(timezone.utc).year
+                    gsod_id = f"{usaf}{wban}"
+                    alt_m = int(round(elev)) if elev is not None and elev > -50 else 0
+                    bucket = by_ctry.setdefault(ctry, {})
+                    prev = bucket.get(wmo)
+                    # Kies het record met de meest recente einddatum / meeste historie
+                    if prev is None or (end_y, end_y - beg_y, alt_m > 0) > (prev[6], prev[6] - prev[5], prev[3] > 0):
+                        bucket[wmo] = (name, lat, lng, alt_m, gsod_id, beg_y, end_y)
+        except Exception as exc:
+            log.warning("NOAA isd-history.csv fout: %s", exc)
+        _NOAA_ISD_CACHE = by_ctry
+    out: Dict[str, Tuple[str, float, float, int, str, int, int]] = {}
+    for c in country_fips:
+        out.update(_NOAA_ISD_CACHE.get(c.upper(), {}))
+    return out
 
 
 def fetch_single_ogimet_snow_cm(wmo: str, hours_back: int = 24) -> Optional[float]:
@@ -1511,6 +1726,18 @@ def _station_source_group(sid: str, source: str) -> str:
         return "smhi"
     if sid.startswith("fmi-"):
         return "fmi"
+    if sid.startswith("no-"):
+        return "no-synop"
+    if sid.startswith("es-xema-"):
+        return "es-xema"
+    if sid.startswith("es-wmo-"):
+        return "es-wmo"
+    if sid.startswith("ad-"):
+        return "ad-meteo"
+    if sid.startswith("cz-"):
+        return "cz-chmi"
+    if sid.startswith("sk-"):
+        return "sk-shmu"
     if sid.startswith("synop-"):
         return "synop"
     if sid.startswith("lwd-"):
@@ -1530,12 +1757,16 @@ def _station_source_priority(sid: str, name: str, altitude: int) -> int:
         return 100
     if sid.startswith("fmi-"):
         return 100
+    if sid.startswith(("no-", "es-xema-", "ad-", "cz-", "sk-")):
+        return 98
     if sid.startswith("slf-imis-"):
         return 98
     if sid.startswith(("it-bz-", "it-tn-", "it-lomb-")):
         return 96
     if sid.startswith("arso-meteo-"):
         return 96
+    if sid.startswith("es-wmo-"):
+        return 94
     if sid.startswith("mf-"):
         raw = sid[3:]
         low_n = (name or "").lower()
@@ -1682,6 +1913,15 @@ def _classify_avalanche_report_country(
         return "Slovenië", "ARSO Slovenië", "https://meteo.arso.gov.si"
     if region_code.upper().startswith("FR-") or "meteo-france" in combined or "météo-france" in combined:
         return "Frankrijk", "Météo-France", "https://meteofrance.com"
+    if region_code.upper().startswith("AD-") or (42.42 <= lat <= 42.66 and 1.40 <= lng <= 1.79):
+        return "Andorra", f"Meteo Andorra ({operator})" if operator else "Servei Meteorològic Nacional d'Andorra", "https://www.meteo.ad"
+    if (
+        region_code.upper().startswith("ES-")
+        or any(k in combined for k in ("aemet", "catalunya", "meteocat", "conselh generau", "aran", "aragonesa", "baqueira", "vaquèira", "maladeta", "pirine"))
+        or (42.0 <= lat <= 43.25 and -1.8 <= lng <= 3.35)
+    ):
+        src = f"{operator} (avalanche.report)" if operator else "Spaanse Pyreneeën (avalanche.report)"
+        return "Spanje", src, "https://avalanche.report"
     src = f"Lawinenwarndienste ({operator})" if operator else "Lawinenwarndienste (avalanche.report)"
     return "Oostenrijk", src, "https://avalanche.report"
 
@@ -3027,6 +3267,683 @@ def fetch_ogimet_synop() -> List[SnowObservation]:
     return obs_list
 
 
+# Officiële sneeuwmeetstations van Servei Meteorològic Nacional d'Andorra (https://www.meteo.ad/estacions)
+ANDORRA_SNOW_STATIONS: List[Tuple[str, str, float, float, int, str]] = [
+    ("99130013", "Les Fonts d'Arinsal", 42.5992, 1.4773, 2681, "La Massana"),
+    ("99130027", "Envalira Antenes", 42.5330, 1.7168, 2510, "Encamp"),
+    ("99130017", "Vall del Riu", 42.5993, 1.5946, 2500, "Canillo"),
+    ("99130023", "La Solana", 42.5789, 1.7509, 2470, "Canillo"),
+    ("99130010", "Perafita", 42.4689, 1.5837, 2402, "Escaldes-Engordany"),
+    ("99130018", "Cabana Sorda", 42.6113, 1.6723, 2295, "Canillo"),
+    ("99130025", "Coll Pa", 42.5127, 1.4760, 2280, "La Massana"),
+    ("99130014", "Sorteny", 42.6117, 1.5710, 2271, "Ordino"),
+    ("99130024", "Caborreu", 42.4349, 1.5471, 2250, "Sant Julià de Lòria"),
+    ("99130020", "Grau Roig", 42.5488, 1.6980, 2090, "Encamp"),
+    ("99130012", "Bony de les Neres", 42.5494, 1.5717, 2080, "Ordino"),
+    ("99130022", "Coll d'Ordino", 42.5564, 1.5686, 1901, "Ordino"),
+    ("99130026", "Setúria", 42.5470, 1.4438, 1900, "La Massana"),
+    ("99130021", "Fontverd", 42.4914, 1.5947, 1880, "Escaldes-Engordany"),
+    ("99130004", "Ransol", 42.5787, 1.6394, 1641, "Canillo"),
+    ("99130002", "Engolasters", 42.5168, 1.5654, 1638, "Escaldes-Engordany"),
+    ("99130011", "Aixàs", 42.4837, 1.4771, 1538, "Sant Julià de Lòria"),
+    ("99130001", "FEDA Central", 42.5156, 1.5536, 1135, "Escaldes-Engordany"),
+]
+
+# Aanvullende bekende bergstations voor Slowakije (met exacte hoogte in meters)
+SLOVAKIA_MOUNTAIN_META: Dict[str, Tuple[str, float, float, int, str]] = {
+    "11930": ("Lomnický štít", 49.1950, 20.2131, 2635, "Hoge Tatra"),
+    "11916": ("Chopok", 48.9436, 19.5892, 2005, "Lage Tatra"),
+    "11931": ("Skalnaté Pleso", 49.1894, 20.2339, 1778, "Hoge Tatra"),
+    "11933": ("Štrbské Pleso", 49.1186, 20.0631, 1322, "Hoge Tatra"),
+    "11958": ("Kojšovská hoľa", 48.7825, 20.9878, 1246, "Oost-Slowakije"),
+    "11876": ("Podbanské", 49.1419, 19.9039, 972, "Hoge Tatra"),
+    "11938": ("Telgárt", 48.8489, 20.1892, 901, "Lage Tatra"),
+    "11868": ("Oravská Lesná", 49.3667, 19.1833, 780, "Orava"),
+    "11934": ("Poprad-Tatry", 49.0667, 20.2331, 694, "Hoge Tatra"),
+    "11875": ("Liesek", 49.3683, 19.6761, 692, "Orava"),
+    "11812": ("Malý Javorník", 48.2575, 17.1525, 584, "Slowakije"),
+    "11900": ("Sliač", 48.6417, 19.1408, 313, "Slowakije"),
+    "11903": ("Sliač", 48.6500, 19.1500, 315, "Slowakije"),
+    "11968": ("Košice", 48.6667, 21.2167, 230, "Oost-Slowakije"),
+    "11976": ("Stropkov-Tisinec", 49.2167, 21.6500, 216, "Oost-Slowakije"),
+    "11993": ("Kamenica nad Cirochou", 48.9333, 22.0000, 178, "Oost-Slowakije"),
+    "11826": ("Piešťany", 48.6170, 17.8330, 164, "Slowakije"),
+    "11858": ("Hurbanovo", 47.8667, 18.1831, 115, "Slowakije"),
+}
+
+NORWAY_EXTRA_META: Dict[str, Tuple[str, float, float, int, str]] = {
+    "01389": ("Finsevatn", 60.5940, 7.5270, 1210, "Hardangervidda"),
+    "01359": ("Midtstova", 60.6550, 7.2740, 1162, "Hardangervidda"),
+    "01378": ("Filefjell-Kyrkjestølane", 61.1780, 8.1130, 956, "Oost-Noorwegen"),
+    "01259": ("Røros", 62.5780, 11.3510, 628, "Trøndelag"),
+    "01384": ("Oslo-Gardermoen", 60.2070, 11.0840, 202, "Oost-Noorwegen"),
+}
+
+
+def fetch_norway_synop() -> List[SnowObservation]:
+    """Haalt actuele sneeuwhoogtes en 7-daagse reeks voor Noorwegen op via WMO SYNOP (blok 01) + NOAA ISD."""
+    obs_list: List[SnowObservation] = []
+    st_cnt = 0
+    try:
+        block_data = _fetch_ogimet_block_snow("01", hours_back=168)
+        if not block_data:
+            return obs_list
+        isd = _load_noaa_isd_catalog({"NO"})
+        for wmo, series in sorted(block_data.items()):
+            extra = NORWAY_EXTRA_META.get(wmo)
+            meta = isd.get(wmo)
+            if extra is not None:
+                name, lat, lng, alt, raw_reg = extra
+            elif meta is not None:
+                name, lat, lng, alt = meta[0], meta[1], meta[2], meta[3]
+                raw_reg = ""
+            else:
+                continue
+            # Beperk tot vasteland Noorwegen (geen Svalbard/Jan Mayen/booreilanden)
+            if not (57.8 <= lat <= 71.5 and 4.0 <= lng <= 31.5):
+                continue
+            clean_name = format_station_name(name)
+            clean_reg = normalize_region(raw_reg, "Noorwegen", lat, lng)
+            st_cnt += 1
+            for snow_cm, temp_c, ts in series:
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"no-{wmo}",
+                        name=clean_name,
+                        country="Noorwegen",
+                        region=clean_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_c,
+                        measured_at=ts,
+                        source="MET Norway / WMO SYNOP",
+                        source_url="https://www.ogimet.com",
+                        license="WMO Open SYNOP",
+                    )
+                )
+        log.info("Noorwegen (MET/WMO SYNOP): %d stations opgehaald (%d metingen over 7d)", st_cnt, len(obs_list))
+    except Exception as exc:
+        log.warning("Noorwegen SYNOP fout: %s", exc)
+    return obs_list
+
+
+def fetch_spain_snow() -> List[SnowObservation]:
+    """
+    Haalt actuele sneeuwhoogtes en 7-daagse reeks voor Spanje op:
+    1. Meteocat XEMA (Catalaanse Pyreneeën via open-data Socrata API, uurlijkse punten over 7d)
+    2. Vasteland Spanje WMO SYNOP (blok 08, strikt gefilterd op Iberisch schiereiland)
+    (Daarnaast levert avalanche.report ook AEMET/Aran/FAM Pyreneeën-stations onder Spanje.)
+    """
+    obs_list: List[SnowObservation] = []
+    sess = get_session()
+    now = datetime.now(timezone.utc)
+
+    # 1. Catalonië Meteocat XEMA (Socrata open data, geen API-key nodig)
+    try:
+        r_meta = sess.get(
+            "https://analisi.transparenciacatalunya.cat/resource/yqwd-vj5e.json",
+            params={"$limit": 1000},
+            timeout=HTTP_TIMEOUT,
+        )
+        r_meta.raise_for_status()
+        meta_by_code: Dict[str, Tuple[str, str, float, float, int]] = {}
+        for st in r_meta.json():
+            code = str(st.get("codi_estacio") or "").strip()
+            if not code:
+                continue
+            lat = safe_float(st.get("latitud"))
+            lng = safe_float(st.get("longitud"))
+            alt = safe_float(st.get("altitud"))
+            if lat is None or lng is None:
+                continue
+            name = str(st.get("nom_estacio") or code).strip()
+            name = re.sub(r"\s*\(\s*[0-9][0-9.,]*\s*m\s*\)\s*$", "", name, flags=re.I).strip() or code
+            comarca = str(st.get("nom_comarca") or "Pyreneeën").strip()
+            meta_by_code[code] = (name, comarca, lat, lng, int(round(alt or 0)))
+
+        since_7d_iso = (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+        since_48h_iso = (now - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%S")
+        r_snow = sess.get(
+            "https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json",
+            params={
+                "$select": "codi_estacio,data_lectura,valor_lectura",
+                "$where": f"codi_variable='38' AND data_lectura>='{since_7d_iso}'",
+                "$order": "data_lectura DESC",
+                "$limit": 12000,
+            },
+            timeout=30,
+        )
+        r_snow.raise_for_status()
+        series_by_code: Dict[str, List[Tuple[datetime, float]]] = {}
+        for row in r_snow.json():
+            code = str(row.get("codi_estacio") or "").strip()
+            if not code:
+                continue
+            val = safe_float(row.get("valor_lectura"))
+            if val is None or not (0.0 <= val <= 600.0):
+                continue
+            ts = parse_iso_utc(row.get("data_lectura"))
+            series_by_code.setdefault(code, []).append((ts, round(val, 1)))
+
+        fresh_cutoff = now - timedelta(hours=48)
+        active_codes = [c for c, pts in series_by_code.items() if pts and max(p[0] for p in pts) >= fresh_cutoff]
+
+        # Actuele temperatuur (codi_variable='32') voor dezelfde actieve stations
+        latest_temp: Dict[str, float] = {}
+        if active_codes:
+            codes_sql = ",".join(f"'{c}'" for c in sorted(active_codes))
+            try:
+                r_temp = sess.get(
+                    "https://analisi.transparenciacatalunya.cat/resource/nzvn-apee.json",
+                    params={
+                        "$select": "codi_estacio,data_lectura,valor_lectura",
+                        "$where": f"codi_variable='32' AND codi_estacio IN ({codes_sql}) AND data_lectura>='{since_48h_iso}'",
+                        "$order": "data_lectura DESC",
+                        "$limit": 2000,
+                    },
+                    timeout=HTTP_TIMEOUT,
+                )
+                if r_temp.status_code == 200:
+                    for row in r_temp.json():
+                        code = str(row.get("codi_estacio") or "").strip()
+                        if code and code not in latest_temp:
+                            tval = safe_float(row.get("valor_lectura"))
+                            if tval is not None and -45.0 <= tval <= 45.0:
+                                latest_temp[code] = round(tval, 1)
+            except Exception:
+                pass
+
+        xema_cnt = 0
+        xema_pts = 0
+        for code in sorted(active_codes):
+            info = meta_by_code.get(code)
+            if not info:
+                continue
+            name, comarca, lat, lng, alt = info
+            pts = sorted(series_by_code[code], key=lambda x: x[0])
+            # Bewaar heel-uur metingen + altijd het allerlaatste meetpunt (houdt grafiek scherp en compact)
+            latest_ts = pts[-1][0]
+            kept_pts = [p for p in pts if p[0].minute == 0 or p[0] == latest_ts]
+            if not kept_pts:
+                kept_pts = [pts[-1]]
+            clean_name = format_station_name(name)
+            clean_reg = normalize_region(comarca, "Spanje", lat, lng)
+            xema_cnt += 1
+            for idx, (ts, snow_cm) in enumerate(kept_pts):
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"es-xema-{code.lower()}",
+                        name=clean_name,
+                        country="Spanje",
+                        region=clean_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=latest_temp.get(code) if idx == len(kept_pts) - 1 else None,
+                        measured_at=ts,
+                        source="Meteocat XEMA",
+                        source_url="https://analisi.transparenciacatalunya.cat",
+                        license="CC BY 4.0",
+                    )
+                )
+                xema_pts += 1
+        log.info("Spanje (Meteocat XEMA): %d stations opgehaald (%d metingen over 7d)", xema_cnt, xema_pts)
+    except Exception as exc:
+        log.warning("Spanje Meteocat XEMA fout: %s", exc)
+
+    # 2. Vasteland Spanje WMO SYNOP (blok 08, strikt excl. Antarctica 089xx)
+    try:
+        block_data = _fetch_ogimet_block_snow("08", hours_back=168)
+        isd = _load_noaa_isd_catalog({"SP"})
+        wmo_cnt = 0
+        for wmo, series in sorted(block_data.items()):
+            if wmo.startswith("089"):
+                continue
+            meta = isd.get(wmo)
+            if not meta:
+                continue
+            name, lat, lng, alt = meta[0], meta[1], meta[2], meta[3]
+            if not (36.0 <= lat <= 43.9 and -9.5 <= lng <= 4.5):
+                continue
+            clean_name = format_station_name(name)
+            clean_reg = normalize_region("", "Spanje", lat, lng)
+            wmo_cnt += 1
+            for snow_cm, temp_c, ts in series:
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"es-wmo-{wmo}",
+                        name=clean_name,
+                        country="Spanje",
+                        region=clean_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_c,
+                        measured_at=ts,
+                        source="AEMET / WMO SYNOP",
+                        source_url="https://www.ogimet.com",
+                        license="WMO Open SYNOP",
+                    )
+                )
+        if wmo_cnt:
+            log.info("Spanje (AEMET/WMO SYNOP): %d stations opgehaald", wmo_cnt)
+    except Exception as exc:
+        log.warning("Spanje WMO SYNOP fout: %s", exc)
+
+    return obs_list
+
+
+def _parse_meteo_ad_table(html_text: str) -> Tuple[List[str], List[List[str]]]:
+    """Leest header-kolommen en data-rijen uit een meteo.ad/climatologia/list2 HTML-tabel op exacte kolomindex."""
+    rows_html = re.findall(r"<tr[^>]*>(.*?)</tr>", html_text, re.S | re.I)
+    if not rows_html:
+        return [], []
+    headers: List[str] = []
+    data_rows: List[List[str]] = []
+    for idx, r_html in enumerate(rows_html):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", c)).strip()
+            for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r_html, re.S | re.I)
+        ]
+        if not cells:
+            continue
+        if idx == 0:
+            headers = cells
+        else:
+            data_rows.append(cells)
+    return headers, data_rows
+
+
+def fetch_andorra_meteo() -> List[SnowObservation]:
+    """Haalt actuele sneeuwhoogtes en uurlijkse 7-daagse reeks op bij Servei Meteorològic Nacional d'Andorra (meteo.ad)."""
+    obs_list: List[SnowObservation] = []
+    now = datetime.now(timezone.utc)
+    start_dt = now - timedelta(days=7)
+    fresh_cutoff = now - timedelta(hours=48)
+
+    def _fetch_one(st: Tuple[str, str, float, float, int, str]) -> List[SnowObservation]:
+        eid, name, lat, lng, alt, parish = st
+        params = [
+            ("estacio", eid),
+            ("dia_desde", str(start_dt.day)),
+            ("mes_desde", str(start_dt.month)),
+            ("any_desde", str(start_dt.year)),
+            ("dia_hasta", str(now.day)),
+            ("mes_hasta", str(now.month)),
+            ("any_hasta", str(now.year)),
+            ("mesura", "1"),
+            ("dades", "gruix_neu"),
+            ("dades", "temp"),
+        ]
+        try:
+            resp = get_session().get("https://www.meteo.ad/climatologia/list2", params=params, timeout=25)
+            if resp.status_code != 200:
+                return []
+            headers, rows = _parse_meteo_ad_table(resp.text)
+            if not headers or not rows:
+                return []
+            date_i = next((i for i, h in enumerate(headers) if "data" in h.lower()), 0)
+            hour_i = next((i for i, h in enumerate(headers) if "hora" in h.lower()), -1)
+            snow_i = next((i for i, h in enumerate(headers) if "gruix" in h.lower() or "neu" in h.lower()), -1)
+            temp_i = next((i for i, h in enumerate(headers) if "temp" in h.lower()), -1)
+            if snow_i < 0:
+                return []
+
+            parsed_points: List[Tuple[datetime, float, Optional[float]]] = []
+            for row in rows:
+                if max(date_i, snow_i, hour_i, temp_i) >= len(row):
+                    continue
+                d_str = row[date_i].strip()
+                s_str = row[snow_i].strip().replace(",", ".")
+                if not d_str or not s_str:
+                    continue
+                snow_val = safe_float(s_str)
+                if snow_val is None or not (0.0 <= snow_val <= 600.0):
+                    continue
+                t_val: Optional[float] = None
+                if temp_i >= 0 and row[temp_i].strip():
+                    tv = safe_float(row[temp_i].strip().replace(",", "."))
+                    if tv is not None and -45.0 <= tv <= 45.0:
+                        t_val = round(tv, 1)
+                h_str = row[hour_i].strip() if hour_i >= 0 else "00:00"
+                try:
+                    ts = datetime.strptime(f"{d_str} {h_str}", "%d/%m/%Y %H:%M").replace(tzinfo=timezone.utc)
+                except Exception:
+                    continue
+                parsed_points.append((ts, round(snow_val, 1), t_val))
+
+            if not parsed_points:
+                return []
+            parsed_points.sort(key=lambda x: x[0])
+            # Verwijder het lopende onvolledige uur (lege temperatuur + tijdelijke 0 cm)
+            if (
+                len(parsed_points) >= 2
+                and parsed_points[-1][2] is None
+                and parsed_points[-1][1] == 0.0
+                and parsed_points[-2][2] is not None
+            ):
+                parsed_points.pop()
+            if not parsed_points or parsed_points[-1][0] < fresh_cutoff:
+                return []
+
+            # Filter geïsoleerde uurlijkse ultrasoon-uitschieters (> 35 cm afwijkend t.o.v. beide buren)
+            cleaned: List[Tuple[datetime, float, Optional[float]]] = []
+            for idx, pt in enumerate(parsed_points):
+                if 0 < idx < len(parsed_points) - 1:
+                    prev_v = parsed_points[idx - 1][1]
+                    next_v = parsed_points[idx + 1][1]
+                    if abs(pt[1] - prev_v) > 35.0 and abs(pt[1] - next_v) > 35.0 and abs(prev_v - next_v) <= 15.0:
+                        continue
+                cleaned.append(pt)
+            if not cleaned:
+                cleaned = [parsed_points[-1]]
+
+            clean_reg = normalize_region(parish, "Andorra", lat, lng)
+            return [
+                SnowObservation(
+                    station_id=f"ad-{eid}",
+                    name=name,
+                    country="Andorra",
+                    region=clean_reg,
+                    lat=lat,
+                    lng=lng,
+                    altitude=alt,
+                    snow_depth_cm=snow_v,
+                    temp_c=temp_v,
+                    measured_at=ts_v,
+                    source="Servei Meteorològic Nacional d'Andorra",
+                    source_url="https://www.meteo.ad",
+                    license="Open Data Andorra",
+                )
+                for ts_v, snow_v, temp_v in cleaned
+            ]
+        except Exception:
+            return []
+
+    st_cnt = 0
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res in pool.map(_fetch_one, ANDORRA_SNOW_STATIONS):
+            if res:
+                st_cnt += 1
+                obs_list.extend(res)
+    log.info("Andorra (meteo.ad): %d stations opgehaald (%d metingen over 7d)", st_cnt, len(obs_list))
+    return obs_list
+
+
+def _load_chmi_czechia_meta() -> Dict[str, Tuple[str, float, float, int, str]]:
+    """Laadt Tsjechische stationsmetadata van ČHMÚ Open Data (wmo5 -> (naam, lat, lng, alt, wsi))."""
+    meta: Dict[str, Tuple[str, float, float, int, str]] = {}
+    sess = get_session()
+    now = datetime.now(timezone.utc)
+    for delta in (0, 1, 2, 3):
+        day_s = (now - timedelta(days=delta)).strftime("%Y%m%d")
+        try:
+            resp = sess.get(
+                f"https://opendata.chmi.cz/meteorology/climate/now/metadata/meta1-{day_s}.json",
+                timeout=20,
+            )
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            vals = data.get("data", {}).get("data", {}).get("values", [])
+            for row in vals:
+                if len(row) < 6:
+                    continue
+                wsi = str(row[0] or "").strip()
+                name = str(row[2] or "").strip()
+                lng = safe_float(row[3])
+                lat = safe_float(row[4])
+                alt = safe_float(row[5])
+                if lat is None or lng is None:
+                    continue
+                if not (48.5 <= lat <= 51.15 and 12.0 <= lng <= 18.95):
+                    continue
+                m = re.search(r"0-20000-0-(\d{5})$", wsi)
+                if not m:
+                    continue
+                wmo = m.group(1)
+                meta[wmo] = (name, lat, lng, int(round(alt or 0)), wsi)
+            if meta:
+                break
+        except Exception:
+            continue
+    return meta
+
+
+def fetch_czechia_chmi() -> List[SnowObservation]:
+    """Haalt actuele sneeuwhoogtes en 7-daagse reeks voor Tsjechië op via WMO SYNOP (blok 11, 114xx-117xx) + ČHMÚ metadata."""
+    obs_list: List[SnowObservation] = []
+    st_cnt = 0
+    try:
+        block_data = _fetch_ogimet_block_snow("11", hours_back=168)
+        if not block_data:
+            return obs_list
+        chmi_meta = _load_chmi_czechia_meta()
+        isd = _load_noaa_isd_catalog({"EZ"})
+        for wmo, series in sorted(block_data.items()):
+            wmo_num = int(wmo)
+            if not (11400 <= wmo_num <= 11799):
+                continue
+            cm = chmi_meta.get(wmo)
+            im = isd.get(wmo)
+            if cm is not None:
+                name, lat, lng, alt = cm[0], cm[1], cm[2], cm[3]
+            elif im is not None:
+                name, lat, lng, alt = im[0], im[1], im[2], im[3]
+            else:
+                continue
+            if not (48.5 <= lat <= 51.15 and 12.0 <= lng <= 18.95):
+                continue
+            clean_name = format_station_name(name)
+            clean_reg = normalize_region("", "Tsjechië", lat, lng)
+            st_cnt += 1
+            for snow_cm, temp_c, ts in series:
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"cz-{wmo}",
+                        name=clean_name,
+                        country="Tsjechië",
+                        region=clean_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_c,
+                        measured_at=ts,
+                        source="ČHMÚ / WMO SYNOP",
+                        source_url="https://opendata.chmi.cz",
+                        license="CC BY 4.0",
+                    )
+                )
+        log.info("Tsjechië (ČHMÚ/WMO SYNOP): %d stations opgehaald (%d metingen over 7d)", st_cnt, len(obs_list))
+    except Exception as exc:
+        log.warning("Tsjechië fout: %s", exc)
+    return obs_list
+
+
+def _load_shmu_slovakia_meta() -> Dict[str, Tuple[str, float, float, int, str]]:
+    """Combineert Slowaakse bergstations-metadata met SHMÚ INSPIRE WFS en NOAA ISD."""
+    meta: Dict[str, Tuple[str, float, float, int, str]] = dict(SLOVAKIA_MOUNTAIN_META)
+    isd = _load_noaa_isd_catalog({"LO"})
+    for wmo, info in isd.items():
+        if wmo not in meta and 47.7 <= info[1] <= 49.7 and 16.8 <= info[2] <= 22.6:
+            meta[wmo] = (format_station_name(info[0]), info[1], info[2], info[3], "")
+    try:
+        resp = get_session().get(
+            "https://geo.shmu.sk/geoserver/ef-swn-cs/wfs",
+            params={
+                "SERVICE": "WFS",
+                "REQUEST": "GetFeature",
+                "VERSION": "2.0.0",
+                "TYPENAMES": "ef-swn-cs:EnvironmentalMonitoringFacility",
+                "outputFormat": "application/json",
+            },
+            timeout=20,
+        )
+        if resp.status_code == 200:
+            for feat in resp.json().get("features", []):
+                props = feat.get("properties") or {}
+                geom = feat.get("geometry") or {}
+                coords = geom.get("coordinates") or []
+                if len(coords) < 2:
+                    continue
+                lng, lat = safe_float(coords[0]), safe_float(coords[1])
+                if lat is None or lng is None:
+                    continue
+                local_id = str(props.get("localId") or props.get("inspireId_localId") or "")
+                m = re.search(r"(\d{5})", local_id)
+                if not m:
+                    continue
+                wmo = m.group(1)
+                name = str(props.get("name") or "").strip()
+                if wmo in meta:
+                    # Behoud exacte hoogte uit SLOVAKIA_MOUNTAIN_META / ISD, verrijk eventueel de naam
+                    old = meta[wmo]
+                    if name and old[0].isupper():
+                        meta[wmo] = (format_station_name(name), lat, lng, old[3], old[4])
+                else:
+                    meta[wmo] = (format_station_name(name or f"SHMÚ {wmo}"), lat, lng, 0, "")
+    except Exception:
+        pass
+    return meta
+
+
+def fetch_slovakia_shmu() -> List[SnowObservation]:
+    """
+    Haalt actuele sneeuwhoogtes en 7-daagse reeks voor Slowakije op:
+    1. Kwaliteitsgecontroleerde WMO SYNOP-stations (blok 11, 118xx-119xx: Lomnický štít, Chopok, Štrbské Pleso, Telgárt, e.d.)
+    2. Aanvulling met hooggelegen SHMÚ AWS-bergstations (>= 750 m, bijv. Skalnaté Pleso, Kojšovská hoľa, Podbanské, Oravská Lesná)
+       inclusief dagelijkse snapshots over de afgelopen 7 dagen en strikte sensorfilter tegen laagland-uitschieters.
+    """
+    obs_list: List[SnowObservation] = []
+    synop_wmos: Set[str] = set()
+    aws_wmos: Set[str] = set()
+    try:
+        meta = _load_shmu_slovakia_meta()
+        # 1. Primair: OGIMET SYNOP blok 11 (11800-11999) over 7 dagen
+        block_data = _fetch_ogimet_block_snow("11", hours_back=168)
+        for wmo, series in sorted(block_data.items()):
+            wmo_num = int(wmo)
+            if not (11800 <= wmo_num <= 11999):
+                continue
+            info = meta.get(wmo)
+            if not info:
+                continue
+            name, lat, lng, alt, raw_reg = info
+            if not (47.7 <= lat <= 49.7 and 16.8 <= lng <= 22.6):
+                continue
+            synop_wmos.add(wmo)
+            clean_name = format_station_name(name)
+            clean_reg = normalize_region(raw_reg, "Slowakije", lat, lng)
+            for snow_cm, temp_c, ts in series:
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"sk-{wmo}",
+                        name=clean_name,
+                        country="Slowakije",
+                        region=clean_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_c,
+                        measured_at=ts,
+                        source="SHMÚ / WMO SYNOP",
+                        source_url="https://opendata.shmu.sk",
+                        license="CC BY 4.0",
+                    )
+                )
+
+        # 2. Aanvulling: SHMÚ AWS 1-min open data voor geverifieerde bergstations (>= 750 m) die niet via SYNOP binnenkwamen
+        now = datetime.now(timezone.utc)
+
+        def _fetch_shmu_day(day_off: int) -> List[SnowObservation]:
+            day_dir = (now - timedelta(days=day_off)).strftime("%Y%m%d")
+            idx_url = f"https://opendata.shmu.sk/meteorology/climate/now/data/{day_dir}/"
+            out_day: List[SnowObservation] = []
+            try:
+                sess = get_session()
+                r_idx = sess.get(idx_url, timeout=15)
+                if r_idx.status_code != 200:
+                    return []
+                files = sorted(re.findall(r'href="([^"]+\.json)"', r_idx.text))
+                if not files:
+                    return []
+                # Vandaag: nieuwste bestand; eerdere dagen: 1 snapshot rond 06:00 (of midden van dag)
+                if day_off == 0:
+                    chosen_files = [files[-1]]
+                else:
+                    morning = [f for f in files if "0600" in f or "0700" in f]
+                    chosen_files = [morning[0]] if morning else [files[len(files) // 2]]
+                for fname in chosen_files:
+                    r_dat = sess.get(idx_url + fname, timeout=20)
+                    if r_dat.status_code != 200:
+                        continue
+                    payload = r_dat.json()
+                    for rec in payload.get("data", []):
+                        wmo = str(rec.get("ind_kli") or "").strip()
+                        if not wmo or wmo in synop_wmos:
+                            continue
+                        info = meta.get(wmo)
+                        if not info:
+                            continue
+                        name, lat, lng, alt, raw_reg = info
+                        if alt < 750:
+                            continue
+                        snow_val = safe_float(rec.get("sneh_pokr"))
+                        if snow_val is None or not (0.0 <= snow_val <= 400.0):
+                            continue
+                        if alt < 1400 and snow_val > 85.0:
+                            continue
+                        t_val = safe_float(rec.get("t"))
+                        if t_val is not None and not (-45.0 <= t_val <= 45.0):
+                            t_val = None
+                        if t_val is not None and t_val > 6.0 and snow_val > 80.0 and alt < 1600:
+                            continue
+                        ts = parse_iso_utc(rec.get("datum") or rec.get("dt"))
+                        out_day.append(
+                            SnowObservation(
+                                station_id=f"sk-{wmo}",
+                                name=format_station_name(name),
+                                country="Slowakije",
+                                region=normalize_region(raw_reg, "Slowakije", lat, lng),
+                                lat=lat,
+                                lng=lng,
+                                altitude=alt,
+                                snow_depth_cm=round(snow_val, 1),
+                                temp_c=round(t_val, 1) if t_val is not None else None,
+                                measured_at=ts,
+                                source="SHMÚ Open Data",
+                                source_url="https://opendata.shmu.sk",
+                                license="CC BY 4.0",
+                            )
+                        )
+            except Exception:
+                return []
+            return out_day
+
+        # Chronologisch van oud naar nieuw (6 dagen geleden -> vandaag)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            day_results = list(pool.map(_fetch_shmu_day, [6, 5, 4, 3, 2, 1, 0]))
+        for dr in day_results:
+            for o in dr:
+                aws_wmos.add(o.station_id)
+                obs_list.append(o)
+
+        log.info(
+            "Slowakije (SHMÚ/WMO): %d stations opgehaald (%d metingen over 7d)",
+            len(synop_wmos) + len(aws_wmos),
+            len(obs_list),
+        )
+    except Exception as exc:
+        log.warning("Slowakije SHMÚ fout: %s", exc)
+    return obs_list
+
+
 def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, str, float, str]]) -> int:
     if not rows:
         return 0
@@ -3910,6 +4827,556 @@ def backfill_italy_zenodo_history(conn: sqlite3.Connection) -> int:
     return total_rows
 
 
+def backfill_chmi_czechia_history(conn: sqlite3.Connection) -> int:
+    """
+    Laadt volledige dagelijkse sneeuwhistorie (1961–heden, tot 65 winters) voor Tsjechische stations
+    via ČHMÚ Open Data (historical_csv/data/daily/snow/dly-0-20000-0-<wmo>-SCE.csv).
+    """
+    total_rows = 0
+    try:
+        cz_stations = conn.execute(
+            "SELECT station_id, name, lat, lng, altitude FROM stations WHERE country = 'Tsjechië'"
+        ).fetchall()
+        if not cz_stations:
+            return 0
+        chmi_meta = _load_chmi_czechia_meta()
+
+        def _download_chmi(row: Tuple[Any, ...]) -> List[Tuple[str, str, float, str]]:
+            sid, _name, _lat, _lng, _alt = row
+            m = re.search(r"(\d{5})$", str(sid))
+            if not m:
+                return []
+            wmo = m.group(1)
+            wsi = chmi_meta[wmo][4] if wmo in chmi_meta else f"0-20000-0-{wmo}"
+            url = f"https://opendata.chmi.cz/meteorology/climate/historical_csv/data/daily/snow/dly-{wsi}-SCE.csv"
+            out: List[Tuple[str, str, float, str]] = []
+            try:
+                resp = get_session().get(url, timeout=25)
+                if resp.status_code != 200:
+                    return []
+                reader = csv.DictReader(io.StringIO(resp.text))
+                for r in reader:
+                    dt_s = (r.get("DT") or "").strip()
+                    if len(dt_s) < 10:
+                        continue
+                    val = safe_float(r.get("VALUE"))
+                    if val is None or not (0.0 <= val <= 500.0):
+                        continue
+                    out.append((sid, dt_s[:10], round(val, 1), "own_archive"))
+            except Exception:
+                return []
+            return out
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for batch in pool.map(_download_chmi, cz_stations):
+                if batch:
+                    total_rows += insert_daily_history_batch(conn, batch)
+        log.info("Tsjechië ČHMÚ archief-backfill: %d dagwaarden verwerkt", total_rows)
+    except Exception as exc:
+        log.warning("Tsjechië ČHMÚ archief-backfill fout: %s", exc)
+    return total_rows
+
+
+def backfill_catalonia_xema_history(conn: sqlite3.Connection) -> int:
+    """
+    Laadt dagelijkse sneeuwhistorie (2001–heden, tot 25 winters) voor Spaanse Pyreneeën-stations
+    via Meteocat XEMA dagtabel 7bvh-jvq2 (codi_variable='1600' = gemiddelde dagelijkse sneeuwhoogte in cm).
+    Koppelt waar nodig nabije niet-XEMA Pyreneeën-stations (bijv. Baqueira/Aran via avalanche.report) als proxy.
+    """
+    total_rows = 0
+    try:
+        es_stations = conn.execute(
+            "SELECT station_id, name, lat, lng, altitude FROM stations WHERE country = 'Spanje'"
+        ).fetchall()
+        if not es_stations:
+            return 0
+        xema_stations = [r for r in es_stations if str(r[0]).startswith("es-xema-")]
+        other_pyrenees = [
+            r for r in es_stations
+            if not str(r[0]).startswith("es-xema-") and 42.0 <= float(r[2]) <= 43.25 and -1.8 <= float(r[3]) <= 3.35
+        ]
+
+        xema_series: Dict[str, Tuple[float, float, int, Dict[str, float]]] = {}
+
+        def _download_xema(row: Tuple[Any, ...]) -> Tuple[str, float, float, int, Dict[str, float]]:
+            sid, _name, lat, lng, alt = row
+            code = str(sid)[len("es-xema-") :].upper()
+            by_day: Dict[str, float] = {}
+            offset = 0
+            limit = 10000
+            try:
+                sess = get_session()
+                while True:
+                    resp = sess.get(
+                        "https://analisi.transparenciacatalunya.cat/resource/7bvh-jvq2.json",
+                        params={
+                            "$select": "data_lectura,valor",
+                            "$where": f"codi_estacio='{code}' AND codi_variable='1600'",
+                            "$order": "data_lectura ASC",
+                            "$limit": limit,
+                            "$offset": offset,
+                        },
+                        timeout=30,
+                    )
+                    if resp.status_code != 200:
+                        break
+                    chunk = resp.json()
+                    if not chunk:
+                        break
+                    for rec in chunk:
+                        d_s = str(rec.get("data_lectura") or "")[:10]
+                        val = safe_float(rec.get("valor"))
+                        if len(d_s) == 10 and val is not None and 0.0 <= val <= 600.0:
+                            by_day[d_s] = round(val, 1)
+                    if len(chunk) < limit:
+                        break
+                    offset += limit
+            except Exception:
+                pass
+            if by_day:
+                by_day = _clean_ultrasonic_daily_series(by_day, int(alt or 1800))
+            return sid, float(lat), float(lng), int(alt or 0), by_day
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for sid, lat, lng, alt, by_day in pool.map(_download_xema, xema_stations):
+                if by_day:
+                    xema_series[sid] = (lat, lng, alt, by_day)
+                    batch = [(sid, d, v, "own_archive") for d, v in by_day.items()]
+                    total_rows += insert_daily_history_batch(conn, batch)
+
+        # Koppel nabije overige Spaanse Pyreneeën-stations (bijv. Baqueira/Colomèrs/Comalada) zonder eigen archief
+        proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+        for sid, _name, lat, lng, alt in other_pyrenees:
+            existing = conn.execute(
+                "SELECT COUNT(DISTINCT substr(obs_date,1,4)) FROM daily_history WHERE station_id = ? AND origin = 'own_archive'",
+                (sid,),
+            ).fetchone()[0]
+            if existing >= 5:
+                continue
+            best_ref: Optional[Tuple[float, Dict[str, float]]] = None
+            for _xsid, (xlat, xlng, xalt, xdays) in xema_series.items():
+                if len(xdays) < 365 * 5:
+                    continue
+                d_km = haversine_km(float(lat), float(lng), xlat, xlng)
+                alt_d = abs(int(alt or 0) - xalt) if (alt and xalt) else 0
+                if d_km <= 20.0 and alt_d <= 450:
+                    score = d_km + alt_d / 120.0
+                    if best_ref is None or score < best_ref[0]:
+                        best_ref = (score, xdays)
+            if best_ref is not None:
+                batch = [(sid, d, v, "proxy_archive") for d, v in best_ref[1].items() if d < proxy_cutoff]
+                total_rows += insert_daily_history_batch(conn, batch)
+
+        log.info("Spanje Meteocat XEMA archief-backfill: %d dagwaarden verwerkt (%d XEMA-stations)", total_rows, len(xema_series))
+    except Exception as exc:
+        log.warning("Spanje Meteocat XEMA archief-backfill fout: %s", exc)
+    return total_rows
+
+
+def backfill_andorra_history(conn: sqlite3.Connection) -> int:
+    """
+    Laadt dagelijkse sneeuwhistorie (2016–heden, tot 11 winters) voor Andorra-stations
+    via Servei Meteorològic Nacional d'Andorra (meteo.ad/climatologia/list2, mesura=0, dades=neu).
+    """
+    total_rows = 0
+    try:
+        ad_stations = conn.execute(
+            "SELECT station_id, name, lat, lng, altitude FROM stations WHERE country = 'Andorra'"
+        ).fetchall()
+        if not ad_stations:
+            return 0
+        now = datetime.now(timezone.utc)
+
+        ad_series: Dict[str, Tuple[float, float, int, Dict[str, float]]] = {}
+
+        def _download_ad(row: Tuple[Any, ...]) -> Tuple[str, float, float, int, Dict[str, float]]:
+            sid, _name, lat, lng, alt = row
+            if not str(sid).startswith("ad-"):
+                return sid, float(lat), float(lng), int(alt or 0), {}
+            eid = str(sid)[3:]
+            params = [
+                ("estacio", eid),
+                ("dia_desde", "1"),
+                ("mes_desde", "1"),
+                ("any_desde", "2016"),
+                ("dia_hasta", str(now.day)),
+                ("mes_hasta", str(now.month)),
+                ("any_hasta", str(now.year)),
+                ("mesura", "0"),
+                ("dades", "neu"),
+            ]
+            raw_vals: List[Tuple[str, float]] = []
+            try:
+                resp = get_session().get("https://www.meteo.ad/climatologia/list2", params=params, timeout=35)
+                if resp.status_code != 200:
+                    return sid, float(lat), float(lng), int(alt or 0), {}
+                headers, rows = _parse_meteo_ad_table(resp.text)
+                if not headers or not rows:
+                    return sid, float(lat), float(lng), int(alt or 0), {}
+                date_i = next((i for i, h in enumerate(headers) if "data" in h.lower()), 0)
+                snow_i = next((i for i, h in enumerate(headers) if "neu" in h.lower() or "gruix" in h.lower()), -1)
+                if snow_i < 0:
+                    return sid, float(lat), float(lng), int(alt or 0), {}
+                for r in rows:
+                    if max(date_i, snow_i) >= len(r):
+                        continue
+                    d_s = r[date_i].strip()
+                    v_s = r[snow_i].strip().replace(",", ".")
+                    if not d_s or not v_s:
+                        continue
+                    val = safe_float(v_s)
+                    if val is None or val < 0:
+                        continue
+                    try:
+                        obs_date = datetime.strptime(d_s, "%d/%m/%Y").strftime("%Y-%m-%d")
+                    except Exception:
+                        continue
+                    raw_vals.append((obs_date, val))
+            except Exception:
+                return sid, float(lat), float(lng), int(alt or 0), {}
+
+            if not raw_vals:
+                return sid, float(lat), float(lng), int(alt or 0), {}
+            # Op meteo.ad staat dagelijkse 'neu' in meters (bijv. 0,510 = 51 cm); detecteer schaal robuust
+            non_zero = [v for _, v in raw_vals if v > 0]
+            scale = 100.0 if (non_zero and max(non_zero) <= 6.0) else 1.0
+            by_day: Dict[str, float] = {}
+            for obs_date, val in raw_vals:
+                cm = round(val * scale, 1)
+                if 0.0 <= cm <= 600.0:
+                    by_day[obs_date] = cm
+            by_day = _clean_ultrasonic_daily_series(by_day, int(alt or 2000))
+            return sid, float(lat), float(lng), int(alt or 0), by_day
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for sid, lat, lng, alt, by_day in pool.map(_download_ad, ad_stations):
+                if by_day:
+                    ad_series[sid] = (lat, lng, alt, by_day)
+                    batch = [(sid, d, v, "own_archive") for d, v in by_day.items()]
+                    total_rows += insert_daily_history_batch(conn, batch)
+
+        # Koppel eventuele Andorra-stations zonder eigen dagreeks aan het dichtstbijzijnde Andorra-archiefstation
+        proxy_cutoff = (now - timedelta(days=14)).strftime("%Y-%m-%d")
+        for sid, _name, lat, lng, alt in ad_stations:
+            if sid in ad_series and len(ad_series[sid][3]) >= 365 * 3:
+                continue
+            best_ref: Optional[Tuple[float, Dict[str, float]]] = None
+            for rsid, (rlat, rlng, ralt, rdays) in ad_series.items():
+                if rsid == sid or len(rdays) < 365 * 3:
+                    continue
+                d_km = haversine_km(float(lat), float(lng), rlat, rlng)
+                alt_d = abs(int(alt or 0) - ralt) if (alt and ralt) else 0
+                if d_km <= 12.0 and alt_d <= 450:
+                    score = d_km + alt_d / 120.0
+                    if best_ref is None or score < best_ref[0]:
+                        best_ref = (score, rdays)
+            if best_ref is not None:
+                batch = [(sid, d, v, "proxy_archive") for d, v in best_ref[1].items() if d < proxy_cutoff]
+                total_rows += insert_daily_history_batch(conn, batch)
+
+        log.info("Andorra (meteo.ad) archief-backfill: %d dagwaarden verwerkt (%d stations)", total_rows, len(ad_series))
+    except Exception as exc:
+        log.warning("Andorra archief-backfill fout: %s", exc)
+    return total_rows
+
+
+def _parse_ghcn_dly_snwd(text: str) -> Dict[str, float]:
+    """Leest SNWD (sneeuwhoogte in mm -> cm) uit een NOAA GHCN-Daily .dly-bestand."""
+    by_day: Dict[str, float] = {}
+    for line in text.splitlines():
+        if len(line) < 269 or line[17:21] != "SNWD":
+            continue
+        year_s = line[11:15]
+        month_s = line[15:17]
+        if not (year_s.isdigit() and month_s.isdigit()):
+            continue
+        yr = int(year_s)
+        mo = int(month_s)
+        if yr < 1900:
+            continue
+        for day in range(1, 32):
+            pos = 21 + (day - 1) * 8
+            val_s = line[pos : pos + 5].strip()
+            qflag = line[pos + 6 : pos + 7]
+            if qflag not in (" ", ""):
+                continue
+            if not val_s or val_s == "-9999":
+                continue
+            try:
+                mm = int(val_s)
+            except ValueError:
+                continue
+            if 0 <= mm <= 7000:
+                by_day[f"{yr:04d}-{mo:02d}-{day:02d}"] = round(mm / 10.0, 1)
+    return by_day
+
+
+def backfill_ghcn_daily_history(conn: sqlite3.Connection) -> int:
+    """
+    Laadt diepe dagelijkse sneeuwhistorie (tot 50–106+ winters) via NOAA GHCN-Daily (/all/<ID>.dly)
+    voor Noorwegen (NO), Slowakije (LO), Spanje (SP) en Tsjechië (EZ).
+    """
+    total_rows = 0
+    country_to_fips = {
+        "Noorwegen": "NO",
+        "Slowakije": "LO",
+        "Spanje": "SP",
+        "Tsjechië": "EZ",
+    }
+    try:
+        rows = conn.execute(
+            """
+            SELECT s.station_id, s.country, s.lat, s.lng, s.altitude,
+                   COUNT(DISTINCT CASE WHEN d.origin IN ('own_archive', 'proxy_archive') THEN substr(d.obs_date,1,4) END) AS yr_cnt
+            FROM stations s
+            LEFT JOIN daily_history d ON d.station_id = s.station_id
+            WHERE s.country IN ('Noorwegen', 'Slowakije', 'Spanje', 'Tsjechië')
+            GROUP BY s.station_id
+            """
+        ).fetchall()
+        need_stations = [r for r in rows if int(r[5] or 0) < 10]
+        if not need_stations:
+            return 0
+
+        sess = get_session()
+        r_st = sess.get("https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt", timeout=40)
+        r_inv = sess.get("https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt", timeout=45)
+        if r_st.status_code != 200 or r_inv.status_code != 200:
+            log.warning("NOAA GHCN-Daily catalogus niet bereikbaar (HTTP %d/%d)", r_st.status_code, r_inv.status_code)
+            return 0
+
+        prefixes = tuple(country_to_fips.values())
+        inv_snwd: Dict[str, Tuple[int, int]] = {}
+        for line in r_inv.text.splitlines():
+            if not line.startswith(prefixes):
+                continue
+            if "SNWD" not in line[30:38]:
+                continue
+            parts = line.split()
+            if len(parts) >= 6:
+                try:
+                    inv_snwd[parts[0]] = (int(parts[4]), int(parts[5]))
+                except ValueError:
+                    continue
+
+        by_fips: Dict[str, List[Tuple[str, float, float, int, str, int, int]]] = {}
+        by_wmo: Dict[Tuple[str, str], str] = {}
+        for line in r_st.text.splitlines():
+            if not line.startswith(prefixes) or len(line) < 72:
+                continue
+            gid = line[:11].strip()
+            if gid not in inv_snwd:
+                continue
+            y1, y2 = inv_snwd[gid]
+            if (y2 - y1) < 4:
+                continue
+            lat = safe_float(line[12:20])
+            lng = safe_float(line[21:30])
+            elev = safe_float(line[31:37])
+            if lat is None or lng is None:
+                continue
+            alt_m = int(round(elev)) if elev is not None and elev > -100 else 0
+            wmo = line[80:85].strip() if len(line) >= 85 else ""
+            fips = gid[:2]
+            by_fips.setdefault(fips, []).append((gid, lat, lng, alt_m, wmo, y1, y2))
+            if len(wmo) == 5 and wmo.isdigit():
+                prev_gid = by_wmo.get((fips, wmo))
+                if prev_gid is None or (inv_snwd[gid][1] - inv_snwd[gid][0]) > (inv_snwd[prev_gid][1] - inv_snwd[prev_gid][0]):
+                    by_wmo[(fips, wmo)] = gid
+
+        # Koppel elk station aan exacte WMO-match of dichtstbijzijnde GHCN-SNWD station
+        gid_to_targets: Dict[str, List[Tuple[str, bool]]] = {}
+        for sid, country, lat, lng, alt, _yr_cnt in need_stations:
+            fips = country_to_fips.get(country)
+            if not fips:
+                continue
+            m = re.search(r"(\d{5})$", str(sid))
+            wmo = m.group(1) if m else ""
+            exact_gid = by_wmo.get((fips, wmo)) if wmo else None
+            if exact_gid:
+                gid_to_targets.setdefault(exact_gid, []).append((sid, True))
+                continue
+            # Exacte locatie-match binnen <= 1.5 km en <= 100 m hoogteverschil (veel NO*-stations missen WMO-kolom in ghcnd-stations.txt)
+            # of proxy-match binnen <= 20 km en <= 350 m hoogteverschil
+            best_gid: Optional[str] = None
+            best_exact = False
+            best_score = 1e9
+            for gid, glat, glng, galt, _gwmo, y1, y2 in by_fips.get(fips, []):
+                d_km = haversine_km(float(lat), float(lng), glat, glng)
+                if d_km > 20.0:
+                    continue
+                alt_d = abs(int(alt or 0) - galt) if (alt and galt) else 0
+                if alt_d > 350:
+                    continue
+                is_same_spot = d_km <= 1.5 and alt_d <= 100
+                span_bonus = min(35, y2 - y1) * 0.25
+                score = d_km + alt_d / 100.0 - span_bonus - (10.0 if is_same_spot else 0.0)
+                if score < best_score:
+                    best_score = score
+                    best_gid = gid
+                    best_exact = is_same_spot
+            if best_gid:
+                gid_to_targets.setdefault(best_gid, []).append((sid, best_exact))
+
+        if not gid_to_targets:
+            return 0
+
+        proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+
+        def _download_dly(item: Tuple[str, List[Tuple[str, bool]]]) -> List[Tuple[str, str, float, str]]:
+            gid, targets = item
+            try:
+                resp = get_session().get(
+                    f"https://www.ncei.noaa.gov/pub/data/ghcn/daily/all/{gid}.dly",
+                    timeout=30,
+                )
+                if resp.status_code != 200:
+                    return []
+                by_day = _parse_ghcn_dly_snwd(resp.text)
+                if not by_day:
+                    return []
+                out: List[Tuple[str, str, float, str]] = []
+                for t_sid, is_exact in targets:
+                    origin = "own_archive" if is_exact else "proxy_archive"
+                    for obs_date, cm in by_day.items():
+                        if not is_exact and obs_date >= proxy_cutoff:
+                            continue
+                        out.append((t_sid, obs_date, cm, origin))
+                return out
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for batch in pool.map(_download_dly, list(gid_to_targets.items())):
+                if batch:
+                    total_rows += insert_daily_history_batch(conn, batch)
+
+        log.info(
+            "NOAA GHCN-Daily archief-backfill (%d GHCN-stations): %d dagwaarden verwerkt",
+            len(gid_to_targets),
+            total_rows,
+        )
+    except Exception as exc:
+        log.warning("NOAA GHCN-Daily archief-backfill fout: %s", exc)
+    return total_rows
+
+
+def backfill_noaa_gsod_history(conn: sqlite3.Connection) -> int:
+    """
+    Vult eigen-station sneeuwhistorie (1973–heden) aan via NOAA GSOD voor WMO-bergstations
+    in Slowakije, Noorwegen, Spanje en Tsjechië die nog minder dan 10 archiefwinters hebben
+    (zoals Lomnický štít, Chopok, Štrbské Pleso, Telgárt, Finsevatn, Puerto de Navacerrada, Sněžka).
+    """
+    total_rows = 0
+    country_to_fips = {
+        "Noorwegen": "NO",
+        "Slowakije": "LO",
+        "Spanje": "SP",
+        "Tsjechië": "EZ",
+    }
+    try:
+        rows = conn.execute(
+            """
+            SELECT s.station_id, s.country, s.altitude,
+                   COUNT(DISTINCT CASE WHEN d.origin = 'own_archive' THEN substr(d.obs_date,1,4) END) AS own_yrs,
+                   COUNT(DISTINCT CASE WHEN d.origin IN ('own_archive', 'proxy_archive') THEN substr(d.obs_date,1,4) END) AS any_yrs
+            FROM stations s
+            LEFT JOIN daily_history d ON d.station_id = s.station_id
+            WHERE s.country IN ('Noorwegen', 'Slowakije', 'Spanje', 'Tsjechië')
+            GROUP BY s.station_id
+            """
+        ).fetchall()
+        isd_by_fips = {fips: _load_noaa_isd_catalog({fips}) for fips in set(country_to_fips.values())}
+        now_year = datetime.now(timezone.utc).year
+
+        tasks: List[Tuple[str, str, int]] = []
+        target_sids: Set[str] = set()
+        for sid, country, _alt, own_yrs, any_yrs in rows:
+            # Alleen WMO-stations die nog onvoldoende archief hebben na GHCN-Daily/CHMI/XEMA
+            if int(own_yrs or 0) >= 8 or int(any_yrs or 0) >= 12:
+                continue
+            m = re.search(r"(\d{5})$", str(sid))
+            if not m:
+                continue
+            wmo = m.group(1)
+            fips = country_to_fips.get(country)
+            if not fips:
+                continue
+            info = isd_by_fips.get(fips, {}).get(wmo)
+            if not info:
+                continue
+            gsod_id = info[4]
+            y_start = max(1980, int(info[5]))
+            y_end = min(now_year, int(info[6]))
+            if y_end < y_start:
+                continue
+            target_sids.add(sid)
+            for yr in range(y_start, y_end + 1):
+                tasks.append((sid, gsod_id, yr))
+
+        if not tasks:
+            return 0
+
+        def _download_gsod_year(item: Tuple[str, str, int]) -> List[Tuple[str, str, float, str]]:
+            sid, gsod_id, yr = item
+            url = f"https://www.ncei.noaa.gov/data/global-summary-of-the-day/access/{yr}/{gsod_id}.csv"
+            try:
+                resp = get_session().get(url, timeout=20)
+                if resp.status_code != 200:
+                    return []
+                snow_days: List[Tuple[str, float]] = []
+                zero_candidates: List[str] = []
+                reader = csv.DictReader(io.StringIO(resp.text))
+                for r in reader:
+                    obs_date = (r.get("DATE") or "").strip()
+                    if len(obs_date) != 10:
+                        continue
+                    sndp_s = (r.get("SNDP") or "").strip()
+                    if sndp_s and sndp_s != "999.9":
+                        val_in = safe_float(sndp_s)
+                        if val_in is not None and 0.0 <= val_in <= 250.0:
+                            snow_days.append((obs_date, round(val_in * 2.54, 1)))
+                            continue
+                    # Geldige observatiedag zonder gerapporteerde sneeuw (in randseizoen of bij dooi)
+                    temp_f = safe_float(r.get("TEMP"))
+                    mo = int(obs_date[5:7])
+                    if temp_f is not None and temp_f < 900.0:
+                        temp_c = (temp_f - 32.0) * 5.0 / 9.0
+                        if mo in (10, 11, 5, 6) or temp_c >= 3.0:
+                            zero_candidates.append(obs_date)
+                if not snow_days:
+                    return []
+                out = [(sid, d, cm, "own_archive") for d, cm in snow_days]
+                # Vul alleen randseizoen/dooi met 0 cm als dit jaar actief SNDP rapporteerde (>= 5 sneeuwdagen)
+                if len(snow_days) >= 5:
+                    for d in zero_candidates:
+                        out.append((sid, d, 0.0, "own_archive"))
+                return out
+            except Exception:
+                return []
+
+        batch_all: List[Tuple[str, str, float, str]] = []
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            for chunk in pool.map(_download_gsod_year, tasks):
+                if chunk:
+                    batch_all.extend(chunk)
+                    if len(batch_all) >= 20000:
+                        total_rows += insert_daily_history_batch(conn, batch_all)
+                        batch_all.clear()
+        if batch_all:
+            total_rows += insert_daily_history_batch(conn, batch_all)
+
+        log.info(
+            "NOAA GSOD archief-backfill (%d WMO-stations, %d station-jaren): %d dagwaarden verwerkt",
+            len(target_sids),
+            len(tasks),
+            total_rows,
+        )
+    except Exception as exc:
+        log.warning("NOAA GSOD archief-backfill fout: %s", exc)
+    return total_rows
+
+
 def lookup_week_snow_cm(by_date: Dict[str, int], year: int, month: int, day: int) -> Optional[int]:
     try:
         base_dt = datetime(year, month, day)
@@ -4322,6 +5789,11 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
         fetch_meteo_france,
         fetch_smhi_sweden,
         fetch_fmi_finland,
+        fetch_norway_synop,
+        fetch_spain_snow,
+        fetch_andorra_meteo,
+        fetch_czechia_chmi,
+        fetch_slovakia_shmu,
         fetch_ogimet_synop,
     ):
         try:
@@ -4342,23 +5814,58 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             backfill_meteo_france_nivose,
             backfill_southtyrol_history,
             backfill_italy_zenodo_history,
+            backfill_chmi_czechia_history,
+            backfill_catalonia_xema_history,
+            backfill_andorra_history,
+            backfill_ghcn_daily_history,
+            backfill_noaa_gsod_history,
         ):
             try:
                 bfn(conn)
             except Exception as exc:
                 log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
     else:
-        # Eenmalige automatische aanvulling voor Italië/Zuid-Tirol zodra er nog geen archief in de DB staat
-        it_archive_cnt = conn.execute(
-            """
-            SELECT COUNT(*) FROM daily_history d
-            JOIN stations s ON s.station_id = d.station_id
-            WHERE s.country = 'Italië' AND d.origin IN ('own_archive', 'proxy_archive')
-            """
-        ).fetchone()[0]
-        if it_archive_cnt == 0:
-            log.info("Nog geen Italiaanse archiefhistorie in database; start eenmalige backfill Zuid-Tirol & Noord-Italië...")
-            for bfn in (backfill_southtyrol_history, backfill_italy_zenodo_history):
+        # Eenmalige automatische aanvulling per nieuw land zodra er nog geen archief in de DB staat
+        auto_backfills: List[Tuple[str, List[Any]]] = [
+            ("Italië", [backfill_southtyrol_history, backfill_italy_zenodo_history]),
+            ("Tsjechië", [backfill_chmi_czechia_history]),
+            ("Spanje", [backfill_catalonia_xema_history]),
+            ("Andorra", [backfill_andorra_history]),
+        ]
+        for ctry_name, bfns in auto_backfills:
+            cnt = conn.execute(
+                """
+                SELECT COUNT(*) FROM daily_history d
+                JOIN stations s ON s.station_id = d.station_id
+                WHERE s.country = ? AND d.origin IN ('own_archive', 'proxy_archive')
+                """,
+                (ctry_name,),
+            ).fetchone()[0]
+            if cnt == 0:
+                log.info("Nog geen archiefhistorie voor %s in database; start eenmalige backfill...", ctry_name)
+                for bfn in bfns:
+                    try:
+                        bfn(conn)
+                    except Exception as exc:
+                        log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
+
+        # Controleer GHCN-Daily & GSOD voor Noorwegen, Slowakije, Spanje en Tsjechië indien nog leeg
+        need_global_archive = False
+        for ctry_name in ("Noorwegen", "Slowakije", "Spanje", "Tsjechië"):
+            cnt = conn.execute(
+                """
+                SELECT COUNT(*) FROM daily_history d
+                JOIN stations s ON s.station_id = d.station_id
+                WHERE s.country = ? AND d.origin IN ('own_archive', 'proxy_archive')
+                """,
+                (ctry_name,),
+            ).fetchone()[0]
+            if cnt == 0:
+                need_global_archive = True
+                break
+        if need_global_archive:
+            log.info("Start eenmalige NOAA GHCN-Daily & GSOD archief-backfill voor nieuwe landen...")
+            for bfn in (backfill_ghcn_daily_history, backfill_noaa_gsod_history):
                 try:
                     bfn(conn)
                 except Exception as exc:
