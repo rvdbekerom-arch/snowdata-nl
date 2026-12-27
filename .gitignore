@@ -1,0 +1,5 @@
+data/
+snowdata.db
+snowdata.db-wal
+snowdata.db-shm
+__pycache__/

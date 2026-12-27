@@ -911,6 +911,7 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
                 OR station_id LIKE 'aineva-%'
                 OR station_id LIKE 'it-%'
               )
+              AND origin != 'own_archive'
               AND NOT EXISTS (
                 SELECT 1 FROM measurements m
                 WHERE m.station_id = daily_history.station_id
@@ -1443,6 +1444,220 @@ def _normalize_si_snow_and_temp(
     return hs_cm, d24_cm, d48_cm, d72_cm, temp_c
 
 
+def _normalize_station_base_name(name: str) -> str:
+    """Normaliseert een stationsnaam voor betrouwbare ontdubbeling tussen bronnen."""
+    s = (name or "").lower().strip()
+    if " - " in s:
+        p1, p2 = [p.strip() for p in s.split(" - ", 1)]
+        if p1 == p2:
+            s = p1
+    s = re.sub(r"\s*\([^)]*\)", "", s)
+    s = re.sub(r",\s*.*$", "", s)
+    s = re.sub(r"\s*-\s*autom\.?$", "", s)
+    s = re.sub(r"(_|\s+)nivo$", "", s)
+    s = re.sub(
+        r"\s+(schneemessstation|schneestation|schnee|windstation|windmessstation|messfeld\s*\d+|hauptmessfeld|plattform|lwd)$",
+        "",
+        s,
+    )
+    s = re.sub(r"_plattform$", "", s)
+    for src_ch, dst_ch in (
+        ("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"),
+        ("é", "e"), ("è", "e"), ("ê", "e"), ("ë", "e"),
+        ("à", "a"), ("â", "a"), ("î", "i"), ("ï", "i"),
+        ("ô", "o"), ("û", "u"), ("ù", "u"), ("ç", "c"),
+        ("č", "c"), ("ć", "c"), ("š", "s"), ("ž", "z"), ("đ", "d"),
+        ("ñ", "n"), ("å", "a"), ("ø", "o"), ("æ", "ae"),
+    ):
+        s = s.replace(src_ch, dst_ch)
+    s = re.sub(r"^s\.\s+", "san ", s)
+    s = re.sub(r"^st\.\s*", "st ", s)
+    s = re.sub(r"^sta\.\s*", "sta ", s)
+    s = re.sub(r"^sveti\s+", "", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    return s
+
+
+def _station_source_group(sid: str, source: str) -> str:
+    """Bepaalt de bron-groep van een station om echte naburige sensoren van cross-source duplicaten te onderscheiden."""
+    if sid.startswith("geosphere-"):
+        return "geosphere"
+    if sid.startswith("slf-imis-"):
+        return "slf-imis"
+    if sid.startswith("slf-sp-"):
+        return "slf-sp"
+    if sid.startswith("meteoswiss-"):
+        return "meteoswiss"
+    if sid.startswith("it-bz-"):
+        return "it-bz"
+    if sid.startswith("it-tn-"):
+        return "it-tn"
+    if sid.startswith("it-lomb-"):
+        return "it-lomb"
+    if sid.startswith("arso-meteo-"):
+        return "arso-meteo"
+    if sid.startswith("arso-"):
+        return "arso-ams"
+    if sid.startswith("dwd-cdc-"):
+        return "dwd-cdc"
+    if sid.startswith("dwd-"):
+        return "dwd"
+    if sid.startswith("mf-"):
+        if "live api" in (source or "").lower():
+            return "mf-api"
+        raw = sid[3:]
+        return "mf-nivo-8" if (raw.isdigit() and len(raw) == 8) else "mf-nivo-5"
+    if sid.startswith("smhi-"):
+        return "smhi"
+    if sid.startswith("fmi-"):
+        return "fmi"
+    if sid.startswith("synop-"):
+        return "synop"
+    if sid.startswith("lwd-"):
+        return f"lwd:{(source or '').strip().lower()}"
+    return sid.split("-")[0]
+
+
+def _station_source_priority(sid: str, name: str, altitude: int) -> int:
+    """Bepaalt welke bron voorkeur krijgt wanneer hetzelfde meetpunt bij meerdere bronnen voorkomt."""
+    if sid.startswith("geosphere-"):
+        return 100
+    if sid.startswith("meteoswiss-"):
+        return 100
+    if sid.startswith("dwd-") and not sid.startswith("dwd-cdc-"):
+        return 100
+    if sid.startswith("smhi-"):
+        return 100
+    if sid.startswith("fmi-"):
+        return 100
+    if sid.startswith("slf-imis-"):
+        return 98
+    if sid.startswith(("it-bz-", "it-tn-", "it-lomb-")):
+        return 96
+    if sid.startswith("arso-meteo-"):
+        return 96
+    if sid.startswith("mf-"):
+        raw = sid[3:]
+        low_n = (name or "").lower()
+        is_generic = low_n.startswith(("météo-france ", "nivôse "))
+        if raw.isdigit() and len(raw) == 8:
+            return 95 if (not is_generic and altitude > 0) else 65
+        return 75 if (not is_generic and altitude > 0) else 62
+    if sid.startswith("arso-"):
+        return 90
+    if sid.startswith("dwd-cdc-"):
+        return 90
+    if sid.startswith("slf-sp-"):
+        return 85
+    if sid.startswith("lwd-"):
+        return 60
+    if sid.startswith("synop-"):
+        return 50
+    return 40
+
+
+def _match_duplicate_score(
+    lat_a: float,
+    lng_a: float,
+    alt_a: int,
+    base_a: str,
+    grp_a: str,
+    lat_b: float,
+    lng_b: float,
+    alt_b: int,
+    base_b: str,
+    grp_b: str,
+) -> Optional[Tuple[int, float]]:
+    """Geeft een match-score (tier, afstand_km) als twee stations hetzelfde fysieke meetpunt zijn, anders None."""
+    d = haversine_km(lat_a, lng_a, lat_b, lng_b)
+    if d > 2.5:
+        return None
+    alt_unknown = (alt_a == 0 or alt_b == 0)
+    alt_d = abs(alt_a - alt_b)
+    same_base = bool(base_a and base_b and (base_a == base_b or base_a.replace(" ", "") == base_b.replace(" ", "")))
+    same_src = grp_a == grp_b
+
+    # 1. Exact dezelfde meetlocatie (<= 50 m en <= 5 m hoogteverschil, of onbekende hoogte)
+    if d <= 0.05 and (alt_d <= 5 or alt_unknown):
+        return (0 if same_base else 1, d)
+
+    # 2. Zelfde genormaliseerde stationsnaam binnen 2,5 km en <= 100 m hoogteverschil
+    if same_base and (alt_d <= 100 or alt_unknown):
+        return (2, d)
+
+    # 3. Zeer nabij fysiek station uit verschillende bronnen/feeds (<= 250 m en <= 40 m hoogteverschil)
+    if not same_src and d <= 0.25 and (alt_d <= 40 or alt_unknown):
+        return (3, d)
+
+    return None
+
+
+def deduplicate_export_rows(
+    rows: List[Tuple[Any, ...]],
+    hist_years_by_sid: Dict[str, int],
+) -> List[Tuple[Any, ...]]:
+    """
+    Ontdubbelt stations vóór export naar current.json.
+    Voorkomt dat hetzelfde meetpunt meerdere keren verschijnt (bijv. via GeoSphere + avalanche.report,
+    SLF IMIS + avalanche.report, Wetter Südtirol + avalanche.report, meerdere ARSO-feeds of oude/nieuwe Météo-France ID's).
+    """
+    enriched = []
+    for row in rows:
+        sid = str(row[0])
+        clean_name = format_station_name(str(row[1] or ""))
+        lat = float(row[5])
+        lng = float(row[6])
+        alt = int(row[7] or 0)
+        source = str(row[8] or "")
+        measured_at_str = str(row[11] or "")
+        depth_cm = float(row[12] or 0.0)
+
+        prio = _station_source_priority(sid, clean_name, alt)
+        alt_ok = 1 if alt > 0 else 0
+        hist_years = int(hist_years_by_sid.get(sid, 0))
+        day_str = measured_at_str[:10]
+        no_generic = 0 if clean_name.lower().startswith(("météo-france ", "nivôse ")) else 1
+        no_underscore = 0 if "_" in clean_name else 1
+        rank_key = (prio, alt_ok, hist_years, day_str, no_generic, no_underscore, measured_at_str, -len(clean_name), sid)
+
+        enriched.append(
+            (
+                rank_key,
+                depth_cm,
+                lat,
+                lng,
+                alt,
+                _normalize_station_base_name(clean_name),
+                _station_source_group(sid, source),
+                row,
+            )
+        )
+
+    enriched.sort(key=lambda item: item[0], reverse=True)
+    kept: List[Tuple[Any, ...]] = []
+    for item in enriched:
+        _, _, lat, lng, alt, base_name, grp, _ = item
+        best_idx: Optional[int] = None
+        best_score: Optional[Tuple[int, float]] = None
+        for idx, rep in enumerate(kept):
+            _, _, r_lat, r_lng, r_alt, r_base, r_grp, _ = rep
+            if abs(lat - r_lat) > 0.03 or abs(lng - r_lng) > 0.045:
+                continue
+            score = _match_duplicate_score(lat, lng, alt, base_name, grp, r_lat, r_lng, r_alt, r_base, r_grp)
+            if score is not None and (best_score is None or score < best_score):
+                best_score = score
+                best_idx = idx
+        if best_idx is None:
+            kept.append(item)
+
+    removed = len(rows) - len(kept)
+    if removed > 0:
+        log.info("Deduplicatie: %d dubbele stations samengevoegd (%d -> %d unieke stations)", removed, len(rows), len(kept))
+
+    kept.sort(key=lambda item: item[1], reverse=True)
+    return [item[7] for item in kept]
+
+
 def _classify_avalanche_report_country(
     region_code: str,
     operator: str,
@@ -1454,17 +1669,17 @@ def _classify_avalanche_report_country(
     combined = f"{region_code} {operator} {lwd_region} {code}".lower()
     if (
         region_code.upper().startswith("IT-")
-        or any(k in combined for k in ("bozen", "bolzano", "südtirol", "suedtirol", "alto adige", "trentino", "trento", "meteotrentino", "aineva", "arpa ", "veneto", "lombard", "piemonte", "aosta", "friuli", "fvg", "belluno"))
+        or any(k in combined for k in ("bozen", "bolzano", "südtirol", "suedtirol", "alto adige", "trentino", "trento", "meteotrentino", "aineva", "arpa ", "veneto", "lombard", "piemonte", "aosta", "friuli", "fvg", "belluno", "eurac", "meteomont", "rifugio", "malga"))
         or (lat < 46.70 and 10.35 <= lng <= 12.40)
     ):
         src = f"AINEVA / {operator}" if operator else "Lawinenwarndienst (avalanche.report)"
         return "Italië", src, "https://avalanche.report"
     if region_code.upper().startswith("DE-") or "bayern" in combined or "dwd" in combined:
         return "Duitsland", "Lawinenwarndienst Bayern", "https://lawinenwarndienst.bayern.de"
-    if region_code.upper().startswith("SI-") or "arso" in combined or "sloven" in combined:
-        return "Slovenië", "ARSO Slovenië", "https://meteo.arso.gov.si"
     if region_code.upper().startswith("CH-") or "slf" in combined:
         return "Zwitserland", "WSL/SLF", "https://www.slf.ch"
+    if region_code.upper().startswith("SI-") or bool(re.search(r"\barso\b", combined)) or "sloven" in combined or "slowen" in combined:
+        return "Slovenië", "ARSO Slovenië", "https://meteo.arso.gov.si"
     if region_code.upper().startswith("FR-") or "meteo-france" in combined or "météo-france" in combined:
         return "Frankrijk", "Météo-France", "https://meteofrance.com"
     src = f"Lawinenwarndienste ({operator})" if operator else "Lawinenwarndienste (avalanche.report)"
@@ -1536,8 +1751,17 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     if n24 > max_new24_cm:
                         max_new24_cm = n24
 
-                if sid in obs_by_id:
-                    existing = obs_by_id[sid]
+                alt_val = int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0)))
+
+                existing: Optional[SnowObservation] = obs_by_id.get(sid)
+                if existing is None:
+                    for cand in obs_by_id.values():
+                        if abs(lat - cand.lat) <= 0.001 and abs(lng - cand.lng) <= 0.0015:
+                            if haversine_km(lat, lng, cand.lat, cand.lng) <= 0.05 and abs(alt_val - cand.altitude) <= 5:
+                                existing = cand
+                                break
+
+                if existing is not None:
                     if ts > existing.measured_at:
                         existing.snow_depth_cm = hs
                         existing.measured_at = ts
@@ -1563,7 +1787,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                     region=clean_region,
                     lat=lat,
                     lng=lng,
-                    altitude=int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0))),
+                    altitude=alt_val,
                     snow_depth_cm=hs,
                     new_24h_cm=n24,
                     new_48h_cm=n48,
@@ -1621,7 +1845,18 @@ def fetch_arso_slovenia() -> List[SnowObservation]:
                 if sid in obs_by_id:
                     continue
                 name = (met.findtext("domain_longTitle") or met.findtext("domain_shortTitle") or code).strip()
-                alt = safe_float(met.findtext("domain_altitude")) or 0
+                alt = int(round(safe_float(met.findtext("domain_altitude")) or 0))
+                base_n = _normalize_station_base_name(name)
+                is_dup_arso = False
+                for existing in obs_by_id.values():
+                    if base_n and base_n == _normalize_station_base_name(existing.name) and abs(alt - existing.altitude) <= 50:
+                        is_dup_arso = True
+                        break
+                    if haversine_km(lat, lng, existing.lat, existing.lng) <= 0.5 and abs(alt - existing.altitude) <= 25:
+                        is_dup_arso = True
+                        break
+                if is_dup_arso:
+                    continue
                 new_snow = safe_float(met.findtext("snowNew"))
                 ts_raw = met.findtext("tsValid_issued_UTC") or met.findtext("tsUpdated_UTC")
                 ts = datetime.now(timezone.utc)
@@ -1639,7 +1874,7 @@ def fetch_arso_slovenia() -> List[SnowObservation]:
                     region=normalize_region(None, "Slovenië", lat, lng),
                     lat=lat,
                     lng=lng,
-                    altitude=int(round(alt)),
+                    altitude=alt,
                     snow_depth_cm=snow_cm,
                     new_24h_cm=sanitize_reported_new24(new_snow, snow_cm),
                     temp_c=safe_float(met.findtext("t")),
@@ -3313,6 +3548,368 @@ def backfill_meteo_france_nivose(conn: sqlite3.Connection) -> int:
     return total_rows
 
 
+def _clean_ultrasonic_daily_series(by_day: Dict[str, float], altitude: int) -> Dict[str, float]:
+    """
+    Filtert typische ultrasoon-sensorfouten uit ruwe dagwaarden (zoals zomergras/onderhoud in jul–okt
+    of kortstondige 600 cm-pieken) met behoud van echte winterrecords.
+    """
+    step1: Dict[str, float] = {}
+    for obs_date, val in by_day.items():
+        month = int(obs_date[5:7])
+        if altitude < 2500:
+            if month in (7, 8, 9) and val > 60.0:
+                continue
+            if month == 10 and val > 150.0:
+                continue
+            if val > 450.0:
+                continue
+        step1[obs_date] = val
+
+    dates = sorted(step1.keys())
+    if len(dates) < 5:
+        return step1
+
+    dts = [datetime.strptime(d, "%Y-%m-%d") for d in dates]
+    vals = [step1[d] for d in dates]
+    cleaned: Dict[str, float] = {}
+    n = len(dates)
+    lo = 0
+    hi = 0
+    for i in range(n):
+        d_i = dts[i]
+        while lo < i and (d_i - dts[lo]).days > 7:
+            lo += 1
+        while hi < n and (dts[hi] - d_i).days <= 7:
+            hi += 1
+        neigh = sorted(vals[j] for j in range(lo, hi) if j != i)
+        if len(neigh) >= 4:
+            med = neigh[len(neigh) // 2]
+            if vals[i] > med + 100.0:
+                continue
+        cleaned[dates[i]] = vals[i]
+    return cleaned
+
+
+def backfill_southtyrol_history(conn: sqlite3.Connection) -> int:
+    """
+    Haalt de officiële sneeuwhoogte-historie (HS in cm, vanaf 2014) op bij Wetter Südtirol / Provinz Bozen
+    via /services/meteo/v1/timeseries (CC0 / Open Data).
+    Gebruikt 2-jaars blokken met dagmediaan (tegen ultrasoon-pieken) en slaat reeds gearchiveerde blokken over.
+    """
+    total_rows = 0
+    sess = get_session()
+    now = datetime.now(timezone.utc)
+    proxy_cutoff = (now - timedelta(days=14)).strftime("%Y-%m-%d")
+    recent_skip_cutoff = (now - timedelta(days=30)).strftime("%Y-%m-%d")
+
+    live_it = conn.execute(
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Italië'"
+    ).fetchall()
+    if not live_it:
+        return 0
+
+    base = "https://geoservices.buergernetz.bz.it/services/meteo/v1"
+    try:
+        hs_resp = sess.get(f"{base}/sensors", params={"sensor_code": "HS"}, timeout=HTTP_TIMEOUT)
+        if hs_resp.status_code != 200:
+            return 0
+        hs_scodes: Set[str] = {
+            str(item.get("SCODE") or "").strip()
+            for item in (hs_resp.json() if isinstance(hs_resp.json(), list) else [])
+            if str(item.get("SCODE") or "").strip()
+        }
+        if not hs_scodes:
+            return 0
+
+        scode_coords: Dict[str, Tuple[float, float, int]] = {}
+        try:
+            gj_resp = sess.get(f"{base}/station/data/geojson/stations.geojson", timeout=HTTP_TIMEOUT)
+            if gj_resp.status_code == 200:
+                for feat in (gj_resp.json().get("features") or []):
+                    fid = str(feat.get("id") or "").strip()
+                    coords = (feat.get("geometry") or {}).get("coordinates") or []
+                    if fid in hs_scodes and len(coords) >= 2:
+                        alt = int(round(coords[2] if len(coords) > 2 else (safe_float((feat.get("properties") or {}).get("altitude")) or 0)))
+                        scode_coords[fid] = (float(coords[1]), float(coords[0]), alt)
+        except Exception:
+            pass
+
+        if len(scode_coords) < len(hs_scodes):
+            try:
+                st_resp = sess.get(f"{base}/stations", timeout=HTTP_TIMEOUT)
+                if st_resp.status_code == 200:
+                    for feat in (st_resp.json().get("features") or []):
+                        p = feat.get("properties") or {}
+                        sc = str(p.get("SCODE") or "").strip()
+                        if sc in hs_scodes and sc not in scode_coords:
+                            lat = safe_float(p.get("LAT"))
+                            lng = safe_float(p.get("LONG"))
+                            alt = int(round(safe_float(p.get("ALT")) or 0))
+                            if lat is not None and lng is not None:
+                                scode_coords[sc] = (lat, lng, alt)
+            except Exception:
+                pass
+
+        if not scode_coords:
+            return 0
+
+        # Koppel elk live station in Italië aan zijn eigen SCODE (<= 0.5 km, <= 40 m) of dichtstbijzijnde BZ-sensor (<= 8 km, <= 350 m)
+        scode_to_targets: Dict[str, List[Tuple[str, bool]]] = {}
+        for sid, s_lat, s_lng, s_alt in live_it:
+            scored: List[Tuple[float, str, bool]] = []
+            for sc, (b_lat, b_lng, b_alt) in scode_coords.items():
+                dist = haversine_km(float(s_lat), float(s_lng), b_lat, b_lng)
+                alt_diff = abs(int(s_alt) - b_alt)
+                is_own = dist <= 0.5 and alt_diff <= 40
+                if is_own or (dist <= 8.0 and alt_diff <= 350):
+                    scored.append((0.0 if is_own else (dist + alt_diff / 250.0), sc, is_own))
+            if scored:
+                scored.sort(key=lambda x: x[0])
+                _, best_sc, is_own = scored[0]
+                scode_to_targets.setdefault(best_sc, []).append((sid, is_own))
+
+        if not scode_to_targets:
+            return 0
+
+        # Bouw 2-jaars blokken vanaf 2014-10-01 (API-limiet is 120.000 rijen per request; 2 jaar = ~105.000 rijen)
+        chunks: List[Tuple[str, str, str, str]] = []
+        end_limit = now + timedelta(days=1)
+        cur_year = 2014
+        while True:
+            c_start = datetime(cur_year, 10, 1, tzinfo=timezone.utc)
+            if c_start >= end_limit:
+                break
+            c_end = min(datetime(cur_year + 2, 10, 1, tzinfo=timezone.utc), end_limit)
+            chunks.append(
+                (
+                    c_start.strftime("%Y%m%d0000"),
+                    c_end.strftime("%Y%m%d0000"),
+                    c_start.strftime("%Y-%m-%d"),
+                    c_end.strftime("%Y-%m-%d"),
+                )
+            )
+            cur_year += 2
+
+        # Bepaal per (scode, chunk) of downloaden nog nodig is (sla reeds gevulde historische blokken over)
+        tasks: List[Tuple[str, str, str, List[Tuple[str, bool]]]] = []
+        for sc, targets in scode_to_targets.items():
+            for d_from, d_to, day_from, day_to in chunks:
+                active_targets: List[Tuple[str, bool]] = []
+                for t_sid, is_own in targets:
+                    if day_to < recent_skip_cutoff:
+                        existing_cnt = conn.execute(
+                            "SELECT COUNT(*) FROM daily_history WHERE station_id = ? AND obs_date >= ? AND obs_date < ?",
+                            (t_sid, day_from, day_to),
+                        ).fetchone()[0]
+                        if existing_cnt >= 250:
+                            continue
+                    active_targets.append((t_sid, is_own))
+                if active_targets:
+                    tasks.append((sc, d_from, d_to, active_targets))
+
+        if not tasks:
+            log.info("Wetter Südtirol archief-backfill: alle blokken reeds aanwezig in database")
+            return 0
+
+        def _download_bz_chunk(
+            sc: str,
+            d_from: str,
+            d_to: str,
+            targets: List[Tuple[str, bool]],
+        ) -> List[Tuple[str, str, float, str]]:
+            url = f"{base}/timeseries"
+            try:
+                r = get_session().get(
+                    url,
+                    params={
+                        "station_code": sc,
+                        "sensor_code": "HS",
+                        "date_from": d_from,
+                        "date_to": d_to,
+                        "output_format": "CSV",
+                    },
+                    timeout=45,
+                )
+                if r.status_code != 200 or not r.content:
+                    return []
+                by_day: Dict[str, List[float]] = {}
+                for line in r.text.splitlines()[1:]:
+                    if "," not in line:
+                        continue
+                    dt_part, val_part = line.split(",", 1)
+                    if len(dt_part) < 10 or dt_part[4] != "-":
+                        continue
+                    cm = safe_float(val_part)
+                    if cm is None or not (0.0 <= cm <= 700.0):
+                        continue
+                    by_day.setdefault(dt_part[:10], []).append(cm)
+
+                day_medians: Dict[str, float] = {}
+                for obs_date, vals in by_day.items():
+                    vals.sort()
+                    day_medians[obs_date] = round(vals[len(vals) // 2], 1)
+
+                sensor_alt = scode_coords.get(sc, (0.0, 0.0, 2000))[2]
+                cleaned_days = _clean_ultrasonic_daily_series(day_medians, sensor_alt)
+
+                rows_out: List[Tuple[str, str, float, str]] = []
+                for obs_date, med in cleaned_days.items():
+                    for t_sid, is_own in targets:
+                        if not is_own and obs_date >= proxy_cutoff:
+                            continue
+                        rows_out.append((t_sid, obs_date, med, "own_archive" if is_own else "proxy_archive"))
+                return rows_out
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(_download_bz_chunk, sc, df, dt, tgts) for sc, df, dt, tgts in tasks]
+            for fut in as_completed(futs):
+                try:
+                    batch = fut.result()
+                    if batch:
+                        total_rows += insert_daily_history_batch(conn, batch)
+                except Exception:
+                    continue
+
+        log.info(
+            "Wetter Südtirol archief-backfill (%d sensoren, %d blokken): %d dagwaarden verwerkt",
+            len(scode_to_targets),
+            len(tasks),
+            total_rows,
+        )
+    except Exception as exc:
+        log.warning("Wetter Südtirol archief-backfill fout: %s", exc)
+    return total_rows
+
+
+def backfill_italy_zenodo_history(conn: sqlite3.Connection) -> int:
+    """
+    Vult Italiaanse bergstations (Zuid-Tirol Meteomont/Eurac, Trentino, Lombardije, Friuli) aan met
+    dagelijkse sneeuwhistorie (1980–2020) uit het open-data Alpenarchief (Matiu et al. 2021, Zenodo 5109574, CC BY 4.0).
+    Overschrijft nooit eigen archieven van Wetter Südtirol wanneer een station al >= 5 eigen archiefjaren heeft.
+    """
+    total_rows = 0
+    sess = get_session()
+    proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+
+    live_it = conn.execute(
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Italië'"
+    ).fetchall()
+    if not live_it:
+        return 0
+
+    own_years_by_sid: Dict[str, int] = {
+        str(r[0]): int(r[1])
+        for r in conn.execute(
+            """
+            SELECT d.station_id, COUNT(DISTINCT substr(d.obs_date, 1, 4))
+            FROM daily_history d
+            JOIN stations s ON s.station_id = d.station_id
+            WHERE s.country = 'Italië' AND d.origin = 'own_archive'
+            GROUP BY d.station_id
+            """
+        ).fetchall()
+    }
+
+    providers = ("IT_BZ", "IT_TN", "IT_LOMBARDIA", "IT_FVG")
+    zenodo_base = "https://zenodo.org/api/records/5109574/files"
+    try:
+        m_resp = sess.get(f"{zenodo_base}/meta_all.csv/content", timeout=HTTP_TIMEOUT)
+        if m_resp.status_code != 200:
+            return 0
+        meta_rows = [
+            r
+            for r in csv.DictReader(io.StringIO(decode_maybe_gzip(m_resp.content)))
+            if r.get("Provider") in providers and (r.get("HS_year_start") or "").strip() not in ("", "NA")
+        ]
+        if not meta_rows:
+            return 0
+
+        # Koppel elk Italiaans live station aan het best passende Zenodo-archiefstation
+        needed_by_prov: Dict[str, Dict[str, List[Tuple[str, bool]]]] = {}
+        for sid, s_lat, s_lng, s_alt in live_it:
+            has_own_bz = own_years_by_sid.get(sid, 0) >= 5
+            scored: List[Tuple[float, str, str, bool]] = []
+            for m in meta_rows:
+                mlat = safe_float(m.get("Latitude"))
+                mlng = safe_float(m.get("Longitude"))
+                malt = safe_float(m.get("Elevation"))
+                mname = (m.get("Name") or "").strip()
+                prov = (m.get("Provider") or "").strip()
+                if mlat is None or mlng is None or malt is None or not mname:
+                    continue
+                dist = haversine_km(float(s_lat), float(s_lng), mlat, mlng)
+                alt_diff = abs(int(s_alt) - int(round(malt)))
+                is_exact = dist <= 1.0 and alt_diff <= 80
+                if is_exact:
+                    scored.append((dist + alt_diff / 250.0, prov, mname, True))
+                elif not has_own_bz and dist <= 8.0 and alt_diff <= 350:
+                    scored.append((dist + alt_diff / 250.0, prov, mname, False))
+            if scored:
+                scored.sort(key=lambda x: x[0])
+                _, prov, mname, is_exact = scored[0]
+                needed_by_prov.setdefault(prov, {}).setdefault(mname, []).append((sid, is_exact))
+
+        if not needed_by_prov:
+            return 0
+
+        for prov, name_to_targets in needed_by_prov.items():
+            zip_url = f"{zenodo_base}/data_daily_{prov}.zip/content"
+            try:
+                zresp = sess.get(zip_url, timeout=45)
+                if zresp.status_code != 200:
+                    continue
+                batch: List[Tuple[str, str, float, str]] = []
+                with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
+                    csv_names = [n for n in zf.namelist() if n.endswith(".csv")]
+                    if not csv_names:
+                        continue
+                    with zf.open(csv_names[0]) as f:
+                        reader = csv.DictReader(io.TextIOWrapper(f, encoding="utf-8", errors="replace"))
+                        for row in reader:
+                            mname = (row.get("Name") or "").strip()
+                            targets = name_to_targets.get(mname)
+                            if not targets:
+                                continue
+                            obs_date = (row.get("Date") or "").strip()
+                            if len(obs_date) != 10:
+                                continue
+                            cm = (
+                                safe_float(row.get("HS_after_qc"))
+                                if (row.get("HS_after_qc") or "").strip() not in ("", "NA")
+                                else (
+                                    safe_float(row.get("HS"))
+                                    if (row.get("HS") or "").strip() not in ("", "NA")
+                                    else safe_float(row.get("HS_after_gapfill"))
+                                )
+                            )
+                            if cm is None or not (0.0 <= cm <= 700.0):
+                                continue
+                            cm_r = round(cm, 1)
+                            for t_sid, is_exact in targets:
+                                if not is_exact and obs_date >= proxy_cutoff:
+                                    continue
+                                batch.append((t_sid, obs_date, cm_r, "own_archive" if is_exact else "proxy_archive"))
+                            if len(batch) >= 20000:
+                                total_rows += insert_daily_history_batch(conn, batch)
+                                batch.clear()
+                if batch:
+                    total_rows += insert_daily_history_batch(conn, batch)
+            except Exception as exc:
+                log.debug("Zenodo %s fout: %s", prov, exc)
+                continue
+
+        log.info(
+            "Italië Zenodo archief-backfill (1980–2020, %d regio's): %d dagwaarden verwerkt",
+            len(needed_by_prov),
+            total_rows,
+        )
+    except Exception as exc:
+        log.warning("Italië Zenodo archief-backfill fout: %s", exc)
+    return total_rows
+
+
 def lookup_week_snow_cm(by_date: Dict[str, int], year: int, month: int, day: int) -> Optional[int]:
     try:
         base_dt = datetime(year, month, day)
@@ -3592,6 +4189,14 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         (cutoff, cutoff_nivo),
     ).fetchall()
 
+    hist_years_by_sid: Dict[str, int] = {
+        str(r[0]): int(r[1])
+        for r in conn.execute(
+            "SELECT station_id, COUNT(DISTINCT substr(obs_date, 1, 4)) FROM daily_history GROUP BY station_id"
+        ).fetchall()
+    }
+    rows = deduplicate_export_rows(rows, hist_years_by_sid)
+
     stations_out: List[Dict[str, Any]] = []
     source_counts: Dict[str, int] = {}
     country_counts: Dict[str, int] = {}
@@ -3735,11 +4340,29 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             backfill_smhi_history,
             backfill_meteo_france_quot,
             backfill_meteo_france_nivose,
+            backfill_southtyrol_history,
+            backfill_italy_zenodo_history,
         ):
             try:
                 bfn(conn)
             except Exception as exc:
                 log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
+    else:
+        # Eenmalige automatische aanvulling voor Italië/Zuid-Tirol zodra er nog geen archief in de DB staat
+        it_archive_cnt = conn.execute(
+            """
+            SELECT COUNT(*) FROM daily_history d
+            JOIN stations s ON s.station_id = d.station_id
+            WHERE s.country = 'Italië' AND d.origin IN ('own_archive', 'proxy_archive')
+            """
+        ).fetchone()[0]
+        if it_archive_cnt == 0:
+            log.info("Nog geen Italiaanse archiefhistorie in database; start eenmalige backfill Zuid-Tirol & Noord-Italië...")
+            for bfn in (backfill_southtyrol_history, backfill_italy_zenodo_history):
+                try:
+                    bfn(conn)
+                except Exception as exc:
+                    log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
 
     export_current_json(conn)
     conn.close()
