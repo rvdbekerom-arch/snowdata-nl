@@ -343,6 +343,10 @@
               <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
               Tabel &amp; details
             </button>
+            <button id="histNearestActiveBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800/80 bg-sky-50/80 dark:bg-sky-950/40 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:border-sky-400 hover:bg-sky-100/80 dark:hover:bg-sky-900/50 transition shadow-xs max-w-full">
+              <span class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>
+              <span id="histNearestActiveBtnLabel" class="truncate">Actief station in de buurt →</span>
+            </button>
           </div>
         </div>
 
@@ -1991,21 +1995,51 @@
         }).join('');
     }
 
-    function renderHistoryMiniMap(st) {
+    function findNearestActiveStation(st, maxKm = 50) {
+      if (!st || typeof st.lat !== 'number' || typeof st.lng !== 'number' || !STATIONS.length) return null;
+      let best = null;
+      for (const s of STATIONS) {
+        if (s.id === st.id || typeof s.lat !== 'number' || typeof s.lng !== 'number') continue;
+        const dist = haversineKm(st.lat, st.lng, s.lat, s.lng);
+        if (dist <= maxKm && (!best || dist < best.dist)) {
+          best = { st: s, dist };
+        }
+      }
+      return best;
+    }
+
+    function findNearestArchiveStation(st, maxKm = 5.0) {
+      if (!st || typeof st.lat !== 'number' || typeof st.lng !== 'number' || !ARCHIVE_STATIONS.length) return null;
+      let best = null;
+      for (const a of ARCHIVE_STATIONS) {
+        if (a.id === st.id || typeof a.lat !== 'number' || typeof a.lng !== 'number') continue;
+        const dist = haversineKm(st.lat, st.lng, a.lat, a.lng);
+        if (dist <= maxKm && (!best || dist < best.dist)) {
+          best = { st: a, dist };
+        }
+      }
+      return best;
+    }
+
+    function renderHistoryMiniMap(st, nearActive = null, nearArchive = null) {
       if (typeof L === 'undefined' || !st || typeof st.lat !== 'number' || typeof st.lng !== 'number') {
         histStationMiniMapWrap.classList.add('hidden');
         return;
       }
       histStationMiniMapWrap.classList.remove('hidden');
       const isArch = isArchiveStation(st);
-      histMiniMapFocusBtn.classList.toggle('hidden', isArch);
-      if (!isArch) {
+      const focusTarget = isArch ? (nearActive ? nearActive.st : null) : st;
+      histMiniMapFocusBtn.classList.toggle('hidden', !focusTarget);
+      if (focusTarget) {
+        histMiniMapFocusBtn.title = isArch
+          ? `Open dichtstbijzijnd actief station (${formatStationDisplay(focusTarget)}) op de grote sneeuwkaart`
+          : 'Bekijk dit meetpunt op de grote sneeuwkaart';
         histMiniMapFocusBtn.onclick = () => {
           kaart.scrollIntoView({ behavior: 'smooth' });
           if (mapInstance) {
             setTimeout(() => {
-              mapInstance.flyTo([st.lat, st.lng], 11, { duration: 0.65 });
-              const m = MAP_MARKERS_BY_ID.get(st.id);
+              mapInstance.flyTo([focusTarget.lat, focusTarget.lng], 11, { duration: 0.65 });
+              const m = MAP_MARKERS_BY_ID.get(focusTarget.id);
               if (m) setTimeout(() => m.openPopup(), 350);
             }, 200);
           }
@@ -2036,18 +2070,38 @@
       histMiniMapMarkerLayer.clearLayers();
       const pinColor = isArch ? '#64748b' : '#0284c7';
       const pinFill = isArch ? '#94a3b8' : '#38bdf8';
-      L.circleMarker([st.lat, st.lng], {
-        radius: 7,
-        color: '#ffffff',
-        weight: 2.5,
-        fillColor: pinColor,
-        fillOpacity: 1,
-      })
-        .bindTooltip(
-          `<strong>${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude.toLocaleString('nl-NL')} m)`,
-          { direction: 'top', offset: [0, -8], className: 'snow-map-tooltip' }
-        )
-        .addTo(histMiniMapMarkerLayer);
+
+      // Toon bij een archiefstation ook het dichtstbijzijnde actieve station (klikbare blauwe pin),
+      // en bij een actief station een nabij historisch archief (klikbare grijze pin).
+      const partner = isArch ? nearActive : nearArchive;
+      if (partner && partner.st) {
+        const p = partner.st;
+        const pIsArch = isArchiveStation(p);
+        const pDistTxt = partner.dist < 1 ? `${Math.round(partner.dist * 1000)} m` : `${partner.dist.toFixed(1).replace('.', ',')} km`;
+        L.polyline([[st.lat, st.lng], [p.lat, p.lng]], {
+          color: '#0284c7',
+          weight: 2,
+          opacity: 0.55,
+          dashArray: '4 4',
+          interactive: false,
+        }).addTo(histMiniMapMarkerLayer);
+
+        const pMarker = L.circleMarker([p.lat, p.lng], {
+          radius: 7,
+          color: '#ffffff',
+          weight: 2.5,
+          fillColor: pIsArch ? '#64748b' : '#0284c7',
+          fillOpacity: 1,
+          className: 'cursor-pointer',
+        });
+        const pTooltip = pIsArch
+          ? `<strong>Archief: ${escapeHtml(formatStationDisplay(p))}</strong> (${p.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(getArchiveSpanText(p))})<br><span style="font-size:11px;opacity:0.8;">${pDistTxt} · klik om te openen</span>`
+          : `<strong>Actief: ${escapeHtml(formatStationDisplay(p))}</strong> (${p.altitude.toLocaleString('nl-NL')} m · ${p.snowDepth} cm)<br><span style="font-size:11px;opacity:0.8;">${pDistTxt} · klik om te openen</span>`;
+        pMarker.bindTooltip(pTooltip, { direction: 'top', offset: [0, -8], className: 'snow-map-tooltip' });
+        pMarker.on('click', () => window.selectStationForHistory(p.id, false));
+        pMarker.addTo(histMiniMapMarkerLayer);
+      }
+
       L.circleMarker([st.lat, st.lng], {
         radius: 13,
         color: pinFill,
@@ -2056,8 +2110,25 @@
         fillOpacity: 0.22,
         interactive: false,
       }).addTo(histMiniMapMarkerLayer);
+      L.circleMarker([st.lat, st.lng], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: pinColor,
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `<strong>${escapeHtml(formatStationDisplay(st))}${isArch ? ' (archief)' : ''}</strong> (${st.altitude.toLocaleString('nl-NL')} m)`,
+          { direction: 'top', offset: [0, -8], className: 'snow-map-tooltip' }
+        )
+        .addTo(histMiniMapMarkerLayer);
 
-      histMiniMapInstance.setView([st.lat, st.lng], 11, { animate: false });
+      if (partner && partner.st) {
+        const bounds = L.latLngBounds([[st.lat, st.lng], [partner.st.lat, partner.st.lng]]);
+        histMiniMapInstance.fitBounds(bounds, { padding: [26, 26], maxZoom: 12, animate: false });
+      } else {
+        histMiniMapInstance.setView([st.lat, st.lng], 11, { animate: false });
+      }
       setTimeout(() => { if (histMiniMapInstance) histMiniMapInstance.invalidateSize(); }, 60);
     }
 
@@ -2099,12 +2170,25 @@
         histMeltBadge.classList.toggle('hidden', !melt);
       }
 
+      const nearActive = isArch ? findNearestActiveStation(st, 50) : null;
+      const nearArchive = !isArch ? findNearestArchiveStation(st, 5.0) : null;
+
+      if (isArch && nearActive) {
+        const na = nearActive.st;
+        const dTxt = nearActive.dist < 1 ? `${Math.round(nearActive.dist * 1000)} m` : `${nearActive.dist.toFixed(1).replace('.', ',')} km`;
+        histNearestActiveBtnLabel.textContent = `Dichtstbijzijnd actief: ${na.flag} ${formatStationDisplay(na)} (${na.altitude.toLocaleString('nl-NL')} m · ${na.snowDepth} cm · ${dTxt}) →`;
+        histNearestActiveBtn.onclick = () => window.selectStationForHistory(na.id, false);
+        histNearestActiveBtn.classList.remove('hidden');
+      } else {
+        histNearestActiveBtn.classList.add('hidden');
+      }
+
       const wMetaCount = getWinterCount(st);
       applyArchiveStatusBadge(histArchiveStatusBadge, st);
       histMetaLine.textContent = formatStationLocationLine(st);
       histMetaChips.innerHTML = renderStationMetaChipsHtml(st);
       histTrendOpenModalBtn.onclick = () => window.openTrendModal(st.id, state.seriesRange);
-      renderHistoryMiniMap(st);
+      renderHistoryMiniMap(st, nearActive, nearArchive);
 
       // Linkergrafiek alleen tekenen bij actieve stations
       if (!isArch) {
@@ -2314,21 +2398,19 @@
         return `<button type="button" title="${escapeHtml(tipParts.join(' · '))}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${marks}</button>`;
       }).join('');
 
-      // Rustige verwijzing naar een naburig historisch archiefstation (bijv. Hafelekar bij Seegrube), zonder data te mengen
-      if (!isArch && ARCHIVE_STATIONS.length) {
-        const nearArch = ARCHIVE_STATIONS
-          .map(a => ({ st: a, dist: haversineKm(st.lat, st.lng, a.lat, a.lng) }))
-          .filter(x => x.dist <= 5.0)
-          .sort((a, b) => a.dist - b.dist)[0];
-        if (nearArch) {
-          const a = nearArch.st;
-          const distTxt = nearArch.dist < 1 ? `${Math.round(nearArch.dist * 1000)} m` : `${nearArch.dist.toFixed(1).replace('.', ',')} km`;
-          const spanTxt = getArchiveSpanText(a);
-          histNearbyArchiveLink.innerHTML = `<span>📚 Historisch archief in de buurt:</span><button type="button" onclick="window.selectStationForHistory('${a.id}', false)" class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">${a.flag} ${escapeHtml(formatStationDisplay(a))} (${a.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(spanTxt)} · ${distTxt}) →</button>`;
-          histNearbyArchiveLink.classList.remove('hidden');
-        } else {
-          histNearbyArchiveLink.classList.add('hidden');
-        }
+      // Rustige verwijzing onder de grafiek naar een naburig historisch archief (bij actief station)
+      // of naar het dichtstbijzijnde actieve station (bij archiefstation), zonder data te mengen.
+      if (!isArch && nearArchive) {
+        const a = nearArchive.st;
+        const distTxt = nearArchive.dist < 1 ? `${Math.round(nearArchive.dist * 1000)} m` : `${nearArchive.dist.toFixed(1).replace('.', ',')} km`;
+        const spanTxt = getArchiveSpanText(a);
+        histNearbyArchiveLink.innerHTML = `<span>📚 Historisch archief in de buurt:</span><button type="button" onclick="window.selectStationForHistory('${a.id}', false)" class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">${a.flag} ${escapeHtml(formatStationDisplay(a))} (${a.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(spanTxt)} · ${distTxt}) →</button>`;
+        histNearbyArchiveLink.classList.remove('hidden');
+      } else if (isArch && nearActive) {
+        const na = nearActive.st;
+        const distTxt = nearActive.dist < 1 ? `${Math.round(nearActive.dist * 1000)} m` : `${nearActive.dist.toFixed(1).replace('.', ',')} km`;
+        histNearbyArchiveLink.innerHTML = `<span>📍 Dichtstbijzijnd actief station:</span><button type="button" onclick="window.selectStationForHistory('${na.id}', false)" class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">${na.flag} ${escapeHtml(formatStationDisplay(na))} (${na.altitude.toLocaleString('nl-NL')} m · ${na.snowDepth} cm · ${distTxt}) →</button>`;
+        histNearbyArchiveLink.classList.remove('hidden');
       } else {
         histNearbyArchiveLink.classList.add('hidden');
       }
