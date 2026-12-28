@@ -103,6 +103,9 @@ ACRONYM_MAP = {
     "wmo": "WMO",
     "ogd": "OGD",
     "lwd": "LWD",
+    "wlv": "WLV",
+    "oebb": "ÖBB",
+    "sapc": "SAPC",
     "arso": "ARSO",
     "aineva": "AINEVA",
     "arpa": "ARPA",
@@ -481,12 +484,13 @@ def decode_maybe_gzip(raw: bytes) -> str:
 
 
 def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
-    """Schoont bronvoorvoegsels (Eurac, Meteomont, LWD, Autom., _nivo) en dubbele/tweetalige naamdelen op."""
+    """Schoont bronvoorvoegsels (WLV, ÖBB, Basis, Eurac, LWD, M4s), sensor-achtervoegsels
+    (Schneemessstation, Schnee, SAPC, D, Sa, RTU, Meetveld) en spelling/duplicaten op."""
     s = re.sub(r"\s+", " ", (raw_name or "").replace("_", " ")).strip()
     if not s:
         return ""
 
-    # Specifieke Franse NIVO-afkortingen en accenten netjes opschonen
+    # Specifieke Franse NIVO-/Météo-France-afkortingen en accenten netjes opschonen
     s = re.sub(r"\bserre\s+che[\s-]+le\s+monetier\b", "Serre Chevalier - Le Monêtier", s, flags=re.I)
     s = re.sub(r"\bserre\s+che[\s-]+chantemerle\b", "Serre Chevalier - Chantemerle", s, flags=re.I)
     s = re.sub(r"\bserre\s+che[\s-]+", "Serre Chevalier - ", s, flags=re.I)
@@ -494,10 +498,21 @@ def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
     s = re.sub(r"\bpuy\s+st\s+vincent\b", "Puy-Saint-Vincent", s, flags=re.I)
     s = re.sub(r"\bla\s+grave\s+3200\s*m\b", "La Grave 3200", s, flags=re.I)
     s = re.sub(r"\bl[\s']+alpe\s+d[\s']+huez\b", "Alpe d'Huez", s, flags=re.I)
+    s = re.sub(r"\bl\s+alpe\s+du\s+grand\s+serre\b", "Alpe du Grand Serre", s, flags=re.I)
     s = re.sub(r"\bval\s+d[\s']+isere\b", "Val d'Isère", s, flags=re.I)
     s = re.sub(r"\bla\s+foux\s+d[\s']+allos\b", "La Foux d'Allos", s, flags=re.I)
     s = re.sub(r"\bles\s+portes\s+en\s+valgaudemar\b", "Les Portes-en-Valgaudemar", s, flags=re.I)
     s = re.sub(r"\ble\s+tour\s+balme\b", "Le Tour - Balme", s, flags=re.I)
+    s = re.sub(r"\bst\.?\s+sorlin\s+d[\s']+arves\b", "Saint-Sorlin-d'Arves", s, flags=re.I)
+    s = re.sub(r"\bst\.?\s+jean\s+d[\s']+arves\b", "Saint-Jean-d'Arves", s, flags=re.I)
+    s = re.sub(r"\bst\.?\s+christophe\s+en\s+oisans\b", "Saint-Christophe-en-Oisans", s, flags=re.I)
+    s = re.sub(r"\bst\.?\s+francois\s+long(?:champ)?\b", "Saint-François-Longchamp", s, flags=re.I)
+    s = re.sub(r"\bste\.?\s+foy\s+station\b", "Sainte-Foy-Tarentaise", s, flags=re.I)
+    s = re.sub(r"\bste\.?\s+marie\s+cuines\b", "Sainte-Marie-de-Cuines", s, flags=re.I)
+    s = re.sub(r"\bst\.?\s+paul\s+d[\s']+oueil\b", "Saint-Paul-d'Oueil", s, flags=re.I)
+    s = re.sub(r"\bbourg\s+st\.?\s+maurice\b", "Bourg-Saint-Maurice", s, flags=re.I)
+    s = re.sub(r"\bvillar\s+st\.?\s+pancrace\b", "Villar-Saint-Pancrace", s, flags=re.I)
+    s = re.sub(r"\bevian\b", "Évian", s, flags=re.I)
     s = re.sub(r"\bbellecote\b", "Bellecôte", s, flags=re.I)
     s = re.sub(r"\bles\s+ecrins\b", "Les Écrins", s, flags=re.I)
     s = re.sub(r"\borcieres\b", "Orcières", s, flags=re.I)
@@ -510,20 +525,57 @@ def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
     s = re.sub(r"\babries\b", "Abriès", s, flags=re.I)
     s = re.sub(r"\s+-s-\s*$", "", s, flags=re.I)
 
-    # Specifieke Duitse/Oostenrijkse schrijfwijzen en onderscheidende meetveldnamen behouden
+    # Specifieke Duitse/Oostenrijkse/Zwitserse schrijfwijzen, umlauts en onderscheidende namen
     s = re.sub(r"\bschmittenhoehe\s+schneemessfeld\b", "Schmittenhöhe (Schneemessfeld)", s, flags=re.I)
     s = re.sub(r"\bschmittenhoehe\b", "Schmittenhöhe", s, flags=re.I)
+    s = re.sub(r"\bzwoelferhorn/bergstation\s+sessellif\w*\b", "Zwölferhorn (Bergstation)", s, flags=re.I)
+    s = re.sub(r"\bturracherhoehe\b", "Turracherhöhe", s, flags=re.I)
+    s = re.sub(r"\bkanzelhoehe\b", "Kanzelhöhe", s, flags=re.I)
+    s = re.sub(r"\bmooshoehe\b", "Mooshöhe", s, flags=re.I)
+    s = re.sub(r"\bschroecken\b", "Schröcken", s, flags=re.I)
+    s = re.sub(r"\bkitzbuehel\b", "Kitzbühel", s, flags=re.I)
+    s = re.sub(r"\bbad\s+voeslau\b", "Bad Vöslau", s, flags=re.I)
+    s = re.sub(r"\bfuerstenfeld\b", "Fürstenfeld", s, flags=re.I)
+    s = re.sub(r"\bkoeflach\b", "Köflach", s, flags=re.I)
+    s = re.sub(r"\bschoenberg\b", "Schönberg", s, flags=re.I)
+    s = re.sub(r"\bgamskogelhuette\b", "Gamskogelhütte", s, flags=re.I)
+    s = re.sub(r"\bgruenau\b", "Grünau", s, flags=re.I)
+    s = re.sub(r"\bploecken\b", "Plöcken", s, flags=re.I)
+    s = re.sub(r"\bgadenstaett\b", "Gadenstätt", s, flags=re.I)
+    s = re.sub(r"\bhoersching\b", "Hörsching", s, flags=re.I)
+    s = re.sub(r"\bweisssee\b", "Weißsee", s, flags=re.I)
+    s = re.sub(r"\bst\.poelten\b", "St. Pölten", s, flags=re.I)
+    s = re.sub(r"\bklosters\s+kw\b", "Klosters", s, flags=re.I)
+    s = re.sub(r"\(\s*bhf\.?\s*\)", "(Bahnhof)", s, flags=re.I)
+    s = re.sub(r"\s*\(\d[\d.,]*\s*m\)\s*", " ", s, flags=re.I)
+    s = re.sub(r"^pn\s+dels\s+ports\b", "PN dels Ports", s, flags=re.I)
+
+    # Spatie en punt uniformeren bij St. (bijv. 'St.Moritz' -> 'St. Moritz', 'St.anton/Arlberg' -> 'St. Anton/Arlberg', 'St Veit' -> 'St. Veit')
+    s = re.sub(r"\bSt\.([A-Za-zÄÖÜäöüß])", lambda m: f"St. {m.group(1).upper()}", s)
+    s = re.sub(r"^St\s+([A-ZÄÖÜ])", r"St. \1", s)
+    s = re.sub(r"/St\s+([A-ZÄÖÜ])", r"/St. \1", s)
+
+    # Bron-, organisatie- en sensor-voorvoegsels verwijderen (bij naambotsing wordt korte tag tussen haakjes teruggezet)
+    s = re.sub(r"^(?:Wlv|Oebb|ÖBB|Basis|M4s)\s+", "", s, flags=re.I).strip()
 
     # Bron-/sensor-achtervoegsels verwijderen
-    s = re.sub(r"\s*\((?:MeteoSwiss|SLF|LWD|ARSO|DWD|ARPA|AINEVA|Autom\.?|Niv[oô]se|SATA)\)\s*$", "", s, flags=re.I)
-    s = re.sub(r"\s*(?:[-–/]\s*)?(?:Autom\.?|Niv[oô]se|Nivo|Auxi|Auto|Schneestation|Schneemessfeld)\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s*\((?:MeteoSwiss|SLF|LWD|WLV|ÖBB|ARSO|DWD|ARPA|AINEVA|Autom\.?|Automat|Hauptstation|Mobil|Meetveld|Niv[oô]se|SATA)\)\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s+Rtu\s+\d+(?:/\d+)?\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s+Scm\d+\s*$", "", s, flags=re.I)
+    s = re.sub(r"-Obs\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s+Hauptmessfeld\s*$", " (Hauptmessfeld)", s, flags=re.I)
+    s = re.sub(r"\s+Schnee\s+(\d+)\s*$", r" \1", s, flags=re.I)
+    s = re.sub(r"\s+Schnee\s+\(", " (", s, flags=re.I)
+    s = re.sub(r"\s*(?:[-–/]\s*)?(?:Autom\.?|Niv[oô]se|Nivo|Auxi|Auto|SAPC|LWD|Schneemessstation|Schneestation|Schneemessfeld|Windstation|Schnee)\s*$", "", s, flags=re.I)
+    # Zweedse SMHI-typecode ' D' en Franse ' Sa' (Station Automatique) achteraan verwijderen
+    s = re.sub(r"\s+(?:D|Sa)\s*$", "", s)
 
     # Opschonen per segment rond ' - ' (o.a. Zuid-Tirol dubbele en tweetalige namen)
     raw_parts = [p.strip() for p in re.split(r"\s+[-–]\s+", s) if p.strip()]
     cleaned_parts: List[str] = []
     for p in raw_parts:
-        p = re.sub(r"^(?:Eurac(?:\s+S\d+)?|Meteomont|LWD|SLF|IMIS|ARPA|ARSO|AINEVA|SHM[UÚ]|DWD|SMHI|FMI)\s+", "", p, flags=re.I).strip()
-        p = re.sub(r"\s*(?:Autom\.?|Niv[oô]se|Nivo)\s*$", "", p, flags=re.I).strip()
+        p = re.sub(r"^(?:Eurac(?:\s+S\d+)?|Meteomont|LWD|WLV|Oebb|ÖBB|Basis|M4s|SLF|IMIS|ARPA|ARSO|AINEVA|SHM[UÚ]|DWD|SMHI|FMI)\s+", "", p, flags=re.I).strip()
+        p = re.sub(r"\s*(?:Autom\.?|Niv[oô]se|Nivo|SAPC|LWD|Schneemessstation|Schneestation|Schnee)\s*$", "", p, flags=re.I).strip()
         if p:
             cleaned_parts.append(p)
 
@@ -552,6 +604,54 @@ def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
             dedup_parts = [p1]
 
     return " - ".join(dedup_parts) if dedup_parts else s
+
+
+def _extract_disambiguation_tag(raw_name: str, station_id: str, source: str = "") -> Optional[str]:
+    """Bepaalt een korte, leesbare toevoeging tussen haakjes wanneer twee stations dezelfde naam krijgen."""
+    raw = (raw_name or "").strip()
+    raw_l = raw.lower()
+    sid_l = (station_id or "").lower()
+    src_l = (source or "").lower()
+    if re.match(r"^wlv\b", raw_l) or sid_l.startswith("lwd-wlv-"):
+        return "WLV"
+    if re.match(r"^(?:oebb|öbb|basis)\b", raw_l) or sid_l.startswith(("lwd-oebb-", "lwd-basis-")):
+        return "ÖBB"
+    if re.search(r"\bsapc\b", raw_l):
+        return "SAPC"
+    if re.search(r"\bmeetveld\b", raw_l) or sid_l.startswith("slf-sp-"):
+        return "Meetveld"
+    if re.search(r"-obs\b", raw_l):
+        return "Obs"
+    if "tiroler wasserkraft" in src_l or "tiwag" in src_l:
+        return "TIWAG"
+    if "hd tirol" in src_l:
+        return "HD Tirol"
+    if re.search(r"\blwd\b", raw_l) or sid_l.endswith("_lwd"):
+        return "LWD"
+    return None
+
+
+def disambiguate_station_names(
+    stations_out: List[Dict[str, Any]],
+    raw_name_by_id: Dict[str, str],
+) -> None:
+    """Zet alleen bij naambotsingen een korte context-tag (zoals (WLV), (TIWAG), (SAPC), (ÖBB), (Meetveld)) achter de naam."""
+    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for st in stations_out:
+        key = (
+            str(st.get("country") or "").lower(),
+            re.sub(r"[^a-z0-9]+", "", str(st.get("name") or "").lower()),
+        )
+        groups.setdefault(key, []).append(st)
+
+    for _, items in groups.items():
+        if len(items) < 2:
+            continue
+        for st in items:
+            sid = str(st.get("id") or "")
+            tag = _extract_disambiguation_tag(raw_name_by_id.get(sid, ""), sid, str(st.get("source") or ""))
+            if tag and f"({tag.lower()})" not in str(st.get("name") or "").lower():
+                st["name"] = f"{st['name']} ({tag})"
 
 
 def format_station_name(raw_name: str) -> str:
@@ -1981,6 +2081,8 @@ def _match_duplicate_score(
     alt_b: int,
     base_b: str,
     grp_b: str,
+    depth_a: float = 0.0,
+    depth_b: float = 0.0,
 ) -> Optional[Tuple[int, float]]:
     """Geeft een match-score (tier, afstand_km) als twee stations hetzelfde fysieke meetpunt zijn, anders None."""
     d = haversine_km(lat_a, lng_a, lat_b, lng_b)
@@ -1994,6 +2096,12 @@ def _match_duplicate_score(
     # 1. Exact dezelfde meetlocatie (<= 50 m en <= 5 m hoogteverschil, of onbekende hoogte)
     if d <= 0.05 and (alt_d <= 5 or alt_unknown):
         return (0 if same_base else 1, d)
+
+    # Twee verschillende beheerders op > 50 m afstand met een groot sneeuwverschil (>= 40 cm)
+    # zijn duidelijk aparte fysieke meetvelden (bijv. Pitztaler Gletscher GeoSphere 120 cm vs TIWAG 256 cm,
+    # of Jamtalhütte LWD 109 cm vs HD Tirol 47 cm) — die behouden we allebei.
+    if not same_src and d > 0.05 and abs(depth_a - depth_b) >= 40.0:
+        return None
 
     # 2. Zelfde genormaliseerde stationsnaam binnen 2,5 km en <= 100 m hoogteverschil
     if same_base and (alt_d <= 100 or alt_unknown):
@@ -2050,14 +2158,14 @@ def deduplicate_export_rows(
     enriched.sort(key=lambda item: item[0], reverse=True)
     kept: List[Tuple[Any, ...]] = []
     for item in enriched:
-        _, _, lat, lng, alt, base_name, grp, _ = item
+        _, depth_cm, lat, lng, alt, base_name, grp, _ = item
         best_idx: Optional[int] = None
         best_score: Optional[Tuple[int, float]] = None
         for idx, rep in enumerate(kept):
-            _, _, r_lat, r_lng, r_alt, r_base, r_grp, _ = rep
+            _, r_depth, r_lat, r_lng, r_alt, r_base, r_grp, _ = rep
             if abs(lat - r_lat) > 0.03 or abs(lng - r_lng) > 0.045:
                 continue
-            score = _match_duplicate_score(lat, lng, alt, base_name, grp, r_lat, r_lng, r_alt, r_base, r_grp)
+            score = _match_duplicate_score(lat, lng, alt, base_name, grp, r_lat, r_lng, r_alt, r_base, r_grp, depth_cm, r_depth)
             if score is not None and (best_score is None or score < best_score):
                 best_score = score
                 best_idx = idx
@@ -6784,6 +6892,76 @@ def compute_recent_series(
     return points
 
 
+def classify_winter_completeness(
+    series: List[Optional[int]], labels: List[str]
+) -> Tuple[str, Optional[str]]:
+    """Bepaalt zuiver of een winterseizoen volledig of echt onvolledig is.
+
+    Houdt rekening met archieven (zoals GeoSphere Austria) die op sneeuwvrije dagen
+    in okt/nov of apr/mei geen meting (NULL) i.p.v. 0 cm opslaan: een volledig gemeten
+    sneeuwperiode zonder onderbrekingen is gewoon 'complete', ook zonder oktober/mei-rijen.
+    """
+    non_null = [i for i, v in enumerate(series) if v is not None]
+    if not non_null:
+        return "missing", "Geen data beschikbaar"
+
+    first, last = non_null[0], non_null[-1]
+    peak = max(series[i] for i in non_null if series[i] is not None)
+
+    # 1. Interne gaten tijdens een aanwezig sneeuwdek (nov–apr, idx 5..30).
+    snow_gap_weeks = 0
+    max_snow_gap = 0
+    i = max(first, 5)
+    end_check = min(last, 30)
+    while i <= end_check:
+        if series[i] is None:
+            j = i
+            while j <= end_check and series[j] is None:
+                j += 1
+            gap_len = j - i
+            left_v = series[i - 1] if i - 1 >= 0 else None
+            right_v = series[j] if j < len(series) else None
+            in_core = i <= 25 and (j - 1) >= 9  # overlapt met dec–mrt
+            is_real_gap = (
+                (left_v is not None and right_v is not None and left_v >= 20 and right_v >= 20)
+                or (in_core and ((left_v is not None and left_v >= 30) or (right_v is not None and right_v >= 30)))
+                or (gap_len >= 3 and ((left_v is not None and left_v >= 25) or (right_v is not None and right_v >= 25)))
+            )
+            if is_real_gap:
+                snow_gap_weeks += gap_len
+                if gap_len > max_snow_gap:
+                    max_snow_gap = gap_len
+            i = j
+        else:
+            i += 1
+
+    # 2. Afgekapt begin of einde midden in een flink sneeuwdek
+    start_val = series[first] or 0
+    end_val = series[last] or 0
+    truncated_start = (first >= 9 and start_val >= 35) or (first >= 12 and start_val >= 20)
+    truncated_end = (last <= 30 and end_val >= 45) or (last <= 24 and end_val >= 25)
+
+    # 3. Zeer dunne dekking in de kernwinter (dec–mrt, idx 9..25 = 17 weken) terwijl er wel sneeuw viel
+    core_present = sum(1 for k in range(9, 26) if series[k] is not None)
+    core_missing = 17 - core_present
+
+    reasons: List[str] = []
+    if max_snow_gap >= 2 or snow_gap_weeks >= 3:
+        reasons.append(f"{snow_gap_weeks} weken onderbroken")
+    if truncated_start:
+        reasons.append(f"start pas {labels[first]} ({start_val} cm)")
+    if truncated_end:
+        reasons.append(f"stopt al {labels[last]} ({end_val} cm)")
+    if not reasons and peak >= 30 and core_present <= 10:
+        reasons.append(f"{core_missing} kernwinterweken ontbreken")
+    elif not reasons and peak >= 20 and len(non_null) <= 4:
+        reasons.append(f"slechts {len(non_null)} metingen")
+
+    if reasons:
+        return "partial", " · ".join(reasons)
+    return "complete", None
+
+
 def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[str, Any]:
     rows = conn.execute(
         "SELECT obs_date, snow_depth_cm, origin FROM daily_history WHERE station_id = ? ORDER BY obs_date ASC",
@@ -6855,21 +7033,14 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
             missing_years.append(y)
             winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "sourceType": "none", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-"})
         else:
-            status = "complete" if winter_core_points >= 30 else "partial"
+            status, missing_info = classify_winter_completeness(series, SEASON_LABELS)
             src_type = "proxy" if proxy_points > own_points else "own"
             if src_type == "proxy":
                 proxy_years.append(y)
             else:
                 own_years.append(y)
-            if status == "complete":
-                complete_winter_count += 1
-            else:
-                partial_winter_count += 1
             peak = max(v for v in series if v is not None)
             peak_idx = series.index(peak)
-            missing_info = None if status == "complete" else f"{35 - winter_core_points} winterweken ontbreken"
-            if status == "partial":
-                partial_meta.append({"year": y, "label": missing_info, "gap": [0, 0]})
             winters_payload.append({
                 "year": y,
                 "label": label,
@@ -6940,6 +7111,18 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
                     "source": str(prow[4]),
                     "distanceKm": float(prow[5]),
                 }
+
+    active_winters = [
+        w for w in winters_payload
+        if w.get("data") and (own_count < 5 or w.get("sourceType") != "proxy")
+    ]
+    complete_winter_count = sum(1 for w in active_winters if w.get("status") == "complete")
+    partial_winter_count = sum(1 for w in active_winters if w.get("status") == "partial")
+    partial_meta = [
+        {"year": w["year"], "label": w.get("missingInfo"), "gap": [0, 0]}
+        for w in active_winters
+        if w.get("status") == "partial"
+    ]
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     (HISTORY_DIR / f"{station_id}.json").write_text(
@@ -7012,6 +7195,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     rows = deduplicate_export_rows(rows, hist_years_by_sid)
 
     stations_out: List[Dict[str, Any]] = []
+    raw_name_by_id: Dict[str, str] = {}
     source_counts: Dict[str, int] = {}
     country_counts: Dict[str, int] = {}
     stations_with_winters = 0
@@ -7064,6 +7248,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
             stations_with_winters += 1
 
         clean_name = format_station_name(name)
+        raw_name_by_id[sid] = str(name or "")
         clean_region = normalize_region(region, country, float(lat), float(lng))
         valley_town = match_valley_town(float(lat), float(lng))
         melt_active = melt24 <= -2 and temp_24h_max >= 1.0
@@ -7102,6 +7287,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "historyMeta": hist_meta,
             }
         )
+
+    disambiguate_station_names(stations_out, raw_name_by_id)
 
     payload = {
         "site": "snowdata.nl",
