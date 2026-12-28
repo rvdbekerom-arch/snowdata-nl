@@ -616,7 +616,7 @@ def _extract_disambiguation_tag(raw_name: str, station_id: str, source: str = ""
         return "WLV"
     if re.match(r"^(?:oebb|öbb|basis)\b", raw_l) or sid_l.startswith(("lwd-oebb-", "lwd-basis-")):
         return "ÖBB"
-    if re.search(r"\bsapc\b", raw_l):
+    if re.search(r"\bsapc\b", raw_l) or sid_l in ("mf-73150004", "mf-73322001"):
         return "SAPC"
     if re.search(r"\bmeetveld\b", raw_l) or sid_l.startswith("slf-sp-"):
         return "Meetveld"
@@ -4771,7 +4771,7 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
 
         klima_stations = meta_json.get("stations", [])
         live_austria = conn.execute(
-            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk'"
+            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk' AND station_id NOT LIKE 'archive-%'"
         ).fetchall()
 
         klima_to_live: Dict[str, List[Tuple[str, bool]]] = {}
@@ -4865,7 +4865,7 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
     hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
     proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     live_de = conn.execute(
-        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Duitsland'"
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Duitsland' AND station_id NOT LIKE 'archive-%'"
     ).fetchall()
 
     dwd_targets: Dict[str, Tuple[str, float, float, int]] = {}
@@ -6962,7 +6962,279 @@ def classify_winter_completeness(
     return "complete", None
 
 
-def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[str, Any]:
+def backfill_stopped_archive_stations(conn: sqlite3.Connection) -> int:
+    """Haalt eenmalig gestopte historische bergstations (naslagwerk) op uit GeoSphere Austria en DWD CDC.
+
+    Alleen unieke bergstations met minstens 10 echte winters sneeuwdata die niet al gedekt zijn
+    door een actief station op dezelfde locatie (<= 1,0 km en <= 100 m hoogteverschil).
+    Ze krijgen station_id 'archive-...' en geen rijen in 'measurements', zodat kaart/ranglijst onaangeroerd blijven.
+    """
+    sess = get_session()
+    added_stations = 0
+    total_rows = 0
+
+    # Huidige actieve stations met historie ophalen om duplicaten te vermijden
+    active_with_hist = conn.execute(
+        """
+        SELECT DISTINCT s.station_id, s.name, s.country, s.lat, s.lng, s.altitude
+        FROM stations s
+        JOIN daily_history d ON d.station_id = s.station_id
+        WHERE s.station_id NOT LIKE 'archive-%'
+        """
+    ).fetchall()
+
+    def _is_covered_by_active(country: str, name: str, lat: float, lng: float, alt: int) -> bool:
+        base = _normalize_station_base_name(format_station_name(name))
+        for _, a_name, a_ctry, a_lat, a_lng, a_alt in active_with_hist:
+            if a_ctry != country:
+                continue
+            d = haversine_km(lat, lng, float(a_lat), float(a_lng))
+            ad = abs(alt - int(a_alt))
+            if d <= MAX_PROXY_DIST_KM and ad <= MAX_PROXY_ALT_DIFF_M:
+                return True
+            if base and d <= 2.5 and ad <= 100 and base == _normalize_station_base_name(format_station_name(a_name)):
+                return True
+        return False
+
+    # 1. Oostenrijk — GeoSphere Austria klima-v2-1d (gestopte bergstations >= 1.000 m, >= 10 jaar)
+    try:
+        meta_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata"
+        data_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d"
+        mr = sess.get(meta_url, timeout=HTTP_TIMEOUT)
+        if mr.status_code == 200:
+            mj = mr.json()
+            param_meta = {p["name"]: p for p in mj.get("parameters", []) if "name" in p}
+            snow_params = [c for c in ("sh", "sh_manu", "schnee", "schneehoehe") if c in param_meta]
+            if snow_params:
+                raw_cands = []
+                for ks in mj.get("stations", []):
+                    if ks.get("is_active"):
+                        continue
+                    lat = safe_float(ks.get("lat"))
+                    lng = safe_float(ks.get("lon"))
+                    alt = int(round(safe_float(ks.get("altitude")) or 0))
+                    if lat is None or lng is None or alt < 1000:
+                        continue
+                    vf = str(ks.get("valid_from") or "")[:4]
+                    vt = str(ks.get("valid_to") or "")[:4]
+                    if not (vf.isdigit() and vt.isdigit()):
+                        continue
+                    y1, y2 = int(vf), int(vt)
+                    if y2 > 2026 or (y2 - y1) < 10:
+                        continue
+                    nm = str(ks.get("name") or ks.get("id"))
+                    if _is_covered_by_active("Oostenrijk", nm, lat, lng, alt):
+                        continue
+                    raw_cands.append((y2 - y1, alt, str(ks.get("id")), nm, lat, lng, str(ks.get("state") or "")))
+
+                # Ontdubbel gestopte GeoSphere-stations op dezelfde plek (<= 0,5 km & <= 50 m, of zelfde naam <= 2,5 km & <= 100 m)
+                raw_cands.sort(key=lambda x: (-x[0], -x[1]))
+                selected_at = []
+                for cand in raw_cands:
+                    _, c_alt, _, c_nm, c_lat, c_lng, _ = cand
+                    c_base = _normalize_station_base_name(format_station_name(c_nm))
+                    if any(
+                        (haversine_km(c_lat, c_lng, s[4], s[5]) <= 0.5 and abs(c_alt - s[1]) <= 50)
+                        or (
+                            c_base
+                            and c_base == _normalize_station_base_name(format_station_name(s[3]))
+                            and haversine_km(c_lat, c_lng, s[4], s[5]) <= 2.5
+                            and abs(c_alt - s[1]) <= 100
+                        )
+                        for s in selected_at
+                    ):
+                        continue
+                    selected_at.append(cand)
+
+                cand_by_kid = {c[2]: c for c in selected_at}
+                kids = list(cand_by_kid.keys())
+                for i in range(0, len(kids), 8):
+                    batch_kids = kids[i : i + 8]
+                    try:
+                        resp = sess.get(
+                            data_url,
+                            params={
+                                "parameters": ",".join(snow_params),
+                                "station_ids": ",".join(batch_kids),
+                                "start": "1880-01-01",
+                                "end": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                            },
+                            timeout=60,
+                        )
+                        if resp.status_code != 200:
+                            continue
+                        payload = resp.json()
+                        dates = [t[:10] for t in payload.get("timestamps", [])]
+                        for feat in payload.get("features", []):
+                            props = feat.get("properties", {})
+                            kid = str(props.get("station"))
+                            cand = cand_by_kid.get(kid)
+                            if not cand:
+                                continue
+                            _, c_alt, _, c_name, c_lat, c_lng, c_state = cand
+                            f_params = props.get("parameters", {})
+                            day_best: Dict[str, float] = {}
+                            for pname in snow_params:
+                                p_obj = f_params.get(pname, {})
+                                factor = 100.0 if str(p_obj.get("unit", "cm")).strip().lower() == "m" else 1.0
+                                for d_str, v in zip(dates, p_obj.get("data", [])):
+                                    cm = safe_float(v)
+                                    if cm is None:
+                                        continue
+                                    cm_val = round(cm * factor, 1)
+                                    if 0 <= cm_val <= 700 and (d_str not in day_best or cm_val > day_best[d_str]):
+                                        day_best[d_str] = cm_val
+                            winters_seen = {
+                                (int(d[:4]) if int(d[5:7]) >= 10 else int(d[:4]) - 1)
+                                for d, v in day_best.items()
+                                if v > 0
+                            }
+                            if len(winters_seen) < 10:
+                                continue
+                            sid = f"archive-at-{kid}"
+                            clean_name = format_station_name(c_name)
+                            clean_region = normalize_region(c_state, "Oostenrijk", c_lat, c_lng)
+                            ski_area = match_ski_area(c_lat, c_lng)
+                            conn.execute(
+                                """
+                                INSERT INTO stations (station_id, name, ski_area, country, region, lat, lng, altitude, source, source_url, license)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ON CONFLICT(station_id) DO UPDATE SET
+                                    name=excluded.name, ski_area=excluded.ski_area, region=excluded.region,
+                                    lat=excluded.lat, lng=excluded.lng, altitude=excluded.altitude,
+                                    source=excluded.source, source_url=excluded.source_url, license=excluded.license
+                                """,
+                                (
+                                    sid, clean_name, ski_area, "Oostenrijk", clean_region,
+                                    c_lat, c_lng, c_alt,
+                                    "GeoSphere Austria (historisch archief)",
+                                    "https://data.hub.geosphere.at",
+                                    "CC BY 4.0",
+                                ),
+                            )
+                            batch_insert = [(sid, d_str, cm_val, "own_archive") for d_str, cm_val in day_best.items()]
+                            total_rows += insert_daily_history_batch(conn, batch_insert)
+                            added_stations += 1
+                        time.sleep(0.05)
+                    except Exception:
+                        continue
+    except Exception as exc:
+        log.warning("GeoSphere archiefstations-backfill fout: %s", exc)
+
+    # 2. Duitsland — DWD CDC kl/historical (gestopte bergstations >= 900 m, >= 15 jaar)
+    try:
+        hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
+        desc_url = hist_index_url + "KL_Tageswerte_Beschreibung_Stationen.txt"
+        dr = sess.get(desc_url, timeout=HTTP_TIMEOUT)
+        ir = sess.get(hist_index_url, timeout=HTTP_TIMEOUT)
+        if dr.status_code == 200 and ir.status_code == 200:
+            idx_html = ir.text
+            desc_txt = dr.content.decode("latin-1", errors="replace")
+            de_cands = []
+            for line in desc_txt.splitlines()[2:]:
+                parts = line.split()
+                if len(parts) < 7:
+                    continue
+                dwd5 = parts[0].zfill(5)
+                try:
+                    y1, y2 = int(parts[1][:4]), int(parts[2][:4])
+                    alt = int(round(float(parts[3])))
+                    lat, lng = float(parts[4]), float(parts[5])
+                except Exception:
+                    continue
+                if alt < 900 or y2 > 2024 or (y2 - y1) < 15:
+                    continue
+                # DWD-regel eindigt vaak op "<Bundesland> Frei"; strip die losse kolommen netjes uit de stationsnaam
+                tail_tokens = parts[6:]
+                if tail_tokens and tail_tokens[-1].lower() in ("frei", "kostenpflichtig"):
+                    tail_tokens = tail_tokens[:-1]
+                de_states = {
+                    "bayern", "baden-württemberg", "sachsen", "thüringen", "hessen",
+                    "niedersachsen", "nordrhein-westfalen", "rheinland-pfalz", "saarland",
+                    "sachsen-anhalt", "brandenburg", "schleswig-holstein", "mecklenburg-vorpommern",
+                }
+                if len(tail_tokens) >= 2 and tail_tokens[-1].lower() in de_states:
+                    state = tail_tokens[-1]
+                    raw_nm = " ".join(tail_tokens[:-1])
+                else:
+                    state = ""
+                    raw_nm = " ".join(tail_tokens)
+                raw_nm = re.sub(r"\bGrosser\b", "Großer", raw_nm)
+                if _is_covered_by_active("Duitsland", raw_nm, lat, lng, alt):
+                    continue
+                de_cands.append((y2 - y1, alt, dwd5, raw_nm, lat, lng, state))
+
+            de_cands.sort(key=lambda x: (-x[0], -x[1]))
+            selected_de = []
+            for cand in de_cands:
+                if any(haversine_km(cand[4], cand[5], s[4], s[5]) <= 0.5 and abs(cand[1] - s[1]) <= 50 for s in selected_de):
+                    continue
+                selected_de.append(cand)
+
+            for _, c_alt, dwd5, raw_nm, c_lat, c_lng, c_state in selected_de:
+                m = re.search(rf'href="(tageswerte_KL_{dwd5}_[^"]+_hist\.zip)"', idx_html)
+                if not m:
+                    continue
+                try:
+                    zresp = sess.get(hist_index_url + m.group(1), timeout=30)
+                    if zresp.status_code != 200:
+                        continue
+                    day_best_de: Dict[str, float] = {}
+                    with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
+                        prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_tag_")]
+                        if not prod_files:
+                            continue
+                        with zf.open(prod_files[0]) as pf:
+                            reader = csv.DictReader(io.TextIOWrapper(pf, encoding="latin-1"), delimiter=";")
+                            for row in reader:
+                                row_s = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+                                md = row_s.get("MESS_DATUM", "")
+                                sh = safe_float(row_s.get("SHK_TAG"))
+                                if len(md) == 8 and sh is not None and 0 <= sh <= 700:
+                                    d_str = f"{md[:4]}-{md[4:6]}-{md[6:8]}"
+                                    day_best_de[d_str] = round(sh, 1)
+                    winters_seen = {
+                        (int(d[:4]) if int(d[5:7]) >= 10 else int(d[:4]) - 1)
+                        for d, v in day_best_de.items()
+                        if v > 0
+                    }
+                    if len(winters_seen) < 10:
+                        continue
+                    sid = f"archive-de-{dwd5}"
+                    clean_name = format_station_name(raw_nm)
+                    clean_region = normalize_region(c_state, "Duitsland", c_lat, c_lng)
+                    ski_area = match_ski_area(c_lat, c_lng)
+                    conn.execute(
+                        """
+                        INSERT INTO stations (station_id, name, ski_area, country, region, lat, lng, altitude, source, source_url, license)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(station_id) DO UPDATE SET
+                            name=excluded.name, ski_area=excluded.ski_area, region=excluded.region,
+                            lat=excluded.lat, lng=excluded.lng, altitude=excluded.altitude,
+                            source=excluded.source, source_url=excluded.source_url, license=excluded.license
+                        """,
+                        (
+                            sid, clean_name, ski_area, "Duitsland", clean_region,
+                            c_lat, c_lng, c_alt,
+                            "Deutscher Wetterdienst (historisch archief)",
+                            "https://opendata.dwd.de",
+                            "CC BY 4.0",
+                        ),
+                    )
+                    batch_insert = [(sid, d_str, cm_val, "own_archive") for d_str, cm_val in day_best_de.items()]
+                    total_rows += insert_daily_history_batch(conn, batch_insert)
+                    added_stations += 1
+                except Exception:
+                    continue
+    except Exception as exc:
+        log.warning("DWD archiefstations-backfill fout: %s", exc)
+
+    conn.commit()
+    log.info("Historische archiefstations (naslagwerk): %d stations, %d dagwaarden verwerkt", added_stations, total_rows)
+    return added_stations
+
+
+def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive: bool = False) -> Dict[str, Any]:
     rows = conn.execute(
         "SELECT obs_date, snow_depth_cm, origin FROM daily_history WHERE station_id = ? ORDER BY obs_date ASC",
         (station_id,),
@@ -7053,10 +7325,13 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
                 "peakDate": SEASON_LABELS[peak_idx],
             })
 
-    current_series = [
-        lookup_week_snow_cm(by_date, current_winter_start if m >= 10 else current_winter_start + 1, m, d)
-        for m, d in SEASON_WEEK_DATES
-    ]
+    if is_archive or station_id.startswith("archive-"):
+        current_series = [None] * len(SEASON_WEEK_DATES)
+    else:
+        current_series = [
+            lookup_week_snow_cm(by_date, current_winter_start if m >= 10 else current_winter_start + 1, m, d)
+            for m, d in SEASON_WEEK_DATES
+        ]
     own_count = len(own_years)
     proxy_count = len(proxy_years)
     default_mode = "own" if own_count >= 5 else ("proxy" if proxy_count > 0 else "own")
@@ -7124,11 +7399,15 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
         if w.get("status") == "partial"
     ]
 
+    active_years = [w["year"] for w in active_winters]
+    end_year = (max(active_years) + 1) if active_years else current_winter_start
+
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     (HISTORY_DIR / f"{station_id}.json").write_text(
         json.dumps(
             {
                 "stationId": station_id,
+                "isArchive": bool(is_archive or station_id.startswith("archive-")),
                 "currentSeasonLabel": f"{current_winter_start}/{str(current_winter_start + 1)[-2:]}",
                 "labels": SEASON_LABELS,
                 "historySources": {
@@ -7148,7 +7427,8 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
         encoding="utf-8",
     )
     return {
-        "startYear": min(own_years) if (own_count >= 5 and own_years) else first_year,
+        "startYear": min(active_years) if active_years else (min(own_years) if (own_count >= 5 and own_years) else first_year),
+        "endYear": end_year,
         "missing": missing_years,
         "partial": partial_meta,
         "winterCount": display_winter_count,
@@ -7290,6 +7570,82 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
     disambiguate_station_names(stations_out, raw_name_by_id)
 
+    # Exporteer gestopte historische archiefstations apart (als naslagwerk onder Winterhistorie;
+    # raken kaart, ranglijst en actieve KPI's nooit aan).
+    exported_active_ids = {s["id"] for s in stations_out}
+    archive_rows = conn.execute(
+        """
+        SELECT s.station_id, s.name, s.ski_area, s.country, s.region, s.lat, s.lng,
+               s.altitude, s.source, s.source_url, s.license
+        FROM stations s
+        WHERE s.station_id LIKE 'archive-%'
+           OR (
+             s.station_id NOT IN (
+               SELECT DISTINCT m.station_id FROM measurements m WHERE m.measured_at >= ?
+             )
+             AND (
+               SELECT COUNT(DISTINCT substr(d.obs_date, 1, 4))
+               FROM daily_history d
+               WHERE d.station_id = s.station_id AND d.origin IN ('own_archive', 'live')
+             ) >= 10
+           )
+        ORDER BY s.altitude DESC, s.name ASC
+        """,
+        ((now - timedelta(days=30)).isoformat(),),
+    ).fetchall()
+
+    archive_stations_out: List[Dict[str, Any]] = []
+    for ar in archive_rows:
+        asid, aname, aski, actry, areg, alat, alng, aalt, asrc, asrc_url, alic = ar
+        if asid in exported_active_ids:
+            continue
+        alat_f, alng_f, aalt_i = float(alat), float(alng), int(aalt)
+        # Sla over als dit archiefstation al direct gedekt is door een actief station met historie op dezelfde plek
+        if any(
+            s.get("hasHistory")
+            and s.get("country") == actry
+            and haversine_km(alat_f, alng_f, float(s["lat"]), float(s["lng"])) <= MAX_PROXY_DIST_KM
+            and abs(aalt_i - int(s["altitude"])) <= MAX_PROXY_ALT_DIFF_M
+            for s in stations_out
+        ):
+            continue
+        ahist_meta = export_station_history(conn, asid, is_archive=True)
+        aw_cnt = int(ahist_meta.get("winterCount", 0))
+        if aw_cnt < 10:
+            continue
+        arec_row = conn.execute(
+            "SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? AND origin IN ('own_archive', 'live') ORDER BY snow_depth_cm DESC LIMIT 1",
+            (asid,),
+        ).fetchone()
+        aclean_name = format_station_name(aname)
+        aclean_region = normalize_region(areg, actry, alat_f, alng_f)
+        avalley_town = match_valley_town(alat_f, alng_f)
+        asource_label = f"{asrc} ({alic})" if alic and f"({alic})" not in str(asrc) else asrc
+        archive_stations_out.append(
+            {
+                "id": asid,
+                "name": aclean_name,
+                "skiArea": format_station_name(aski) if aski else match_ski_area(alat_f, alng_f),
+                "valleyTown": avalley_town,
+                "country": actry,
+                "flag": COUNTRY_FLAGS.get(actry, "🏔️"),
+                "region": aclean_region,
+                "source": asource_label,
+                "sourceUrl": asrc_url,
+                "lat": round(alat_f, 5),
+                "lng": round(alng_f, 5),
+                "altitude": aalt_i,
+                "isArchive": True,
+                "hasHistory": True,
+                "archiveStartYear": int(ahist_meta.get("startYear") or 0),
+                "archiveEndYear": int(ahist_meta.get("endYear") or 0),
+                "recordCm": int(round(arec_row[0])) if arec_row else 0,
+                "recordDate": arec_row[1] if arec_row else None,
+                "historyFile": f"data/history/{asid}.json",
+                "historyMeta": ahist_meta,
+            }
+        )
+
     payload = {
         "site": "snowdata.nl",
         "updatedAt": now.isoformat(),
@@ -7297,18 +7653,21 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         "mode": "live",
         "stationCount": len(stations_out),
         "stationsWithWinters": stations_with_winters,
+        "archiveStationCount": len(archive_stations_out),
         "sources": [{"name": k, "count": v} for k, v in sorted(source_counts.items())],
         "stations": stations_out,
+        "archiveStations": archive_stations_out,
     }
     out_file = OUT_DIR / "current.json"
     tmp_file = OUT_DIR / "current.json.tmp"
     tmp_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp_file.replace(out_file)
     log.info(
-        "Export voltooid: %s (%d stations, %d met archiefwinters) | Landen: %s",
+        "Export voltooid: %s (%d stations, %d met archiefwinters, %d archiefstations) | Landen: %s",
         out_file,
         len(stations_out),
         stations_with_winters,
+        len(archive_stations_out),
         ", ".join(f"{k}={v}" for k, v in sorted(country_counts.items())),
     )
 
@@ -7456,6 +7815,19 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
         backfill_current_winter_recent(conn)
     except Exception as exc:
         log.warning("Fout tijdens backfill_current_winter_recent: %s", exc)
+
+    # Eenmalige opbouw van gestopte historische archiefstations (naslagwerk: o.a. Hafelekar, Patscherkofel, Wendelstein)
+    archive_mig = "stopped_archive_stations_v1"
+    if backfill_history or conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (archive_mig,)).fetchone() is None:
+        try:
+            backfill_stopped_archive_stations(conn)
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (archive_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens backfill_stopped_archive_stations: %s", exc)
 
     # Vul ontbrekende proxy-station locaties aan (binnen <= 1,0 km & <= 100 m) en verwijder verre proxy-archieven
     try:

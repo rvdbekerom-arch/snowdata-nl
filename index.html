@@ -40,6 +40,8 @@
     .snow-map-tooltip { font-size: 12px; padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); }
     .dark .leaflet-tooltip { background: #0f172a; color: #f1f5f9; border-color: #334155; }
     .dark .leaflet-tooltip-top:before { border-top-color: #0f172a; }
+    #histStationMiniMap .leaflet-control-zoom { margin: 6px; border: 1px solid rgba(148, 163, 184, 0.45); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14); }
+    #histStationMiniMap .leaflet-control-zoom a { width: 22px; height: 22px; line-height: 20px; font-size: 13px; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased transition-colors duration-200">
@@ -320,31 +322,44 @@
         </div>
       </div>
 
-      <!-- Stationskop met duidelijke winterhistorie-badge & uniforme metadata -->
-      <div class="flex flex-col md:flex-row md:items-start justify-between gap-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 p-4">
-        <div class="min-w-0 space-y-1.5">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 id="histStationTitle" class="text-lg font-extrabold text-slate-900 dark:text-slate-100">--</h3>
-            <span id="histNowVal" class="text-xl font-extrabold text-sky-600 dark:text-sky-400 whitespace-nowrap">-- cm</span>
-            <span id="histNew24Pill" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300"></span>
-            <span id="histMeltBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300"></span>
-            <span id="histArchiveStatusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">--</span>
+      <!-- Stationskop met duidelijke winterhistorie-badge, uniforme metadata & klein plaatsbepalingskaartje -->
+      <div class="flex flex-col md:flex-row md:items-stretch justify-between gap-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 p-4">
+        <div class="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="histStationTitle" class="text-lg font-extrabold text-slate-900 dark:text-slate-100">--</h3>
+              <span id="histNowVal" class="text-xl font-extrabold text-sky-600 dark:text-sky-400 whitespace-nowrap">-- cm</span>
+              <span id="histNew24Pill" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300"></span>
+              <span id="histMeltBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300"></span>
+              <span id="histArchiveStoppedBadge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/90 text-slate-700 dark:bg-slate-700 dark:text-slate-200">📚 Archief</span>
+              <span id="histArchiveStatusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold">--</span>
+            </div>
+            <p id="histMetaLine" class="text-xs text-slate-500 dark:text-slate-400">--</p>
+            <div id="histMetaChips" class="flex flex-wrap items-center gap-1.5 pt-0.5"></div>
           </div>
-          <p id="histMetaLine" class="text-xs text-slate-500 dark:text-slate-400">--</p>
-          <div id="histMetaChips" class="flex flex-wrap items-center gap-1.5 pt-0.5"></div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="histTrendOpenModalBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition shadow-xs">
+              <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
+              Tabel &amp; details
+            </button>
+          </div>
         </div>
 
-        <button id="histTrendOpenModalBtn" type="button" class="self-start shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition shadow-xs">
-          <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/></svg>
-          Tabel &amp; details
-        </button>
+        <!-- Klein interactief plaatsbepalingskaartje -->
+        <div id="histStationMiniMapWrap" class="relative w-full md:w-72 lg:w-80 h-36 md:h-auto md:min-h-[124px] shrink-0 rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-900">
+          <div id="histStationMiniMap" class="w-full h-full"></div>
+          <button id="histMiniMapFocusBtn" type="button" title="Bekijk dit meetpunt op de grote sneeuwkaart" class="hidden absolute bottom-1.5 right-1.5 z-[400] px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-300 shadow-xs transition">
+            Grote kaart ↗
+          </button>
+        </div>
       </div>
 
       <!-- TWEE GRAFIEKEN NAAST ELKAAR: LINKS ACTUEEL VERLOOP, RECHTS WINTERHISTORIE -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
 
         <!-- LINKERKAART: SNEEUWHOOGTE PER METING (24u / 48u / 72u / 7d) -->
-        <div class="lg:col-span-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 flex flex-col justify-between gap-3">
+        <div id="histLiveCard" class="lg:col-span-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 flex flex-col justify-between gap-3">
           <div class="space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -370,7 +385,7 @@
         </div>
 
         <!-- RECHTERKAART: WINTERHISTORIE -->
-        <div class="lg:col-span-7 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 flex flex-col justify-between gap-3">
+        <div id="histWinterCard" class="lg:col-span-7 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 p-4 flex flex-col justify-between gap-3">
           <div class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
@@ -426,7 +441,7 @@
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400">
-                <span class="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-400">
+                <span id="legendCurrentItem" class="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-400">
                   <span class="w-4 h-1 rounded bg-sky-500"></span> <span id="legendCurrentLabel">Huidig</span>
                 </span>
                 <span class="inline-flex items-center gap-1.5">
@@ -457,6 +472,8 @@
               <div id="winterTilesPartialLegend" class="hidden text-[11px] text-amber-700 dark:text-amber-300"></div>
               <div id="winterTilesGrid" class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto"></div>
             </div>
+
+            <div id="histNearbyArchiveLink" class="hidden pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1"></div>
           </div>
 
           <!-- Duidelijke melding wanneer geen winterhistorie beschikbaar is + nabije alternatieven -->
@@ -590,7 +607,7 @@
       '12 aug','19 aug','26 aug','2 sep','9 sep','16 sep','23 sep'
     ];
     const MONTH_FIRST_IDX = { 0: 0, 5: 1, 9: 2, 14: 3, 18: 4, 22: 5, 26: 6, 31: 7, 35: 8, 39: 9, 44: 10, 48: 11 };
-    const MONTH_FIRST_LABELS = ['1 okt','1 nov','1 dec','1 jan','1 feb','1 mrt','1 apr','1 mei','1 jun','1 jul','1 aug','1 sep'];
+    const MONTH_FIRST_LABELS = ['Okt','Nov','Dec','Jan','Feb','Mrt','Apr','Mei','Jun','Jul','Aug','Sep'];
     const SNOW_MONTHS = [
       {key:0,short:'Okt',startIdx:0,endIdx:4},{key:1,short:'Nov',startIdx:5,endIdx:8},{key:2,short:'Dec',startIdx:9,endIdx:13},
       {key:3,short:'Jan',startIdx:14,endIdx:17},{key:4,short:'Feb',startIdx:18,endIdx:21},{key:5,short:'Mrt',startIdx:22,endIdx:25},
@@ -737,6 +754,7 @@
     ];
 
     let STATIONS = [...DEMO_STATIONS];
+    let ARCHIVE_STATIONS = [];
     const HISTORY_CACHE = new Map();
     const MAP_MARKERS_BY_ID = new Map();
     const nowSeason = (() => { const d = new Date(); const y = d.getMonth() >= 9 ? d.getFullYear() : d.getFullYear() - 1; return { y, label: `${y}/${String(y+1).slice(-2)}` }; })();
@@ -786,7 +804,7 @@
       seriesRange: '7d',
       modalSeriesRange: '7d',
       modalStationId: 'at-sonnblick',
-      yearRange: '30',
+      yearRange: 'all',
       periodStartMonth: 0,
       periodEndMonth: 11,
       highlightedYear: null,
@@ -796,6 +814,7 @@
     };
 
     let mapInstance=null, mapTileLayer=null, markersLayer=null;
+    let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapMarkerLayer=null, histMiniMapTileTheme=null;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let trendDepthChartInstance=null, trendDeltaChartInstance=null;
     let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
@@ -1017,6 +1036,22 @@
       }
     }
 
+    function isArchiveStation(st) {
+      return Boolean(st && st.isArchive);
+    }
+
+    function getArchiveSpanText(st) {
+      if (!st) return '';
+      const y1 = Number(st.archiveStartYear || st.historyMeta?.startYear || 0);
+      const y2 = Number(st.archiveEndYear || st.historyMeta?.endYear || 0);
+      if (y1 && y2 && y2 >= y1) return `${y1}–${y2}`;
+      return y1 ? `vanaf ${y1}` : '';
+    }
+
+    function findHistoryStationById(id) {
+      return STATIONS.find(s => s.id === id) || ARCHIVE_STATIONS.find(s => s.id === id) || null;
+    }
+
     function renderStationMetaChipsHtml(st) {
       const chipBase = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] border border-slate-200/90 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300';
       const chips = [];
@@ -1024,7 +1059,12 @@
         const recDate = formatRecordDateNl(st.recordDate);
         chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Record</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${st.recordCm} cm</strong>${recDate ? `<span class="text-slate-400 dark:text-slate-500">(${escapeHtml(recDate)})</span>` : ''}</span>`);
       }
-      chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Meting</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(formatMeasuredAt(st.measuredAt))}</strong></span>`);
+      if (isArchiveStation(st)) {
+        const spanTxt = getArchiveSpanText(st);
+        chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Periode</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(spanTxt || 'Historisch')}</strong><span class="text-slate-400 dark:text-slate-500">(gestopt)</span></span>`);
+      } else {
+        chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Meting</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(formatMeasuredAt(st.measuredAt))}</strong></span>`);
+      }
       const srcInfo = formatSourceDisplay(st.source);
       if (st.sourceUrl) {
         chips.push(`<a href="${escapeHtml(st.sourceUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(srcInfo.full)}" class="${chipBase} hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition"><span class="text-slate-400 dark:text-slate-500">Bron</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(srcInfo.short)}</strong><span class="text-[10px] opacity-60">↗</span></a>`);
@@ -1048,6 +1088,7 @@
         const p = await r.json();
         if (!p?.stations?.length) return;
         STATIONS = p.stations;
+        ARCHIVE_STATIONS = Array.isArray(p.archiveStations) ? p.archiveStations : [];
         state.liveMode = true;
         if (p.currentSeasonLabel) state.currentSeasonLabel = p.currentSeasonLabel;
         dataModeBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
@@ -1125,16 +1166,39 @@
       searchSuggestions.classList.remove('hidden');
     }
 
+    function getHistorySearchMatches(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const all = [...STATIONS, ...ARCHIVE_STATIONS];
+      const matches = all.filter(st => `${st.name} ${st.valleyTown||''} ${st.skiArea||''} ${st.region||''} ${st.country}`.toLowerCase().includes(q));
+      return matches.sort((a, b) => {
+        const aStart = (a.name || '').toLowerCase().startsWith(q) ? 1 : 0;
+        const bStart = (b.name || '').toLowerCase().startsWith(q) ? 1 : 0;
+        if (bStart !== aStart) return bStart - aStart;
+        const aArch = isArchiveStation(a) ? 1 : 0;
+        const bArch = isArchiveStation(b) ? 1 : 0;
+        if (aArch !== bArch) return aArch - bArch;
+        return getWinterCount(b) - getWinterCount(a) || (b.snowDepth || 0) - (a.snowDepth || 0);
+      }).slice(0, 10);
+    }
+
     function renderHistorySearchSuggestions() {
       const q = historySearchInput.value.trim();
       clearHistorySearchBtn.classList.toggle('hidden', !q);
       if (!q) { historySearchSuggestions.classList.add('hidden'); return; }
-      const matches = getSearchMatches(q);
+      const matches = getHistorySearchMatches(q);
       historySearchSuggestions.innerHTML = matches.length
         ? matches.map(st => {
           const wCnt = getWinterCount(st);
-          const histTxt = wCnt > 0 ? `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">${wCnt} winters</span>` : `<span class="text-slate-400">geen winterarchief</span>`;
-          return `<button type="button" onclick="window.pickHistorySearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude.toLocaleString('nl-NL')} m · ${histTxt}</div></div><div class="text-xs font-extrabold text-sky-600 shrink-0">${st.snowDepth} cm</div></button>`;
+          const isArch = isArchiveStation(st);
+          const spanTxt = isArch ? getArchiveSpanText(st) : '';
+          const histTxt = isArch
+            ? `<span class="text-slate-500 dark:text-slate-400 font-medium">${wCnt} winters (${escapeHtml(spanTxt)})</span>`
+            : (wCnt > 0 ? `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">${wCnt} winters</span>` : `<span class="text-slate-400">geen winterarchief</span>`);
+          const rightBadge = isArch
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 shrink-0">Archief</span>`
+            : `<div class="text-xs font-extrabold text-sky-600 shrink-0">${st.snowDepth} cm</div>`;
+          return `<button type="button" onclick="window.pickHistorySearchSuggestion('${st.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(formatSubtitleLocation(st))} · ${st.altitude.toLocaleString('nl-NL')} m · ${histTxt}</div></div>${rightBadge}</button>`;
         }).join('')
         : '<div class="px-3.5 py-2.5 text-xs text-slate-500">Geen meetpunten gevonden</div>';
       historySearchSuggestions.classList.remove('hidden');
@@ -1158,7 +1222,7 @@
     };
 
     window.pickHistorySearchSuggestion = function(id) {
-      const st = STATIONS.find(s => s.id === id);
+      const st = findHistoryStationById(id);
       if (!st) return;
       historySearchInput.value = formatStationDisplay(st);
       clearHistorySearchBtn.classList.remove('hidden');
@@ -1679,29 +1743,53 @@
 
     function formatHistoryOptionLabel(s) {
       const wCount = Number(s.historyMeta?.winterCount || 0);
+      if (isArchiveStation(s)) {
+        const spanTxt = getArchiveSpanText(s);
+        return `${formatStationDisplay(s)} · ${s.altitude.toLocaleString('nl-NL')} m (${wCount}w · archief${spanTxt ? ' ' + spanTxt : ''})`;
+      }
       return `${formatStationDisplay(s)} · ${s.altitude.toLocaleString('nl-NL')} m (${wCount > 0 ? wCount + 'w' : 'actueel'})`;
     }
 
     function populateHistorySelectors(preserveSelectedStation = false) {
       const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
-      historyArchiveCountBadge.textContent = `${withHist.length} stations met winterarchief`;
+      const archSorted = ARCHIVE_STATIONS.slice().sort(sortHistoryStations);
+      historyArchiveCountBadge.textContent = archSorted.length
+        ? `${withHist.length} actief · ${archSorted.length} historisch archief`
+        : `${withHist.length} stations met winterarchief`;
       const pool = withHist.length ? withHist : STATIONS.slice().sort(sortHistoryStations);
-      const countries = [...new Set(pool.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.historyCountry !== 'all' && !countries.includes(state.historyCountry)) state.historyCountry = 'all';
+      const countries = [...new Set([...pool.map(s => s.country), ...archSorted.map(s => s.country)])].sort((a,b)=>a.localeCompare(b,'nl'));
+      if (state.historyCountry !== 'all' && state.historyCountry !== '__archive__' && !countries.includes(state.historyCountry)) {
+        state.historyCountry = 'all';
+      }
 
+      const archOpt = archSorted.length ? `<option value="__archive__">📚 Alleen archiefstations (${archSorted.length})</option>` : '';
       historyCountrySelect.innerHTML = `<option value="all">Alle landen (${pool.length})</option>` + countries.map(c => {
-        const fl = pool.find(s => s.country === c)?.flag || '';
-        return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)} (${pool.filter(s=>s.country===c).length})</option>`;
-      }).join('');
+        const fl = (pool.find(s => s.country === c) || archSorted.find(s => s.country === c))?.flag || '';
+        const cnt = pool.filter(s => s.country === c).length;
+        return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)} (${cnt})</option>`;
+      }).join('') + archOpt;
       historyCountrySelect.value = state.historyCountry;
 
-      const matches = pool.filter(s => state.historyCountry==='all' || s.country===state.historyCountry).sort(sortHistoryStations);
-      const selectedSt = STATIONS.find(s => s.id === state.historyStationId);
-      let opts = matches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
-      if (preserveSelectedStation && selectedSt && !matches.some(s => s.id === selectedSt.id)) {
+      const activeMatches = state.historyCountry === '__archive__'
+        ? []
+        : pool.filter(s => state.historyCountry === 'all' || s.country === state.historyCountry).sort(sortHistoryStations);
+      const archiveMatches = state.historyCountry === '__archive__'
+        ? archSorted
+        : archSorted.filter(s => state.historyCountry === 'all' || s.country === state.historyCountry);
+
+      const allVisible = [...activeMatches, ...archiveMatches];
+      const selectedSt = findHistoryStationById(state.historyStationId);
+      let opts = activeMatches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
+      if (archiveMatches.length) {
+        const archOptsHtml = archiveMatches.map(s => `<option value="${s.id}">${escapeHtml(formatHistoryOptionLabel(s))}</option>`).join('');
+        opts += state.historyCountry === '__archive__'
+          ? archOptsHtml
+          : `<optgroup label="Historische archiefstations (gestopt)">${archOptsHtml}</optgroup>`;
+      }
+      if (preserveSelectedStation && selectedSt && !allVisible.some(s => s.id === selectedSt.id)) {
         opts = `<option value="${selectedSt.id}">${escapeHtml(formatHistoryOptionLabel(selectedSt))}</option>` + opts;
-      } else if (matches.length && !matches.some(s => s.id === state.historyStationId)) {
-        state.historyStationId = matches[0].id;
+      } else if (allVisible.length && !allVisible.some(s => s.id === state.historyStationId)) {
+        state.historyStationId = allVisible[0].id;
       }
       historyStationSelect.innerHTML = opts || '<option value="">Geen meetpunten</option>';
       historyStationSelect.value = state.historyStationId;
@@ -1874,14 +1962,14 @@
     }
 
     function renderNearbyArchiveAlternatives(st) {
-      const pool = STATIONS
+      const pool = [...STATIONS, ...ARCHIVE_STATIONS]
         .filter(s => s.id !== st.id && hasStationHistory(s))
         .map(s => {
           const dist = haversineKm(st.lat, st.lng, s.lat, s.lng);
           const altDiff = Math.abs((s.altitude || 0) - (st.altitude || 0));
           const wCount = getWinterCount(s);
           // Geef voorkeur aan stations met een echt meerjarig archief (>= 10 winters) én vergelijkbare hoogte
-          const score = dist + altDiff / 220 + (wCount < 10 ? 25 : 0);
+          const score = dist + altDiff / 220 + (wCount < 10 ? 25 : 0) + (isArchiveStation(s) ? 1.5 : 0);
           return { st: s, dist, altDiff, wCount, score };
         })
         .filter(x => x.dist <= 60)
@@ -1898,13 +1986,85 @@
           const distTxt = dist < 1 ? `${Math.round(dist * 1000)} m` : `${Math.round(dist)} km`;
           const dAlt = (alt.altitude || 0) - (st.altitude || 0);
           const dAltTxt = Math.abs(dAlt) >= 20 ? ` · ${dAlt > 0 ? '+' : ''}${dAlt} m` : '';
-          return `<button type="button" onclick="window.selectStationForHistory('${alt.id}', false)" class="w-full text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-sky-400 transition flex items-center justify-between gap-2 text-xs"><span class="font-semibold truncate">${alt.flag} ${escapeHtml(formatStationDisplay(alt))} <span class="font-normal text-slate-400">(${alt.altitude.toLocaleString('nl-NL')} m${dAltTxt} · ${distTxt})</span></span><span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400">${getWinterCount(alt)}w →</span></button>`;
+          const archTag = isArchiveStation(alt) ? ` <span class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300">Archief ${escapeHtml(getArchiveSpanText(alt))}</span>` : '';
+          return `<button type="button" onclick="window.selectStationForHistory('${alt.id}', false)" class="w-full text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-sky-400 transition flex items-center justify-between gap-2 text-xs"><span class="font-semibold truncate">${alt.flag} ${escapeHtml(formatStationDisplay(alt))}${archTag} <span class="font-normal text-slate-400">(${alt.altitude.toLocaleString('nl-NL')} m${dAltTxt} · ${distTxt})</span></span><span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400">${getWinterCount(alt)}w →</span></button>`;
         }).join('');
     }
 
+    function renderHistoryMiniMap(st) {
+      if (typeof L === 'undefined' || !st || typeof st.lat !== 'number' || typeof st.lng !== 'number') {
+        histStationMiniMapWrap.classList.add('hidden');
+        return;
+      }
+      histStationMiniMapWrap.classList.remove('hidden');
+      const isArch = isArchiveStation(st);
+      histMiniMapFocusBtn.classList.toggle('hidden', isArch);
+      if (!isArch) {
+        histMiniMapFocusBtn.onclick = () => {
+          kaart.scrollIntoView({ behavior: 'smooth' });
+          if (mapInstance) {
+            setTimeout(() => {
+              mapInstance.flyTo([st.lat, st.lng], 11, { duration: 0.65 });
+              const m = MAP_MARKERS_BY_ID.get(st.id);
+              if (m) setTimeout(() => m.openPopup(), 350);
+            }, 200);
+          }
+        };
+      }
+
+      if (!histMiniMapInstance) {
+        histMiniMapInstance = L.map('histStationMiniMap', {
+          zoomControl: true,
+          attributionControl: false,
+          scrollWheelZoom: false,
+          maxZoom: 16,
+          minZoom: 6,
+        });
+        histMiniMapMarkerLayer = L.layerGroup().addTo(histMiniMapInstance);
+      }
+
+      const targetTheme = state.darkMode ? 'dark' : 'light';
+      if (histMiniMapTileTheme !== targetTheme) {
+        if (histMiniMapTileLayer) histMiniMapInstance.removeLayer(histMiniMapTileLayer);
+        const url = state.darkMode
+          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+          : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+        histMiniMapTileLayer = L.tileLayer(url, { maxZoom: 16 }).addTo(histMiniMapInstance);
+        histMiniMapTileTheme = targetTheme;
+      }
+
+      histMiniMapMarkerLayer.clearLayers();
+      const pinColor = isArch ? '#64748b' : '#0284c7';
+      const pinFill = isArch ? '#94a3b8' : '#38bdf8';
+      L.circleMarker([st.lat, st.lng], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: pinColor,
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `<strong>${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude.toLocaleString('nl-NL')} m)`,
+          { direction: 'top', offset: [0, -8], className: 'snow-map-tooltip' }
+        )
+        .addTo(histMiniMapMarkerLayer);
+      L.circleMarker([st.lat, st.lng], {
+        radius: 13,
+        color: pinFill,
+        weight: 1.5,
+        fillColor: pinFill,
+        fillOpacity: 0.22,
+        interactive: false,
+      }).addTo(histMiniMapMarkerLayer);
+
+      histMiniMapInstance.setView([st.lat, st.lng], 11, { animate: false });
+      setTimeout(() => { if (histMiniMapInstance) histMiniMapInstance.invalidateSize(); }, 60);
+    }
+
     async function renderHistorySection() {
-      const st = STATIONS.find(s => s.id === state.historyStationId) || STATIONS[0];
+      const st = findHistoryStationById(state.historyStationId) || STATIONS[0] || ARCHIVE_STATIONS[0];
       if (!st) return;
+      const isArch = isArchiveStation(st);
 
       document.querySelectorAll('.year-range-btn').forEach(b => setBlue(b, b.dataset.yearrange === state.yearRange));
       const isFullYear = state.periodStartMonth===0 && state.periodEndMonth===11;
@@ -1914,22 +2074,45 @@
 
       histStationTitle.textContent = `${st.flag} ${formatStationDisplay(st)}`;
       winterHistChartTitle.textContent = `Winterhistorie (cm) · ${formatStationDisplay(st)} (${st.altitude.toLocaleString('nl-NL')} m)`;
-      histNowVal.textContent = `${st.snowDepth} cm`;
-      const n24 = Number(st.new24h || 0);
-      histNew24Pill.textContent = `+${n24} cm (24u)`;
-      histNew24Pill.classList.toggle('hidden', n24 <= 0);
-      const melt = isMeltActive(st);
-      histMeltBadge.textContent = `Dooi (${st.melt24h || 0} cm)`;
-      histMeltBadge.classList.toggle('hidden', !melt);
+
+      // Wissel rustig tussen actief station (2 kaarten) en historisch archiefstation (volle breedte)
+      histNowVal.classList.toggle('hidden', isArch);
+      histTrendOpenModalBtn.classList.toggle('hidden', isArch);
+      histArchiveStoppedBadge.classList.toggle('hidden', !isArch);
+      histLiveCard.classList.toggle('hidden', isArch);
+      histWinterCard.classList.toggle('lg:col-span-7', !isArch);
+      histWinterCard.classList.toggle('lg:col-span-12', isArch);
+      legendCurrentItem.classList.toggle('hidden', isArch);
+
+      if (isArch) {
+        const spanTxt = getArchiveSpanText(st);
+        histArchiveStoppedBadge.textContent = `📚 Historisch archief${spanTxt ? ' · ' + spanTxt : ''}`;
+        histNew24Pill.classList.add('hidden');
+        histMeltBadge.classList.add('hidden');
+      } else {
+        histNowVal.textContent = `${st.snowDepth} cm`;
+        const n24 = Number(st.new24h || 0);
+        histNew24Pill.textContent = `+${n24} cm (24u)`;
+        histNew24Pill.classList.toggle('hidden', n24 <= 0);
+        const melt = isMeltActive(st);
+        histMeltBadge.textContent = `Dooi (${st.melt24h || 0} cm)`;
+        histMeltBadge.classList.toggle('hidden', !melt);
+      }
 
       const wMetaCount = getWinterCount(st);
       applyArchiveStatusBadge(histArchiveStatusBadge, st);
       histMetaLine.textContent = formatStationLocationLine(st);
       histMetaChips.innerHTML = renderStationMetaChipsHtml(st);
       histTrendOpenModalBtn.onclick = () => window.openTrendModal(st.id, state.seriesRange);
+      renderHistoryMiniMap(st);
 
-      // Linkergrafiek altijd direct tekenen
-      renderHistoryDepthChart(st, state.seriesRange);
+      // Linkergrafiek alleen tekenen bij actieve stations
+      if (!isArch) {
+        renderHistoryDepthChart(st, state.seriesRange);
+      } else if (histTrendDepthChartInstance) {
+        histTrendDepthChartInstance.destroy();
+        histTrendDepthChartInstance = null;
+      }
 
       // Rechtergrafiek: winterhistorie laden
       const hist = await loadStationHistory(st);
@@ -2055,7 +2238,16 @@
       const sIdx = SNOW_MONTHS[state.periodStartMonth]?.startIdx ?? 0;
       const eIdx = SNOW_MONTHS[state.periodEndMonth]?.endIdx ?? 51;
       const rawLabels = (hist.labels || SEASON_LABELS).slice(sIdx, eIdx + 1);
-      const axisLabels = rawLabels.map((_, i) => Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, sIdx + i) ? MONTH_FIRST_LABELS[MONTH_FIRST_IDX[sIdx + i]] : '');
+      const chartContainerWidth = historyChart.parentElement?.clientWidth || 640;
+      const visibleMonthSpan = state.periodEndMonth - state.periodStartMonth + 1;
+      const stepEverySecondMonth = visibleMonthSpan >= 9 && chartContainerWidth < 430;
+      const axisLabels = rawLabels.map((_, i) => {
+        const absIdx = sIdx + i;
+        if (!Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, absIdx)) return '';
+        const mIdx = MONTH_FIRST_IDX[absIdx];
+        if (stepEverySecondMonth && mIdx % 2 === 1) return '';
+        return MONTH_FIRST_LABELS[mIdx];
+      });
 
       const datasets = visibleWinters.map(w => {
         const isHl = w.year === state.highlightedYear;
@@ -2074,7 +2266,9 @@
         return { label, data: w.data.slice(sIdx, eIdx + 1), borderColor, borderWidth: isHl ? 3 : 1.1, borderDash, pointRadius: 0, spanGaps: false, tension: 0 };
       });
       datasets.push({ label: medianScopeLabel, data: dynamicMedian.slice(sIdx, eIdx + 1), borderColor: state.darkMode?'#cbd5e1':'#334155', borderDash:[6,4], borderWidth:2.2, pointRadius:0, spanGaps:false, tension:0 });
-      datasets.push({ label:`Huidig (${formatStationDisplay(st)})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
+      if (!isArch) {
+        datasets.push({ label:`Huidig (${formatStationDisplay(st)})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
+      }
 
       const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
       const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
@@ -2085,7 +2279,7 @@
         options: {
           responsive:true, maintainAspectRatio:false, interaction:{mode:'nearest',intersect:false},
           plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>rawLabels[items[0].dataIndex]||'',label:c=>`${c.dataset.label}: ${c.parsed.y!==null?c.parsed.y+' cm':'geen data'}`}}},
-          scales:{x:{grid:{color:gridColor},ticks:{color:tickColor,autoSkip:false,maxRotation:0}},y:{beginAtZero:true,grid:{color:gridColor},ticks:{color:tickColor,callback:v=>`${v} cm`}}}
+          scales:{x:{grid:{color:gridColor},ticks:{color:tickColor,autoSkip:false,maxRotation:0,minRotation:0,padding:6,font:{size:11},callback:(_,idx)=>axisLabels[idx]||null}},y:{beginAtZero:true,grid:{color:gridColor},ticks:{color:tickColor,callback:v=>`${v} cm`}}}
         }
       });
 
@@ -2119,6 +2313,25 @@
         const marks = `${isPart ? ' *' : ''}${isProxyMixed ? ' †' : ''}`;
         return `<button type="button" title="${escapeHtml(tipParts.join(' · '))}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${marks}</button>`;
       }).join('');
+
+      // Rustige verwijzing naar een naburig historisch archiefstation (bijv. Hafelekar bij Seegrube), zonder data te mengen
+      if (!isArch && ARCHIVE_STATIONS.length) {
+        const nearArch = ARCHIVE_STATIONS
+          .map(a => ({ st: a, dist: haversineKm(st.lat, st.lng, a.lat, a.lng) }))
+          .filter(x => x.dist <= 5.0)
+          .sort((a, b) => a.dist - b.dist)[0];
+        if (nearArch) {
+          const a = nearArch.st;
+          const distTxt = nearArch.dist < 1 ? `${Math.round(nearArch.dist * 1000)} m` : `${nearArch.dist.toFixed(1).replace('.', ',')} km`;
+          const spanTxt = getArchiveSpanText(a);
+          histNearbyArchiveLink.innerHTML = `<span>📚 Historisch archief in de buurt:</span><button type="button" onclick="window.selectStationForHistory('${a.id}', false)" class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">${a.flag} ${escapeHtml(formatStationDisplay(a))} (${a.altitude.toLocaleString('nl-NL')} m · ${escapeHtml(spanTxt)} · ${distTxt}) →</button>`;
+          histNearbyArchiveLink.classList.remove('hidden');
+        } else {
+          histNearbyArchiveLink.classList.add('hidden');
+        }
+      } else {
+        histNearbyArchiveLink.classList.add('hidden');
+      }
     }
 
     function renderTrendModalContent(st, rangeKey) {
