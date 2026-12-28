@@ -407,13 +407,6 @@
                 </label>
                 <span id="partialWintersSummaryNote" class="text-[11px] text-amber-700 dark:text-amber-300"></span>
               </div>
-              <div id="historyProxyOptionRow" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-600 dark:text-slate-300">
-                  <input id="historyIncludeProxyToggle" type="checkbox" class="w-3.5 h-3.5 rounded cursor-pointer" />
-                  <span>Ouder archief van naburig station tonen</span>
-                </label>
-                <span id="proxyWintersSummaryNote" class="text-[11px] text-purple-700 dark:text-purple-300"></span>
-              </div>
             </div>
 
             <div id="highlightedWinterPill" class="hidden items-center justify-between rounded-xl bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 text-xs">
@@ -442,11 +435,14 @@
                 <span id="legendPartialItem" class="hidden inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                   <span class="w-4 h-0.5 border-t-2 border-dashed border-amber-500/80"></span> Onvolledig (*)
                 </span>
-                <button id="legendProxyBtn" type="button" class="hidden inline-flex items-center gap-1.5 text-purple-700 dark:text-purple-300 font-semibold hover:underline cursor-pointer" title="Bekijk waar dit andere station lag en op welke hoogte">
+                <span id="legendProxyControl" class="hidden inline-flex items-center gap-1.5 text-purple-700 dark:text-purple-300">
+                  <input id="legendProxyToggle" type="checkbox" class="hidden w-3.5 h-3.5 rounded accent-purple-600 cursor-pointer" title="Winters van dit andere historische station wel of niet tonen" />
                   <span class="w-4 h-0.5 border-t-2 border-dotted border-purple-500"></span>
-                  <span id="legendProxyLabel">Ander station</span>
-                  <span class="text-[10px] opacity-80">ⓘ</span>
-                </button>
+                  <button id="legendProxyBtn" type="button" class="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer" title="Bekijk uitleg, hoogte, meetreeks en kaart van dit andere station">
+                    <span id="legendProxyLabel">Ander station</span>
+                    <span class="text-[10px] opacity-80">ⓘ</span>
+                  </button>
+                </span>
               </div>
 
               <button id="toggleWinterTilesBtn" type="button" class="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline">
@@ -1896,7 +1892,7 @@
       if (!hasLoadedWinters) {
         histOptionsPanel.classList.add('hidden');
         highlightedWinterPill.classList.add('hidden');
-        legendProxyBtn.classList.add('hidden');
+        legendProxyControl.classList.add('hidden');
         activeProxyModalContext = null;
         coverageInlineMeta.textContent = wMetaCount > 0
           ? 'Archiefbestand niet aanwezig in lokale preview'
@@ -1915,43 +1911,47 @@
         ? `${proxyValidWinters[0].year}–${proxyValidWinters[proxyValidWinters.length - 1].year + 1}`
         : (hist.historySources?.proxySpan || '');
 
-      historyProxyOptionRow.classList.toggle('hidden', !hasBothOwnAndProxy);
+      const ownFiltered = ownValidWinters.filter(w => w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial'));
+      const proxyFiltered = proxyValidWinters.filter(w => w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial'));
+
+      let visibleWinters = [];
+      let basePoolCount = 0;
       if (hasBothOwnAndProxy) {
-        const pNameShort = proxyStationInfo ? `${proxyStationInfo.name}, ${proxyStationInfo.altitude.toLocaleString('nl-NL')} m` : 'ander meetpunt';
-        proxyWintersSummaryNote.textContent = `${pNameShort} (${proxyValidWinters.length}w · ${proxySpanText})`;
+        let visOwn = [...ownFiltered];
+        if (state.yearRange === '10') visOwn = ownFiltered.slice(-10);
+        else if (state.yearRange === '30') visOwn = ownFiltered.slice(-30);
+        visibleWinters = state.historyIncludeProxy ? [...proxyFiltered, ...visOwn] : visOwn;
+        basePoolCount = state.historyIncludeProxy ? (ownValidWinters.length + proxyValidWinters.length) : ownValidWinters.length;
+      } else {
+        const allFiltered = validWinters.filter(w => w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial'));
+        visibleWinters = state.yearRange === '10'
+          ? allFiltered.slice(-10)
+          : (state.yearRange === '30' ? allFiltered.slice(-30) : [...allFiltered]);
+        basePoolCount = validWinters.length;
       }
-
-      const basePool = hasBothOwnAndProxy
-        ? (state.historyIncludeProxy ? validWinters : ownValidWinters)
-        : validWinters;
-
-      const winters = basePool.filter(w => w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial'));
-      let visibleWinters = [...winters];
-      if (state.yearRange === '10') visibleWinters = winters.slice(-10);
-      else if (state.yearRange === '30') visibleWinters = winters.slice(-30);
 
       const visibleOwn = visibleWinters.filter(w => w.sourceType !== 'proxy');
       const visibleProxy = visibleWinters.filter(w => w.sourceType === 'proxy');
       const visiblePartial = visibleWinters.filter(w => w.status === 'partial');
-      const totalPartial = basePool.filter(w => w.status === 'partial');
+      const totalPartial = (hasBothOwnAndProxy && !state.historyIncludeProxy ? ownValidWinters : validWinters).filter(w => w.status === 'partial');
       const rangeSpan = visibleWinters.length
         ? `${visibleWinters[0].year}–${visibleWinters[visibleWinters.length-1].year+1}`
-        : `${basePool[0].year}–${basePool[basePool.length-1].year+1}`;
-      const proxyMetaSuffix = hasBothOwnAndProxy && !state.historyIncludeProxy
-        ? ` · +${proxyValidWinters.length}w ouder archief via Opties`
-        : '';
-      coverageInlineMeta.textContent = `${visibleWinters.length} van ${basePool.length} winters · ${rangeSpan}` +
-        (visiblePartial.length ? ` (${visiblePartial.length} onvolledig *)` : '') + proxyMetaSuffix;
+        : `${validWinters[0].year}–${validWinters[validWinters.length-1].year+1}`;
+      coverageInlineMeta.textContent = `${visibleWinters.length} van ${basePoolCount} winters · ${rangeSpan}` +
+        (visiblePartial.length ? ` (${visiblePartial.length} onvolledig *)` : '');
       partialWintersSummaryNote.textContent = totalPartial.length
         ? `${totalPartial.length} onvolledige ${totalPartial.length === 1 ? 'winter' : 'winters'} in archief (*)`
         : 'Alle winters in dit archief zijn volledig';
       legendCurrentLabel.textContent = `Huidig (${hist.currentSeasonLabel || state.currentSeasonLabel})`;
       legendPartialItem.classList.toggle('hidden', visiblePartial.length === 0);
 
-      const showProxyLink = isProxyOnlyArchive || (hasBothOwnAndProxy && visibleProxy.length > 0);
-      legendProxyBtn.classList.toggle('hidden', !showProxyLink);
-      if (showProxyLink) {
-        legendProxyLabel.textContent = hasBothOwnAndProxy ? 'Ander station (†)' : 'Ander station';
+      const showProxyControl = isProxyOnlyArchive || hasBothOwnAndProxy;
+      legendProxyControl.classList.toggle('hidden', !showProxyControl);
+      legendProxyToggle.classList.toggle('hidden', !hasBothOwnAndProxy);
+      if (showProxyControl) {
+        legendProxyToggle.checked = Boolean(state.historyIncludeProxy);
+        const spanSuffix = proxySpanText ? ` (${proxySpanText})` : '';
+        legendProxyLabel.textContent = hasBothOwnAndProxy ? `Ander station${spanSuffix}` : `Ander station${spanSuffix}`;
         activeProxyModalContext = {
           station: st,
           proxyStation: proxyStationInfo,
@@ -2218,14 +2218,14 @@
         state.historyStationId = e.target.value;
         state.highlightedYear = null;
         state.historyIncludeProxy = false;
-        historyIncludeProxyToggle.checked = false;
+        legendProxyToggle.checked = false;
         populateHistorySelectors(true);
         renderHistorySection();
       };
       historyIncludePartialToggle.checked = state.historyIncludePartial;
       historyIncludePartialToggle.onchange = e => { state.historyIncludePartial=e.target.checked; renderHistorySection(); };
-      historyIncludeProxyToggle.checked = state.historyIncludeProxy;
-      historyIncludeProxyToggle.onchange = e => { state.historyIncludeProxy=e.target.checked; renderHistorySection(); };
+      legendProxyToggle.checked = state.historyIncludeProxy;
+      legendProxyToggle.onchange = e => { state.historyIncludeProxy=e.target.checked; renderHistorySection(); };
 
       document.querySelectorAll('.hist-series-btn').forEach(b => b.onclick = () => {
         state.seriesRange = b.dataset.seriesrange;
@@ -2264,11 +2264,11 @@
           const altDiffStr = altDiff === 0 ? 'gelijke hoogte' : `${altDiff > 0 ? '+' : ''}${altDiff} m t.o.v. huidig`;
           const distStr = ps.distanceKm < 1 ? `${Math.round(ps.distanceKm * 1000)} m verderop` : `${ps.distanceKm.toFixed(1).replace('.', ',')} km verderop`;
           proxyModalOtherName.textContent = ps.name;
-          proxyModalOtherMeta.textContent = `Hoogte: ${ps.altitude.toLocaleString('nl-NL')} m (${altDiffStr}) · ${distStr} · Bron: ${ps.source}`;
+          proxyModalOtherMeta.textContent = `Hoogte: ${ps.altitude.toLocaleString('nl-NL')} m (${altDiffStr}) · Meetreeks: ${ctx.proxyCount} winters (${ctx.proxySpan}) · ${distStr} · Bron: ${ps.source}`;
           proxyModalMapWrap.classList.remove('hidden');
         } else {
           proxyModalOtherName.textContent = 'Naburig historisch referentiestation';
-          proxyModalOtherMeta.textContent = `Periode: ${ctx.proxySpan} (exacte coördinaten worden bij de volgende update aangevuld)`;
+          proxyModalOtherMeta.textContent = `Meetreeks: ${ctx.proxyCount} winters (${ctx.proxySpan})`;
           proxyModalMapWrap.classList.add('hidden');
         }
 

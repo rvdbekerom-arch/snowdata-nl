@@ -2978,6 +2978,7 @@ def _fetch_one_dpobs_station(
 
 
 _FR_QUOT_META_CACHE: Optional[Dict[str, Tuple[str, float, float, int]]] = None
+_FR_QUOT_RECENT_SNOW_CACHE: Optional[Dict[str, Tuple[str, str, float, float, int, str, float]]] = None
 
 
 def _load_fr_quot_station_meta() -> Dict[str, Tuple[str, float, float, int]]:
@@ -2985,14 +2986,18 @@ def _load_fr_quot_station_meta() -> Dict[str, Tuple[str, float, float, int]]:
     Laadt officiële Météo-France stationsnamen (NOM_USUEL) en hoogtes (ALTI) voor alle 17 bergdepartementen
     uit de actuele QUOT-bestanden, zodat Live API-stations (zoals Bellecôte 73071403, La Grave 3200 05063410,
     Les Écrins 38375402, Couvercle 74056421) hun echte naam en hoogte krijgen i.p.v. 0 m + gemeentenaam.
+    Slaat tegelijkertijd recente handmatige dagmetingen (laatste 14 dagen, >= 1000 m) op voor ontbrekende bergposten.
     """
-    global _FR_QUOT_META_CACHE
+    global _FR_QUOT_META_CACHE, _FR_QUOT_RECENT_SNOW_CACHE
     if _FR_QUOT_META_CACHE is not None:
         return _FR_QUOT_META_CACHE
     meta: Dict[str, Tuple[str, float, float, int]] = {}
+    recent_snow: Dict[str, Tuple[str, str, float, float, int, str, float]] = {}
+    cutoff_ymd = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y%m%d")
 
-    def _fetch_dept_meta(dept: str) -> Dict[str, Tuple[str, float, float, int]]:
+    def _fetch_dept_meta(dept: str) -> Tuple[Dict[str, Tuple[str, float, float, int]], Dict[str, Tuple[str, str, float, float, int, str, float]]]:
         out: Dict[str, Tuple[str, float, float, int]] = {}
+        rec_out: Dict[str, Tuple[str, str, float, float, int, str, float]] = {}
         d_sess = get_session()
         for suffix in ("autres-parametres", "RR-T-Vent"):
             url = f"https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_{dept}_latest-2025-2026_{suffix}.csv.gz"
@@ -3004,28 +3009,41 @@ def _load_fr_quot_station_meta() -> Dict[str, Tuple[str, float, float, int]]:
                     reader = csv.DictReader(io.TextIOWrapper(gz, encoding="utf-8", errors="ignore"), delimiter=";")
                     for row in reader:
                         pid = (row.get("NUM_POSTE") or "").strip()
-                        if not pid or pid in out:
+                        if not pid:
                             continue
                         pid_norm = pid.zfill(8) if pid.isdigit() and 6 <= len(pid) <= 8 else pid
-                        nom = (row.get("NOM_USUEL") or "").strip()
-                        lat = safe_float(row.get("LAT"))
-                        lng = safe_float(row.get("LON"))
-                        alt = int(round(safe_float(row.get("ALTI")) or 0))
-                        if nom and lat is not None and lng is not None:
-                            out[pid_norm] = (nom, lat, lng, alt)
+                        if pid_norm not in out:
+                            nom = (row.get("NOM_USUEL") or "").strip()
+                            lat = safe_float(row.get("LAT"))
+                            lng = safe_float(row.get("LON"))
+                            alt = int(round(safe_float(row.get("ALTI")) or 0))
+                            if nom and lat is not None and lng is not None:
+                                out[pid_norm] = (nom, lat, lng, alt)
+                        if suffix == "autres-parametres":
+                            d_ymd = (row.get("AAAAMMJJ") or "").strip()
+                            if d_ymd >= cutoff_ymd and pid_norm in out:
+                                h_val = safe_float(row.get("NEIGETOTX") or row.get("NEIGETOT06"))
+                                if h_val is not None and 0.0 <= h_val <= 700.0:
+                                    nom, lat, lng, alt = out[pid_norm]
+                                    if alt >= 1000 or pid_norm in FR_KNOWN_STATIONS:
+                                        prev = rec_out.get(pid_norm)
+                                        if prev is None or d_ymd >= prev[5]:
+                                            rec_out[pid_norm] = (nom, dept, lat, lng, alt, d_ymd, round(h_val, 1))
             except Exception:
                 continue
-        return out
+        return out, rec_out
 
     try:
         with ThreadPoolExecutor(max_workers=6) as pool:
-            for d_map in pool.map(_fetch_dept_meta, FR_MOUNTAIN_DEPTS):
+            for d_map, r_map in pool.map(_fetch_dept_meta, FR_MOUNTAIN_DEPTS):
                 meta.update(d_map)
+                recent_snow.update(r_map)
         if meta:
-            log.info("Météo-France officiële stationsnamen & hoogtes geladen: %d stations", len(meta))
+            log.info("Météo-France officiële stationsnamen & hoogtes geladen: %d stations (%d recente dagmetingen)", len(meta), len(recent_snow))
     except Exception:
         pass
     _FR_QUOT_META_CACHE = meta
+    _FR_QUOT_RECENT_SNOW_CACHE = recent_snow
     return meta
 
 
@@ -3360,15 +3378,55 @@ def fetch_meteo_france() -> List[SnowObservation]:
     except Exception as exc:
         log.warning("Météo-France data.gouv.fr fout: %s", exc)
 
+    # 4. Aanvullend: handmatige Franse bergposten uit dagelijkse Météo-France QUOT-bestanden (o.a. La Grave 3200 m 05063410)
+    # die niet in de uurlijkse live-feed of nivo_2026 zitten (max 14 dagen oud, zonder dubbele/OCCAS-posten)
+    quot_added_count = 0
+    _load_fr_quot_station_meta()
+    for pid_norm, (raw_nm, dept, lat, lng, alt, d_ymd, cm) in (_FR_QUOT_RECENT_SNOW_CACHE or {}).items():
+        sid_key = f"mf-{pid_norm}"
+        if sid_key in obs_by_id:
+            continue
+        nm_up = raw_nm.upper()
+        if pid_norm not in FR_KNOWN_STATIONS:
+            if "OCCAS" in nm_up or "-S-" in nm_up:
+                continue
+            is_dup = False
+            for ex in obs_by_id.values():
+                if abs(lat - ex.lat) < 0.02 and abs(lng - ex.lng) < 0.03:
+                    if haversine_km(lat, lng, ex.lat, ex.lng) <= 1.2 and abs(alt - ex.altitude) <= 180:
+                        is_dup = True
+                        break
+            if is_dup:
+                continue
+        known = FR_KNOWN_STATIONS.get(pid_norm)
+        name = known[0] if known else raw_nm
+        ts = parse_iso_utc(d_ymd)
+        obs_by_id[sid_key] = SnowObservation(
+            station_id=sid_key,
+            name=name,
+            country="Frankrijk",
+            region=normalize_region(dept, "Frankrijk", lat, lng),
+            lat=lat,
+            lng=lng,
+            altitude=alt,
+            snow_depth_cm=cm,
+            measured_at=ts,
+            source="Météo-France (Réseau Nivôse)",
+            source_url="https://meteofrance.com",
+            license="Licence Ouverte",
+        )
+        quot_added_count += 1
+
     obs_list = list(obs_by_id.values())
     avoriaz = obs_by_id.get("mf-74191406")
     log.info(
-        "Météo-France Frankrijk: %d stations (DPPaquetObs=%d, DPObs=%d, SYNOP=%d, NIVO<=14d=%d) | Avoriaz (74191406): %s",
+        "Météo-France Frankrijk: %d stations (DPPaquetObs=%d, DPObs=%d, SYNOP=%d, NIVO<=14d=%d, QUOT-dagpost=%d) | Avoriaz (74191406): %s",
         len(obs_list),
         api_live_count,
         dpobs_extra_count,
         synop_live_count,
         nivo_added_count,
+        quot_added_count,
         f"{avoriaz.snow_depth_cm} cm ({avoriaz.measured_at.strftime('%Y-%m-%d %H:%M UTC')}, {avoriaz.source})" if avoriaz else "niet in recente bronnen",
     )
     return obs_list
@@ -4293,7 +4351,8 @@ def upsert_proxy_link(
 def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
     """
     Zoekt voor stations die al `proxy_archive`-rijen in SQLite hebben maar nog geen record in `proxy_links`
-    snel de exacte naam, locatie en hoogte op van het gekoppelde historische station (GeoSphere / Wetter Südtirol).
+    snel de exacte naam, locatie en hoogte op van het gekoppelde historische station voor alle landen
+    (Oostenrijk, Italië, Zwitserland, Frankrijk, Duitsland, Spanje, Andorra en Noorwegen).
     """
     missing = conn.execute(
         """
@@ -4309,6 +4368,8 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
 
     added = 0
     sess = get_session()
+
+    # 1. Oostenrijk (GeoSphere Austria)
     at_missing = [r for r in missing if r[1] == "Oostenrijk"]
     if at_missing:
         try:
@@ -4336,6 +4397,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
         except Exception:
             pass
 
+    # 2. Italië (Wetter Südtirol / GeoSphere grensstreek)
     it_missing = [r for r in missing if r[1] == "Italië"]
     if it_missing:
         try:
@@ -4364,6 +4426,158 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                         _, dist, pname, plat, plng, palt = best
                         upsert_proxy_link(conn, sid, pname, plat, plng, palt, "Wetter Südtirol", dist)
                         added += 1
+        except Exception:
+            pass
+
+    # 3. Zwitserland (MeteoSwiss SMN + NIME)
+    ch_missing = [r for r in missing if r[1] == "Zwitserland"]
+    if ch_missing:
+        try:
+            ms_cat = (_load_meteoswiss_snow_catalog("smn") or []) + (_load_meteoswiss_snow_catalog("nime") or [])
+            for sid, _, slat, slng, salt in ch_missing:
+                slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                own_abbr = sid.replace("meteoswiss-", "").upper() if sid.startswith("meteoswiss-") else ""
+                best = None
+                for abbr, mname, _, mlat, mlng, malt in ms_cat:
+                    if own_abbr and abbr.upper() == own_abbr:
+                        continue
+                    dist = haversine_km(slat_f, slng_f, float(mlat), float(mlng))
+                    adiff = abs(salt_i - int(malt))
+                    if dist <= 12.0 and adiff <= 450:
+                        sc = dist + adiff / 250.0
+                        if best is None or sc < best[0]:
+                            best = (sc, dist, mname, float(mlat), float(mlng), int(malt))
+                if best is not None:
+                    _, dist, pname, plat, plng, palt = best
+                    upsert_proxy_link(conn, sid, pname, plat, plng, palt, "MeteoSwiss", dist)
+                    added += 1
+        except Exception:
+            pass
+
+    # 4. Frankrijk (Météo-France QUOT stationscatalogus)
+    fr_missing = [r for r in missing if r[1] == "Frankrijk"]
+    if fr_missing:
+        try:
+            qmeta = _load_fr_quot_station_meta()
+            for sid, _, slat, slng, salt in fr_missing:
+                slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                own_pid = sid[3:] if sid.startswith("mf-") else sid
+                best = None
+                for pid, (qname, qlat, qlng, qalt) in qmeta.items():
+                    if pid == own_pid or "OCCAS" in qname.upper():
+                        continue
+                    dist = haversine_km(slat_f, slng_f, float(qlat), float(qlng))
+                    adiff = abs(salt_i - int(qalt))
+                    if 0.05 < dist <= 12.0 and adiff <= 450:
+                        sc = dist + adiff / 250.0
+                        if best is None or sc < best[0]:
+                            best = (sc, dist, qname, float(qlat), float(qlng), int(qalt))
+                if best is not None:
+                    _, dist, pname, plat, plng, palt = best
+                    upsert_proxy_link(conn, sid, pname, plat, plng, palt, "Météo-France", dist)
+                    added += 1
+        except Exception:
+            pass
+
+    # 5. Duitsland (DWD CDC klimaatstations)
+    de_missing = [r for r in missing if r[1] == "Duitsland"]
+    if de_missing:
+        try:
+            dr = sess.get(
+                "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/KL_Tageswerte_Beschreibung_Stationen.txt",
+                timeout=HTTP_TIMEOUT,
+            )
+            dwd_list: List[Tuple[str, str, float, float, int]] = []
+            if dr.status_code == 200:
+                for line in dr.content.decode("latin-1", errors="ignore").splitlines()[2:]:
+                    parts = line.split()
+                    if len(parts) < 7 or not parts[0].isdigit():
+                        continue
+                    d_alt = safe_float(parts[3])
+                    d_lat = safe_float(parts[4])
+                    d_lng = safe_float(parts[5])
+                    d_name = " ".join(parts[6:-1]) if len(parts) > 7 else parts[6]
+                    if d_lat is not None and d_lng is not None and d_alt is not None:
+                        dwd_list.append((parts[0].zfill(5), d_name, d_lat, d_lng, int(round(d_alt))))
+            for sid, _, slat, slng, salt in de_missing:
+                slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                best = None
+                for did, dname, dlat, dlng, dalt in dwd_list:
+                    dist = haversine_km(slat_f, slng_f, dlat, dlng)
+                    adiff = abs(salt_i - dalt)
+                    if 0.05 < dist <= 15.0 and adiff <= 450:
+                        sc = dist + adiff / 250.0
+                        if best is None or sc < best[0]:
+                            best = (sc, dist, dname, dlat, dlng, dalt)
+                if best is not None:
+                    _, dist, pname, plat, plng, palt = best
+                    upsert_proxy_link(conn, sid, pname, plat, plng, palt, "DWD", dist)
+                    added += 1
+        except Exception:
+            pass
+
+    # 6. Spanje (Meteocat XEMA) & Andorra (Meteo Andorra) — koppel aan dichtstbijzijnde eigen archiefstation in DB
+    for ctry_lbl, prefix, src_lbl in (("Spanje", "es-xema-%", "Meteocat XEMA"), ("Andorra", "ad-%", "Servei Meteorològic d'Andorra")):
+        c_missing = [r for r in missing if r[1] == ctry_lbl]
+        if not c_missing:
+            continue
+        refs = conn.execute(
+            """
+            SELECT DISTINCT s.station_id, s.name, s.lat, s.lng, s.altitude
+            FROM stations s
+            JOIN daily_history d ON d.station_id = s.station_id
+            WHERE s.station_id LIKE ? AND d.origin = 'own_archive'
+            """,
+            (prefix,),
+        ).fetchall()
+        for sid, _, slat, slng, salt in c_missing:
+            slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+            best = None
+            for rsid, rname, rlat, rlng, ralt in refs:
+                if rsid == sid:
+                    continue
+                dist = haversine_km(slat_f, slng_f, float(rlat), float(rlng))
+                adiff = abs(salt_i - int(ralt))
+                if dist <= 15.0 and adiff <= 550:
+                    sc = dist + adiff / 250.0
+                    if best is None or sc < best[0]:
+                        best = (sc, dist, str(rname), float(rlat), float(rlng), int(ralt))
+            if best is not None:
+                _, dist, pname, plat, plng, palt = best
+                upsert_proxy_link(conn, sid, pname, plat, plng, palt, src_lbl, dist)
+                added += 1
+
+    # 7. Noorwegen (NOAA GHCN-Daily / ISD referentiestations)
+    no_missing = [r for r in missing if r[1] == "Noorwegen"]
+    if no_missing:
+        try:
+            ghcn_no: List[Tuple[str, str, float, float, int]] = []
+            gr = sess.get("https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt", timeout=25)
+            if gr.status_code == 200:
+                for line in gr.text.splitlines():
+                    if not line.startswith("NO"):
+                        continue
+                    gid = line[:11].strip()
+                    glat = safe_float(line[12:20].strip())
+                    glng = safe_float(line[21:30].strip())
+                    galt = safe_float(line[31:37].strip())
+                    gname = line[41:71].strip()
+                    if glat is not None and glng is not None:
+                        ghcn_no.append((gid, gname, glat, glng, int(round(galt)) if (galt is not None and galt > -50) else 0))
+            for sid, _, slat, slng, salt in no_missing:
+                slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                best = None
+                for gid, gname, glat, glng, galt in ghcn_no:
+                    dist = haversine_km(slat_f, slng_f, glat, glng)
+                    adiff = abs(salt_i - galt)
+                    if 0.05 < dist <= 25.0 and adiff <= 450:
+                        sc = dist + adiff / 250.0
+                        if best is None or sc < best[0]:
+                            best = (sc, dist, gname, glat, glng, galt)
+                if best is not None:
+                    _, dist, pname, plat, plng, palt = best
+                    upsert_proxy_link(conn, sid, pname, plat, plng, palt, "NOAA GHCN-Daily / MET Norway", dist)
+                    added += 1
         except Exception:
             pass
 
@@ -6910,6 +7124,30 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
                 conn.commit()
             except Exception as exc:
                 log.warning("Fout tijdens eenmalige LWD Tirol backfill: %s", exc)
+
+        # Eenmalige herlabeling (v3.5): oudere GeoSphere-rijen (<1990, zoals Hafelekar 1938-1951 bij Seegrube)
+        # bij LWD-stations netjes markeren als 'proxy_archive', zodat ze optioneel als 'Ander station' getoond worden
+        retag_mig = "retag_lwd_proxy_archives_v35"
+        if conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (retag_mig,)).fetchone() is None:
+            try:
+                retagged = conn.execute(
+                    """
+                    UPDATE daily_history
+                    SET origin = 'proxy_archive'
+                    WHERE station_id LIKE 'lwd-%'
+                      AND obs_date < '1990-01-01'
+                      AND origin != 'live'
+                    """
+                ).rowcount
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                    (retag_mig, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+                if retagged:
+                    log.info("LWD proxy-archief herlabeld (<1990 -> proxy_archive): %d dagwaarden", retagged)
+            except Exception as exc:
+                log.warning("Fout tijdens LWD proxy-herlabeling: %s", exc)
 
         # Eenmalige automatische aanvulling per nieuw land zodra er nog geen archief in de DB staat
         auto_backfills: List[Tuple[str, List[Any]]] = [
