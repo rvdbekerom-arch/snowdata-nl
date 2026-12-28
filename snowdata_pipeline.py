@@ -7125,9 +7125,9 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             except Exception as exc:
                 log.warning("Fout tijdens eenmalige LWD Tirol backfill: %s", exc)
 
-        # Eenmalige herlabeling (v3.5): oudere GeoSphere-rijen (<1990, zoals Hafelekar 1938-1951 bij Seegrube)
-        # bij LWD-stations netjes markeren als 'proxy_archive', zodat ze optioneel als 'Ander station' getoond worden
-        retag_mig = "retag_lwd_proxy_archives_v35"
+        # Eenmalige herlabeling (v3.6): oudere GeoSphere-rijen (<1990, zoals Hafelekar 1938-1951 bij Seegrube)
+        # bij LWD-stations netjes markeren als 'proxy_archive' (ook als ze vroeger het default 'live'-label kregen)
+        retag_mig = "retag_lwd_proxy_archives_v36"
         if conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (retag_mig,)).fetchone() is None:
             try:
                 retagged = conn.execute(
@@ -7136,7 +7136,6 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
                     SET origin = 'proxy_archive'
                     WHERE station_id LIKE 'lwd-%'
                       AND obs_date < '1990-01-01'
-                      AND origin != 'live'
                     """
                 ).rowcount
                 conn.execute(
