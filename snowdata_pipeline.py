@@ -510,6 +510,10 @@ def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
     s = re.sub(r"\babries\b", "Abriès", s, flags=re.I)
     s = re.sub(r"\s+-s-\s*$", "", s, flags=re.I)
 
+    # Specifieke Duitse/Oostenrijkse schrijfwijzen en onderscheidende meetveldnamen behouden
+    s = re.sub(r"\bschmittenhoehe\s+schneemessfeld\b", "Schmittenhöhe (Schneemessfeld)", s, flags=re.I)
+    s = re.sub(r"\bschmittenhoehe\b", "Schmittenhöhe", s, flags=re.I)
+
     # Bron-/sensor-achtervoegsels verwijderen
     s = re.sub(r"\s*\((?:MeteoSwiss|SLF|LWD|ARSO|DWD|ARPA|AINEVA|Autom\.?|Niv[oô]se|SATA)\)\s*$", "", s, flags=re.I)
     s = re.sub(r"\s*(?:[-–/]\s*)?(?:Autom\.?|Niv[oô]se|Nivo|Auxi|Auto|Schneestation|Schneemessfeld)\s*$", "", s, flags=re.I)
@@ -4348,11 +4352,14 @@ def upsert_proxy_link(
     )
 
 
+MAX_PROXY_DIST_KM = 1.0
+MAX_PROXY_ALT_DIFF_M = 100
+
+
 def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
     """
-    Zoekt voor stations die al `proxy_archive`-rijen in SQLite hebben maar nog geen record in `proxy_links`
-    snel de exacte naam, locatie en hoogte op van het gekoppelde historische station voor alle landen
-    (Oostenrijk, Italië, Zwitserland, Frankrijk, Duitsland, Spanje, Andorra en Noorwegen).
+    Zoekt voor stations met `proxy_archive`-rijen in SQLite de exacte naam, locatie en hoogte op
+    van het gekoppelde historische station binnen de strikte grens (max 1,0 km en max 100 m hoogteverschil).
     """
     missing = conn.execute(
         """
@@ -4386,7 +4393,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                             continue
                         dist = haversine_km(slat_f, slng_f, klat, klng)
                         adiff = abs(salt_i - kalt)
-                        if dist <= 8.0 and adiff <= 350:
+                        if dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                             sc = dist + adiff / 250.0
                             if best is None or sc < best[0]:
                                 best = (sc, dist, str(ks.get("name") or ks.get("id")), klat, klng, kalt)
@@ -4397,7 +4404,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
         except Exception:
             pass
 
-    # 2. Italië (Wetter Südtirol / GeoSphere grensstreek)
+    # 2. Italië (Wetter Südtirol)
     it_missing = [r for r in missing if r[1] == "Italië"]
     if it_missing:
         try:
@@ -4418,7 +4425,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                     for bname, blat, blng, balt in bz_list:
                         dist = haversine_km(slat_f, slng_f, blat, blng)
                         adiff = abs(salt_i - balt)
-                        if 0.05 < dist <= 8.0 and adiff <= 350:
+                        if 0.05 < dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                             sc = dist + adiff / 250.0
                             if best is None or sc < best[0]:
                                 best = (sc, dist, bname, blat, blng, balt)
@@ -4443,7 +4450,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                         continue
                     dist = haversine_km(slat_f, slng_f, float(mlat), float(mlng))
                     adiff = abs(salt_i - int(malt))
-                    if dist <= 12.0 and adiff <= 450:
+                    if dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                         sc = dist + adiff / 250.0
                         if best is None or sc < best[0]:
                             best = (sc, dist, mname, float(mlat), float(mlng), int(malt))
@@ -4468,7 +4475,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                         continue
                     dist = haversine_km(slat_f, slng_f, float(qlat), float(qlng))
                     adiff = abs(salt_i - int(qalt))
-                    if 0.05 < dist <= 12.0 and adiff <= 450:
+                    if 0.05 < dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                         sc = dist + adiff / 250.0
                         if best is None or sc < best[0]:
                             best = (sc, dist, qname, float(qlat), float(qlng), int(qalt))
@@ -4505,7 +4512,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                 for did, dname, dlat, dlng, dalt in dwd_list:
                     dist = haversine_km(slat_f, slng_f, dlat, dlng)
                     adiff = abs(salt_i - dalt)
-                    if 0.05 < dist <= 15.0 and adiff <= 450:
+                    if 0.05 < dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                         sc = dist + adiff / 250.0
                         if best is None or sc < best[0]:
                             best = (sc, dist, dname, dlat, dlng, dalt)
@@ -4516,7 +4523,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
         except Exception:
             pass
 
-    # 6. Spanje (Meteocat XEMA) & Andorra (Meteo Andorra) — koppel aan dichtstbijzijnde eigen archiefstation in DB
+    # 6. Spanje (Meteocat XEMA) & Andorra (Meteo Andorra)
     for ctry_lbl, prefix, src_lbl in (("Spanje", "es-xema-%", "Meteocat XEMA"), ("Andorra", "ad-%", "Servei Meteorològic d'Andorra")):
         c_missing = [r for r in missing if r[1] == ctry_lbl]
         if not c_missing:
@@ -4538,7 +4545,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                     continue
                 dist = haversine_km(slat_f, slng_f, float(rlat), float(rlng))
                 adiff = abs(salt_i - int(ralt))
-                if dist <= 15.0 and adiff <= 550:
+                if dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                     sc = dist + adiff / 250.0
                     if best is None or sc < best[0]:
                         best = (sc, dist, str(rname), float(rlat), float(rlng), int(ralt))
@@ -4547,7 +4554,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                 upsert_proxy_link(conn, sid, pname, plat, plng, palt, src_lbl, dist)
                 added += 1
 
-    # 7. Noorwegen (NOAA GHCN-Daily / ISD referentiestations)
+    # 7. Noorwegen (NOAA GHCN-Daily / MET Norway)
     no_missing = [r for r in missing if r[1] == "Noorwegen"]
     if no_missing:
         try:
@@ -4570,7 +4577,7 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
                 for gid, gname, glat, glng, galt in ghcn_no:
                     dist = haversine_km(slat_f, slng_f, glat, glng)
                     adiff = abs(salt_i - galt)
-                    if 0.05 < dist <= 25.0 and adiff <= 450:
+                    if 0.05 < dist <= MAX_PROXY_DIST_KM and adiff <= MAX_PROXY_ALT_DIFF_M:
                         sc = dist + adiff / 250.0
                         if best is None or sc < best[0]:
                             best = (sc, dist, gname, glat, glng, galt)
@@ -4583,8 +4590,51 @@ def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
 
     if added:
         conn.commit()
-        log.info("Proxy-station locaties aangevuld: %d historische koppelingen", added)
+        log.info("Proxy-station locaties aangevuld (<=%.1f km & <=%d m): %d koppelingen", MAX_PROXY_DIST_KM, MAX_PROXY_ALT_DIFF_M, added)
     return added
+
+
+def prune_distant_proxy_archives(conn: sqlite3.Connection) -> Tuple[int, int]:
+    """
+    Houdt de winterhistorie zuiver: verwijdert alle `proxy_links` en `proxy_archive`-rijen
+    buiten de strikte grens (max 1,0 km afstand en max 100 m hoogteverschil).
+    Eigen archiefrijen (`own_archive`) en live metingen (`live`) blijven 100% behouden.
+    """
+    del_links = conn.execute(
+        """
+        DELETE FROM proxy_links
+        WHERE distance_km > ?
+           OR EXISTS (
+               SELECT 1 FROM stations s
+               WHERE s.station_id = proxy_links.station_id
+                 AND ABS(proxy_links.proxy_altitude - s.altitude) > ?
+           )
+        """,
+        (MAX_PROXY_DIST_KM, MAX_PROXY_ALT_DIFF_M),
+    ).rowcount
+
+    del_rows = conn.execute(
+        """
+        DELETE FROM daily_history
+        WHERE origin = 'proxy_archive'
+          AND NOT EXISTS (
+              SELECT 1 FROM proxy_links p
+              JOIN stations s ON s.station_id = p.station_id
+              WHERE p.station_id = daily_history.station_id
+                AND p.distance_km <= ?
+                AND ABS(p.proxy_altitude - s.altitude) <= ?
+          )
+        """,
+        (MAX_PROXY_DIST_KM, MAX_PROXY_ALT_DIFF_M),
+    ).rowcount
+
+    if del_links or del_rows:
+        conn.commit()
+        log.info(
+            "Verre proxy-archieven opgeschoond (>%.1f km of >%d m): %d koppelingen, %d archiefrijen verwijderd",
+            MAX_PROXY_DIST_KM, MAX_PROXY_ALT_DIFF_M, del_links, del_rows,
+        )
+    return del_links, del_rows
 
 
 def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
@@ -4628,8 +4678,12 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                     continue
                 dist = haversine_km(float(s_lat), float(s_lng), k_lat, k_lng)
                 alt_diff = abs(int(s_alt) - k_alt)
-                is_exact_own = sid == f"geosphere-{kid}" or (sid.startswith("geosphere-") and dist <= 0.5 and alt_diff <= 40)
-                if is_exact_own or (dist <= 8.0 and alt_diff <= 350):
+                is_exact_own = (
+                    sid == f"geosphere-{kid}"
+                    or (sid.startswith("geosphere-") and dist <= 0.5 and alt_diff <= 40)
+                    or (dist <= 0.15 and alt_diff <= 25)
+                )
+                if is_exact_own or (dist <= MAX_PROXY_DIST_KM and alt_diff <= MAX_PROXY_ALT_DIFF_M):
                     scored.append((0.0 if is_exact_own else (dist + alt_diff / 250.0), kid, is_exact_own))
             scored.sort(key=lambda x: x[0])
             for _, kid, is_own in scored[:1]:
@@ -4731,7 +4785,7 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
             )
             target_entries: Dict[str, bool] = {own_sid: True}
             for l_sid, l_lat, l_lng, l_alt in live_de:
-                if l_sid != own_sid and haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 6.0 and abs(int(l_alt) - alt) <= 500:
+                if l_sid != own_sid and haversine_km(lat, lng, float(l_lat), float(l_lng)) <= MAX_PROXY_DIST_KM and abs(int(l_alt) - alt) <= MAX_PROXY_ALT_DIFF_M:
                     target_entries[l_sid] = False
             rows_out: List[Tuple[str, str, float, str]] = []
             for z_url in urls_to_fetch:
@@ -4797,7 +4851,7 @@ def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
             for l_sid, l_lat, l_lng, l_alt in live_ch:
                 if l_sid == sid:
                     target_entries[l_sid] = True
-                elif haversine_km(lat, lng, float(l_lat), float(l_lng)) <= 4.5 and abs(int(l_alt) - alt) <= 250:
+                elif haversine_km(lat, lng, float(l_lat), float(l_lng)) <= MAX_PROXY_DIST_KM and abs(int(l_alt) - alt) <= MAX_PROXY_ALT_DIFF_M:
                     target_entries.setdefault(l_sid, False)
             if target_entries:
                 seen_low.add(low)
@@ -5017,7 +5071,7 @@ def backfill_meteo_france_quot(conn: sqlite3.Connection) -> int:
                                 p_alt = safe_float(parts[idx_alt])
                                 if p_lat is not None and p_lng is not None and p_alt is not None:
                                     for l_sid, l_lat, l_lng, l_alt in live_fr:
-                                        if haversine_km(p_lat, p_lng, float(l_lat), float(l_lng)) <= 2.5 and abs(int(l_alt) - int(round(p_alt))) <= 150:
+                                        if haversine_km(p_lat, p_lng, float(l_lat), float(l_lng)) <= MAX_PROXY_DIST_KM and abs(int(l_alt) - int(round(p_alt))) <= MAX_PROXY_ALT_DIFF_M:
                                             targets.append((l_sid, False))
                             post_to_targets_cache[num_norm] = targets
 
@@ -5246,7 +5300,7 @@ def backfill_southtyrol_history(conn: sqlite3.Connection) -> int:
                 dist = haversine_km(float(s_lat), float(s_lng), b_lat, b_lng)
                 alt_diff = abs(int(s_alt) - b_alt)
                 is_own = dist <= 0.5 and alt_diff <= 40
-                if is_own or (dist <= 8.0 and alt_diff <= 350):
+                if is_own or (dist <= MAX_PROXY_DIST_KM and alt_diff <= MAX_PROXY_ALT_DIFF_M):
                     scored.append((0.0 if is_own else (dist + alt_diff / 250.0), sc, is_own))
             if scored:
                 scored.sort(key=lambda x: x[0])
@@ -5429,7 +5483,7 @@ def backfill_italy_zenodo_history(conn: sqlite3.Connection) -> int:
                 is_exact = dist <= 1.0 and alt_diff <= 80
                 if is_exact:
                     scored.append((dist + alt_diff / 250.0, prov, mname, True))
-                elif not has_own_bz and dist <= 8.0 and alt_diff <= 350:
+                elif not has_own_bz and dist <= MAX_PROXY_DIST_KM and alt_diff <= MAX_PROXY_ALT_DIFF_M:
                     scored.append((dist + alt_diff / 250.0, prov, mname, False))
             if scored:
                 scored.sort(key=lambda x: x[0])
@@ -5627,7 +5681,7 @@ def backfill_catalonia_xema_history(conn: sqlite3.Connection) -> int:
                     continue
                 d_km = haversine_km(float(lat), float(lng), xlat, xlng)
                 alt_d = abs(int(alt or 0) - xalt) if (alt and xalt) else 0
-                if d_km <= 20.0 and alt_d <= 450:
+                if d_km <= MAX_PROXY_DIST_KM and alt_d <= MAX_PROXY_ALT_DIFF_M:
                     score = d_km + alt_d / 120.0
                     if best_ref is None or score < best_ref[0]:
                         best_ref = (score, xdays)
@@ -5734,7 +5788,7 @@ def backfill_andorra_history(conn: sqlite3.Connection) -> int:
                     continue
                 d_km = haversine_km(float(lat), float(lng), rlat, rlng)
                 alt_d = abs(int(alt or 0) - ralt) if (alt and ralt) else 0
-                if d_km <= 12.0 and alt_d <= 450:
+                if d_km <= MAX_PROXY_DIST_KM and alt_d <= MAX_PROXY_ALT_DIFF_M:
                     score = d_km + alt_d / 120.0
                     if best_ref is None or score < best_ref[0]:
                         best_ref = (score, rdays)
@@ -5864,19 +5918,18 @@ def backfill_ghcn_daily_history(conn: sqlite3.Connection) -> int:
             if exact_gid:
                 gid_to_targets.setdefault(exact_gid, []).append((sid, True))
                 continue
-            # Exacte locatie-match binnen <= 1.5 km en <= 100 m hoogteverschil (veel NO*-stations missen WMO-kolom in ghcnd-stations.txt)
-            # of proxy-match binnen <= 20 km en <= 350 m hoogteverschil
+            # Alleen eigen of nabije locatie-match binnen <= 1,0 km en <= 100 m hoogteverschil
             best_gid: Optional[str] = None
             best_exact = False
             best_score = 1e9
             for gid, glat, glng, galt, _gwmo, y1, y2 in by_fips.get(fips, []):
                 d_km = haversine_km(float(lat), float(lng), glat, glng)
-                if d_km > 20.0:
+                if d_km > MAX_PROXY_DIST_KM:
                     continue
                 alt_d = abs(int(alt or 0) - galt) if (alt and galt) else 0
-                if alt_d > 350:
+                if alt_d > MAX_PROXY_ALT_DIFF_M:
                     continue
-                is_same_spot = d_km <= 1.5 and alt_d <= 100
+                is_same_spot = d_km <= 0.15 and alt_d <= 25
                 span_bonus = min(35, y2 - y1) * 0.25
                 score = d_km + alt_d / 100.0 - span_bonus - (10.0 if is_same_spot else 0.0)
                 if score < best_score:
@@ -6862,14 +6915,31 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
             (station_id,),
         ).fetchone()
         if prow is not None:
-            proxy_station_info = {
-                "name": str(prow[0]),
-                "lat": float(prow[1]),
-                "lng": float(prow[2]),
-                "altitude": int(prow[3]),
-                "source": str(prow[4]),
-                "distanceKm": float(prow[5]),
-            }
+            st_row = conn.execute("SELECT altitude FROM stations WHERE station_id = ?", (station_id,)).fetchone()
+            st_alt = int(st_row[0]) if st_row and st_row[0] is not None else 0
+            # Als het gekoppelde archiefstation op exact dezelfde plek & hoogte staat (<=150 m en <=25 m hoogteverschil,
+            # zoals Schmittenhöhe 1.956 m of Obergurgl 1.941 m), behandel het dan als het eigen archief van dit meetpunt.
+            if float(prow[5]) <= 0.15 and abs(int(prow[3]) - st_alt) <= 25:
+                for w in winters_payload:
+                    if w.get("sourceType") == "proxy":
+                        w["sourceType"] = "own"
+                own_years = sorted(set(own_years + proxy_years))
+                proxy_years = []
+                own_count = len(own_years)
+                proxy_count = 0
+                default_mode = "own"
+                own_span = f"{min(own_years)}–{max(own_years) + 1}" if own_years else None
+                proxy_span = None
+                display_winter_count = own_count
+            else:
+                proxy_station_info = {
+                    "name": str(prow[0]),
+                    "lat": float(prow[1]),
+                    "lng": float(prow[2]),
+                    "altitude": int(prow[3]),
+                    "source": str(prow[4]),
+                    "distanceKm": float(prow[5]),
+                }
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     (HISTORY_DIR / f"{station_id}.json").write_text(
@@ -7200,11 +7270,12 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
     except Exception as exc:
         log.warning("Fout tijdens backfill_current_winter_recent: %s", exc)
 
-    # Vul ontbrekende proxy-station locaties (naam, hoogte, coördinaten) aan voor de 'Ander station'-kaartpopup
+    # Vul ontbrekende proxy-station locaties aan (binnen <= 1,0 km & <= 100 m) en verwijder verre proxy-archieven
     try:
         populate_missing_proxy_links(conn)
+        prune_distant_proxy_archives(conn)
     except Exception as exc:
-        log.warning("Fout tijdens populate_missing_proxy_links: %s", exc)
+        log.warning("Fout tijdens proxy-link controle/opschoning: %s", exc)
 
     export_current_json(conn)
     conn.close()

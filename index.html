@@ -504,7 +504,7 @@
           <div class="rounded-xl border border-purple-200/80 dark:border-purple-800/60 bg-purple-50/60 dark:bg-purple-950/30 p-3 space-y-1">
             <div class="flex items-center gap-1.5 font-bold text-purple-700 dark:text-purple-300">
               <span class="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
-              <span>Ander (historisch) station</span>
+              <span id="proxyModalOtherHeading">Naburig archiefstation</span>
             </div>
             <div id="proxyModalOtherName" class="font-bold text-slate-900 dark:text-slate-100">--</div>
             <div id="proxyModalOtherMeta" class="text-slate-600 dark:text-slate-300">--</div>
@@ -1828,22 +1828,32 @@
     }
 
     function renderNearbyArchiveAlternatives(st) {
-      const nearby = STATIONS
+      const pool = STATIONS
         .filter(s => s.id !== st.id && hasStationHistory(s))
-        .map(s => ({ st: s, dist: haversineKm(st.lat, st.lng, s.lat, s.lng) }))
+        .map(s => {
+          const dist = haversineKm(st.lat, st.lng, s.lat, s.lng);
+          const altDiff = Math.abs((s.altitude || 0) - (st.altitude || 0));
+          const wCount = getWinterCount(s);
+          // Geef voorkeur aan stations met een echt meerjarig archief (>= 10 winters) én vergelijkbare hoogte
+          const score = dist + altDiff / 220 + (wCount < 10 ? 25 : 0);
+          return { st: s, dist, altDiff, wCount, score };
+        })
         .filter(x => x.dist <= 60)
-        .sort((a, b) => a.dist - b.dist)
-        .slice(0, 3);
+        .sort((a, b) => a.score - b.score || b.wCount - a.wCount);
 
+      const nearby = pool.slice(0, 3);
       if (!nearby.length) {
         histNearbyAlternatives.innerHTML = '';
         return;
       }
       histNearbyAlternatives.innerHTML =
         `<div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Vergelijkbare stations in de buurt met winterhistorie:</div>` +
-        nearby.map(({ st: alt, dist }) =>
-          `<button type="button" onclick="window.selectStationForHistory('${alt.id}', false)" class="w-full text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-sky-400 transition flex items-center justify-between gap-2 text-xs"><span class="font-semibold truncate">${alt.flag} ${escapeHtml(formatStationDisplay(alt))} <span class="font-normal text-slate-400">(${alt.altitude.toLocaleString('nl-NL')} m · ${Math.round(dist)} km)</span></span><span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400">${getWinterCount(alt)}w →</span></button>`
-        ).join('');
+        nearby.map(({ st: alt, dist }) => {
+          const distTxt = dist < 1 ? `${Math.round(dist * 1000)} m` : `${Math.round(dist)} km`;
+          const dAlt = (alt.altitude || 0) - (st.altitude || 0);
+          const dAltTxt = Math.abs(dAlt) >= 20 ? ` · ${dAlt > 0 ? '+' : ''}${dAlt} m` : '';
+          return `<button type="button" onclick="window.selectStationForHistory('${alt.id}', false)" class="w-full text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-sky-400 transition flex items-center justify-between gap-2 text-xs"><span class="font-semibold truncate">${alt.flag} ${escapeHtml(formatStationDisplay(alt))} <span class="font-normal text-slate-400">(${alt.altitude.toLocaleString('nl-NL')} m${dAltTxt} · ${distTxt})</span></span><span class="shrink-0 font-bold text-emerald-600 dark:text-emerald-400">${getWinterCount(alt)}w →</span></button>`;
+        }).join('');
     }
 
     async function renderHistorySection() {
@@ -2250,12 +2260,20 @@
         if (!ctx || !ctx.station) return;
         const st = ctx.station;
         const ps = ctx.proxyStation;
-        proxyModalTitle.textContent = `Ander historisch station · ${formatStationDisplay(st)}`;
+        const endYearMatch = (ctx.proxySpan || '').match(/(\d{4})\s*$/);
+        const proxyEndYear = endYearMatch ? parseInt(endYearMatch[1], 10) : 0;
+        const isActiveStation = proxyEndYear >= (state.currentSeasonStartYear - 1);
+        const otherRoleTitle = isActiveStation ? 'Naburig archiefstation' : 'Ouder historisch station';
+
+        proxyModalTitle.textContent = `${otherRoleTitle} · ${formatStationDisplay(st)}`;
         proxyModalSub.textContent = `${ctx.proxyCount} winters (${ctx.proxySpan})`;
         proxyModalExplanation.textContent = ctx.isMixed
-          ? `De paars gestippelde winters (${ctx.proxySpan}) zijn gemeten bij een ander, ouder historisch meetpunt op een andere locatie en hoogte. Omdat wind, ligging en hoogte kunnen verschillen, worden deze apart getoond en blijft de mediaan zuiver berekend op het eigen meetpunt.`
-          : `De meerjarige winterhistorie (${ctx.proxySpan}) is afkomstig van een naburig historisch archiefstation, omdat dit huidige meetpunt zelf geen langjarig openbaar archief heeft. De blauwe lijn van het lopende seizoen is wél gemeten door dit eigen meetpunt.`;
+          ? `De paars gestippelde winters (${ctx.proxySpan}) zijn gemeten bij een ${isActiveStation ? 'naburig archiefstation' : 'ander, ouder historisch meetpunt'} op een andere locatie en hoogte. Omdat wind, ligging en hoogte kunnen verschillen, worden deze apart getoond en blijft de mediaan zuiver berekend op het eigen meetpunt.`
+          : (isActiveStation
+            ? `De meerjarige winterhistorie (${ctx.proxySpan}) komt van een naburig archiefstation dat nog steeds actief is, omdat dit huidige live-meetpunt zelf geen langjarig openbaar archief heeft. De blauwe lijn van het lopende seizoen is wél gemeten door dit eigen meetpunt.`
+            : `De meerjarige winterhistorie (${ctx.proxySpan}) is afkomstig van een ouder, inmiddels gestopt historisch archiefstation in de buurt. De blauwe lijn van het lopende seizoen is gemeten door dit huidige meetpunt zelf.`);
 
+        proxyModalOtherHeading.textContent = otherRoleTitle;
         proxyModalCurName.textContent = `${st.flag} ${formatStationDisplay(st)}`;
         proxyModalCurMeta.textContent = `Hoogte: ${st.altitude.toLocaleString('nl-NL')} m · ${st.lat.toFixed(4)}, ${st.lng.toFixed(4)}`;
 
