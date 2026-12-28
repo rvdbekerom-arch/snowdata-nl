@@ -185,25 +185,35 @@ FR_DEPT_MAP = {
 FR_MOUNTAIN_DEPTS = ("04", "05", "06", "09", "15", "25", "31", "38", "39", "63", "64", "65", "66", "68", "73", "74", "88")
 
 FR_KNOWN_STATIONS: Dict[str, Tuple[str, str, float, float, int]] = {
+    "05063410": ("La Grave 3200", "Hautes-Alpes", 45.006, 6.253, 3196),
+    "05063402": ("La Meije", "Hautes-Alpes", 45.012, 6.265, 3093),
     "05063400": ("Les Écrins", "Hautes-Alpes", 44.996, 6.298, 2970),
     "05079400": ("Orcières / Les Marches", "Hautes-Alpes", 44.696, 6.326, 2295),
     "05023400": ("Galibier", "Hautes-Alpes", 45.056, 6.404, 2556),
     "05101400": ("Col Agnel", "Hautes-Alpes", 44.687, 6.976, 2630),
     "04020400": ("Restefond", "Alpes-de-Haute-Provence", 44.337, 6.803, 2550),
     "06150400": ("Millefonts", "Alpes-Maritimes", 44.122, 7.196, 2430),
+    "38005402": ("Aigleton", "Isère", 45.231, 6.038, 2240),
+    "38375402": ("Les Écrins", "Isère", 44.937, 6.346, 2970),
     "38191401": ("Aigleton (Belledonne)", "Isère", 45.236, 6.026, 2240),
     "38253400": ("La Meije", "Isère", 45.025, 6.246, 3100),
     "38185400": ("Le Gua (Vercors)", "Isère", 45.016, 5.588, 1600),
-    "73296401": ("Grande Parei (Tignes / Beaufortain)", "Savoie", 45.469, 6.906, 2240),
-    "73054400": ("Bellecôte (La Plagne / Les Arcs)", "Savoie", 45.495, 6.789, 2992),
+    "73071403": ("Bellecôte", "Savoie", 45.489, 6.771, 2992),
+    "73150004": ("La Plagne SAPC", "Savoie", 45.500, 6.675, 2120),
+    "73040402": ("Bonneval-sur-Arc", "Savoie", 45.352, 7.051, 2741),
+    "73296406": ("Le Chevril", "Savoie", 45.500, 6.955, 2559),
+    "73296401": ("Grande Parei", "Savoie", 45.469, 6.906, 2240),
+    "73054400": ("Bellecôte", "Savoie", 45.495, 6.789, 2992),
     "73257400": ("Val Thorens / Aiguille Rouge", "Savoie", 45.298, 6.580, 2300),
     "73047400": ("Bonneval-sur-Arc", "Savoie", 45.374, 7.051, 2742),
-    "73304400": ("Chevril / Val d'Isère", "Savoie", 45.451, 6.977, 2560),
+    "73304400": ("Le Chevril", "Savoie", 45.451, 6.977, 2560),
     "73150400": ("Allues / Courchevel", "Savoie", 45.394, 6.634, 2040),
+    "74056421": ("Couvercle (Chamonix)", "Haute-Savoie", 45.910, 6.959, 2758),
+    "74056405": ("Aiguilles Rouges (Chamonix)", "Haute-Savoie", 45.986, 6.897, 2365),
     "74056402": ("Aiguilles Rouges (Chamonix)", "Haute-Savoie", 45.973, 6.892, 2365),
     "74080400": ("Allant / Aravis", "Haute-Savoie", 45.887, 6.462, 1630),
     "74191406": ("Avoriaz", "Haute-Savoie", 46.191, 6.774, 1768),
-    "74191400": ("Avoriaz / Morzine", "Haute-Savoie", 46.191, 6.774, 1800),
+    "74191400": ("Avoriaz", "Haute-Savoie", 46.191, 6.774, 1800),
     "09139400": ("Port d'Aula", "Ariège", 42.762, 1.116, 2140),
     "09142400": ("Hospitalet-près-l'Andorre", "Ariège", 42.587, 1.797, 2293),
     "31042400": ("Maupas (Luchon)", "Haute-Garonne", 42.717, 0.562, 2430),
@@ -476,14 +486,33 @@ def _strip_source_prefixes_and_dupes(raw_name: str) -> str:
     if not s:
         return ""
 
-    # Specifieke Franse NIVO-afkortingen leesbaar maken
+    # Specifieke Franse NIVO-afkortingen en accenten netjes opschonen
     s = re.sub(r"\bserre\s+che[\s-]+le\s+monetier\b", "Serre Chevalier - Le Monêtier", s, flags=re.I)
+    s = re.sub(r"\bserre\s+che[\s-]+chantemerle\b", "Serre Chevalier - Chantemerle", s, flags=re.I)
+    s = re.sub(r"\bserre\s+che[\s-]+", "Serre Chevalier - ", s, flags=re.I)
     s = re.sub(r"\bst\s+lary\s+lita\b", "Saint-Lary-Soulan", s, flags=re.I)
+    s = re.sub(r"\bpuy\s+st\s+vincent\b", "Puy-Saint-Vincent", s, flags=re.I)
+    s = re.sub(r"\bla\s+grave\s+3200\s*m\b", "La Grave 3200", s, flags=re.I)
+    s = re.sub(r"\bl[\s']+alpe\s+d[\s']+huez\b", "Alpe d'Huez", s, flags=re.I)
+    s = re.sub(r"\bval\s+d[\s']+isere\b", "Val d'Isère", s, flags=re.I)
+    s = re.sub(r"\bla\s+foux\s+d[\s']+allos\b", "La Foux d'Allos", s, flags=re.I)
+    s = re.sub(r"\bles\s+portes\s+en\s+valgaudemar\b", "Les Portes-en-Valgaudemar", s, flags=re.I)
+    s = re.sub(r"\ble\s+tour\s+balme\b", "Le Tour - Balme", s, flags=re.I)
+    s = re.sub(r"\bbellecote\b", "Bellecôte", s, flags=re.I)
+    s = re.sub(r"\bles\s+ecrins\b", "Les Écrins", s, flags=re.I)
     s = re.sub(r"\borcieres\b", "Orcières", s, flags=re.I)
+    s = re.sub(r"\bchatel\b", "Châtel", s, flags=re.I)
+    s = re.sub(r"\bla\s+rosiere\b", "La Rosière", s, flags=re.I)
+    s = re.sub(r"\bmeribel\b", "Méribel", s, flags=re.I)
+    s = re.sub(r"\bla\s+flegere\b", "La Flégère", s, flags=re.I)
+    s = re.sub(r"\bles\s+menuires\b", "Les Ménuires", s, flags=re.I)
+    s = re.sub(r"\breallon\b", "Réallon", s, flags=re.I)
+    s = re.sub(r"\babries\b", "Abriès", s, flags=re.I)
+    s = re.sub(r"\s+-s-\s*$", "", s, flags=re.I)
 
     # Bron-/sensor-achtervoegsels verwijderen
-    s = re.sub(r"\s*\((?:MeteoSwiss|SLF|LWD|ARSO|DWD|ARPA|AINEVA|Autom\.?|Niv[oô]se)\)\s*$", "", s, flags=re.I)
-    s = re.sub(r"\s*(?:[-–/]\s*)?(?:Autom\.?|Niv[oô]se|Nivo|Schneestation|Schneemessfeld)\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s*\((?:MeteoSwiss|SLF|LWD|ARSO|DWD|ARPA|AINEVA|Autom\.?|Niv[oô]se|SATA)\)\s*$", "", s, flags=re.I)
+    s = re.sub(r"\s*(?:[-–/]\s*)?(?:Autom\.?|Niv[oô]se|Nivo|Auxi|Auto|Schneestation|Schneemessfeld)\s*$", "", s, flags=re.I)
 
     # Opschonen per segment rond ' - ' (o.a. Zuid-Tirol dubbele en tweetalige namen)
     raw_parts = [p.strip() for p in re.split(r"\s+[-–]\s+", s) if p.strip()]
@@ -526,13 +555,16 @@ def format_station_name(raw_name: str) -> str:
     if not cleaned:
         return "Onbekend meetpunt"
 
+    keep_upper = {"sapc", "ii", "iii", "iv", "nw", "ne", "sw", "se", "n", "s", "o", "w", "d", "k"}
+    small_fr_nl = SMALL_WORDS_NL | {"en", "du", "des", "sur", "sous", "aux", "au", "et", "le", "la", "les", "d", "l"}
+
     def _cap_part(part: str, is_first: bool) -> str:
         low = part.lower()
         if low in ACRONYM_MAP:
             return ACRONYM_MAP[low]
-        if part.isupper() and len(part) <= 4 and not is_first:
+        if part.isupper() and low in keep_upper and not is_first:
             return part
-        if not is_first and low in SMALL_WORDS_NL:
+        if not is_first and low in small_fr_nl:
             return low
         return low.capitalize()
 
@@ -1106,6 +1138,15 @@ def init_db(db_path: Path) -> sqlite3.Connection:
                 PRIMARY KEY (station_id, obs_date)
             );
             CREATE INDEX IF NOT EXISTS idx_hist_station_date ON daily_history (station_id, obs_date);
+            CREATE TABLE IF NOT EXISTS proxy_links (
+                station_id TEXT PRIMARY KEY,
+                proxy_name TEXT NOT NULL,
+                proxy_lat REAL NOT NULL,
+                proxy_lng REAL NOT NULL,
+                proxy_altitude INTEGER NOT NULL,
+                proxy_source TEXT NOT NULL,
+                distance_km REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 migration_id TEXT PRIMARY KEY,
                 applied_at TEXT NOT NULL
@@ -1223,6 +1264,66 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
             (mig_id, now.isoformat()),
         )
 
+    # Eenmalige opschoning (v3.5): verwijder extreme korte-termijn sensoruitschieters (>55 cm binnen <=2.5 uur)
+    # zoals Brandberg Kolmhaus (+137 cm in 1 uur), Palfau Hochkogel (+169 cm in 1.3u), Le Gua (+90 cm in 1u)
+    del_spikes = 0
+    mig_spike = "clean_hourly_spikes_v35"
+    if conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (mig_spike,)).fetchone() is None:
+        cutoff_14d_iso = (now - timedelta(days=14)).isoformat()
+        recent_rows = conn.execute(
+            "SELECT station_id, measured_at, snow_depth_cm FROM measurements WHERE measured_at >= ? ORDER BY station_id, measured_at ASC",
+            (cutoff_14d_iso,),
+        ).fetchall()
+        by_sta: Dict[str, List[Tuple[str, float]]] = {}
+        for sid, ts_s, cm_v in recent_rows:
+            by_sta.setdefault(sid, []).append((ts_s, float(cm_v)))
+        bad_keys: List[Tuple[str, str]] = []
+        affected_days: Set[Tuple[str, str]] = set()
+        for sid, pts in by_sta.items():
+            if len(pts) < 2:
+                continue
+            prev_ts = parse_iso_utc(pts[0][0])
+            prev_cm = pts[0][1]
+            for ts_s, cm_v in pts[1:]:
+                cur_ts = parse_iso_utc(ts_s)
+                dt_h = max(0.05, (cur_ts - prev_ts).total_seconds() / 3600.0)
+                if dt_h <= 2.0 and abs(cm_v - prev_cm) > 55.0:
+                    bad_keys.append((sid, ts_s))
+                    affected_days.add((sid, ts_s[:10]))
+                    continue
+                if 2.0 < dt_h <= 3.0 and abs(cm_v - prev_cm) > (55.0 + 20.0 * (dt_h - 2.0)):
+                    bad_keys.append((sid, ts_s))
+                    affected_days.add((sid, ts_s[:10]))
+                    continue
+                prev_ts = cur_ts
+                prev_cm = cm_v
+        if bad_keys:
+            conn.executemany("DELETE FROM measurements WHERE station_id = ? AND measured_at = ?", bad_keys)
+            del_spikes = len(bad_keys)
+            for sid, day_s in affected_days:
+                day_vals = [
+                    float(r[0]) for r in conn.execute(
+                        "SELECT snow_depth_cm FROM measurements WHERE station_id = ? AND substr(measured_at, 1, 10) = ?",
+                        (sid, day_s),
+                    ).fetchall()
+                ]
+                if day_vals:
+                    day_vals.sort()
+                    med = round(day_vals[len(day_vals) // 2], 1)
+                    conn.execute(
+                        "UPDATE daily_history SET snow_depth_cm = ? WHERE station_id = ? AND obs_date = ? AND origin = 'live'",
+                        (med, sid, day_s),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM daily_history WHERE station_id = ? AND obs_date = ? AND origin = 'live'",
+                        (sid, day_s),
+                    )
+        conn.execute(
+            "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+            (mig_spike, now.isoformat()),
+        )
+
     reg_updates = []
     for sid, reg, country, lat, lng in conn.execute("SELECT station_id, region, country, lat, lng FROM stations").fetchall():
         clean_reg = normalize_region(reg, country, float(lat), float(lng))
@@ -1232,11 +1333,34 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
         conn.executemany("UPDATE stations SET region = ? WHERE station_id = ?", reg_updates)
 
     conn.commit()
-    if del_m or del_h or fix_n or del_proxy_recent or del_zug or del_si_m or del_si_h or reg_updates:
+    if del_m or del_h or fix_n or del_proxy_recent or del_zug or del_si_m or del_si_h or del_spikes or reg_updates:
         log.info(
-            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze, %d/%d SI-meter-herstel, %d regio's",
-            del_m, del_h, fix_n, del_proxy_recent, del_zug, del_si_m, del_si_h, len(reg_updates),
+            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze, %d/%d SI-meter-herstel, %d uitschieters, %d regio's",
+            del_m, del_h, fix_n, del_proxy_recent, del_zug, del_si_m, del_si_h, del_spikes, len(reg_updates),
         )
+
+
+def _max_allowed_snow_jump(dt_hours: float, prev_cm: float, is_trusted_daily: bool) -> float:
+    """
+    Tijdsafhankelijk uitschietersfilter:
+    - <= 2 uur: max 55 cm
+    - 2..3 uur: oplopend van 55 cm naar 75 cm
+    - 3..24 uur: geleidelijk oplopend van 75 cm naar 175 cm
+    - > 24 uur: oplopend van 175 cm naar max 240 cm
+    """
+    if prev_cm <= 1.0 and dt_hours >= 24.0:
+        return 220.0
+    if dt_hours <= 2.0:
+        allowed = 55.0
+    elif dt_hours <= 3.0:
+        allowed = 55.0 + 20.0 * (dt_hours - 2.0)
+    elif dt_hours <= 24.0:
+        allowed = min(175.0, 75.0 + (100.0 / 21.0) * (dt_hours - 3.0))
+    else:
+        allowed = min(240.0, 175.0 + 2.5 * (dt_hours - 24.0))
+    if is_trusted_daily and dt_hours >= 18.0:
+        allowed = max(allowed, 175.0)
+    return allowed
 
 
 def store_observations(conn: sqlite3.Connection, observations: List[SnowObservation]) -> int:
@@ -1250,14 +1374,18 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             continue
 
         is_trusted_daily = obs.station_id.startswith(("dwd-", "meteoswiss-", "ehyd-", "mf-"))
-        max_jump = 250.0 if is_trusted_daily else 180.0
         prev = conn.execute(
-            "SELECT snow_depth_cm FROM measurements WHERE station_id = ? ORDER BY measured_at DESC LIMIT 1",
+            "SELECT measured_at, snow_depth_cm FROM measurements WHERE station_id = ? ORDER BY measured_at DESC LIMIT 1",
             (obs.station_id,),
         ).fetchone()
-        if prev is not None and abs(obs.snow_depth_cm - float(prev[0])) > max_jump:
-            skipped_jump += 1
-            continue
+        if prev is not None:
+            prev_ts = parse_iso_utc(prev[0])
+            prev_cm = float(prev[1])
+            dt_hours = abs((obs.measured_at.astimezone(timezone.utc) - prev_ts).total_seconds()) / 3600.0
+            allowed_jump = _max_allowed_snow_jump(dt_hours, prev_cm, is_trusted_daily)
+            if abs(obs.snow_depth_cm - prev_cm) > allowed_jump:
+                skipped_jump += 1
+                continue
 
         clean_new24 = sanitize_reported_new24(obs.new_24h_cm, obs.snow_depth_cm)
         clean_new48 = sanitize_reported_new24(obs.new_48h_cm, obs.snow_depth_cm, max_cm=200.0)
@@ -1277,7 +1405,7 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
                 ski_area = COALESCE(excluded.ski_area, stations.ski_area),
                 country = excluded.country,
                 region = excluded.region,
-                altitude = excluded.altitude,
+                altitude = CASE WHEN excluded.altitude > 0 THEN excluded.altitude ELSE stations.altitude END,
                 source = excluded.source,
                 source_url = excluded.source_url,
                 license = excluded.license
@@ -2849,6 +2977,58 @@ def _fetch_one_dpobs_station(
     return None
 
 
+_FR_QUOT_META_CACHE: Optional[Dict[str, Tuple[str, float, float, int]]] = None
+
+
+def _load_fr_quot_station_meta() -> Dict[str, Tuple[str, float, float, int]]:
+    """
+    Laadt officiële Météo-France stationsnamen (NOM_USUEL) en hoogtes (ALTI) voor alle 17 bergdepartementen
+    uit de actuele QUOT-bestanden, zodat Live API-stations (zoals Bellecôte 73071403, La Grave 3200 05063410,
+    Les Écrins 38375402, Couvercle 74056421) hun echte naam en hoogte krijgen i.p.v. 0 m + gemeentenaam.
+    """
+    global _FR_QUOT_META_CACHE
+    if _FR_QUOT_META_CACHE is not None:
+        return _FR_QUOT_META_CACHE
+    meta: Dict[str, Tuple[str, float, float, int]] = {}
+
+    def _fetch_dept_meta(dept: str) -> Dict[str, Tuple[str, float, float, int]]:
+        out: Dict[str, Tuple[str, float, float, int]] = {}
+        d_sess = get_session()
+        for suffix in ("autres-parametres", "RR-T-Vent"):
+            url = f"https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT/Q_{dept}_latest-2025-2026_{suffix}.csv.gz"
+            try:
+                r = d_sess.get(url, timeout=25)
+                if r.status_code != 200 or len(r.content) < 100:
+                    continue
+                with gzip.GzipFile(fileobj=io.BytesIO(r.content)) as gz:
+                    reader = csv.DictReader(io.TextIOWrapper(gz, encoding="utf-8", errors="ignore"), delimiter=";")
+                    for row in reader:
+                        pid = (row.get("NUM_POSTE") or "").strip()
+                        if not pid or pid in out:
+                            continue
+                        pid_norm = pid.zfill(8) if pid.isdigit() and 6 <= len(pid) <= 8 else pid
+                        nom = (row.get("NOM_USUEL") or "").strip()
+                        lat = safe_float(row.get("LAT"))
+                        lng = safe_float(row.get("LON"))
+                        alt = int(round(safe_float(row.get("ALTI")) or 0))
+                        if nom and lat is not None and lng is not None:
+                            out[pid_norm] = (nom, lat, lng, alt)
+            except Exception:
+                continue
+        return out
+
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for d_map in pool.map(_fetch_dept_meta, FR_MOUNTAIN_DEPTS):
+                meta.update(d_map)
+        if meta:
+            log.info("Météo-France officiële stationsnamen & hoogtes geladen: %d stations", len(meta))
+    except Exception:
+        pass
+    _FR_QUOT_META_CACHE = meta
+    return meta
+
+
 def fetch_meteo_france() -> List[SnowObservation]:
     """
     Haalt actuele Franse sneeuwmetingen op in volgorde van versheid:
@@ -2867,26 +3047,34 @@ def fetch_meteo_france() -> List[SnowObservation]:
     dpobs_extra_count = 0
     if METEOFRANCE_API_KEY:
         headers = {"apikey": METEOFRANCE_API_KEY}
+        quot_meta = _load_fr_quot_station_meta()
 
         def _fetch_dppaquet_dept(dept: str) -> List[SnowObservation]:
             dept_obs: List[SnowObservation] = []
             d_sess = get_session()
             rows = None
-            for ver in ("v1", "v2"):
-                try:
-                    r = d_sess.get(
-                        f"https://public-api.meteofrance.fr/public/DPPaquetObs/{ver}/paquet/horaire",
-                        params={"id-departement": dept, "format": "json"},
-                        headers=headers,
-                        timeout=15,
-                    )
-                    if r.status_code == 200:
-                        data = r.json()
-                        if isinstance(data, list) and data:
-                            rows = data
-                            break
-                except Exception:
-                    continue
+            # Probeer bij departementen < 10 (04, 05, 06, 09) zowel met als zonder voorloopnul
+            dept_params = [dept]
+            if dept.startswith("0") and dept.isdigit():
+                dept_params.append(str(int(dept)))
+            for d_param in dept_params:
+                for ver in ("v1", "v2"):
+                    try:
+                        r = d_sess.get(
+                            f"https://public-api.meteofrance.fr/public/DPPaquetObs/{ver}/paquet/horaire",
+                            params={"id-departement": d_param, "format": "json"},
+                            headers=headers,
+                            timeout=15,
+                        )
+                        if r.status_code == 200:
+                            data = r.json()
+                            if isinstance(data, list) and data:
+                                rows = data
+                                break
+                    except Exception:
+                        continue
+                if rows:
+                    break
             if not rows:
                 return dept_obs
 
@@ -2910,14 +3098,25 @@ def fetch_meteo_france() -> List[SnowObservation]:
                 lat = safe_float(row.get("lat"))
                 lng = safe_float(row.get("lon"))
                 known = FR_KNOWN_STATIONS.get(sid_norm) or FR_KNOWN_STATIONS.get(sid_raw)
+                qmeta = quot_meta.get(sid_norm) or quot_meta.get(sid_raw)
                 if lat is None or lng is None:
-                    if not known:
+                    if qmeta:
+                        lat, lng = qmeta[1], qmeta[2]
+                    elif known:
+                        lat, lng = known[2], known[3]
+                    else:
                         continue
-                    name, _, lat, lng, alt = known
+                raw_nm = str(row.get("name") or "").strip()
+                if known:
+                    name = known[0]
+                elif raw_nm:
+                    name = raw_nm
+                elif qmeta and qmeta[0]:
+                    name = qmeta[0]
                 else:
-                    raw_nm = str(row.get("name") or (known[0] if known else "")).strip()
-                    name = raw_nm if raw_nm else _resolve_fr_fallback_name(sid_norm, lat, lng)
-                    alt = int(round(safe_float(row.get("reference_height") or row.get("altitude")) or (known[4] if known else 0)))
+                    name = _resolve_fr_fallback_name(sid_norm, lat, lng)
+                api_alt = int(round(safe_float(row.get("reference_height") or row.get("altitude")) or 0))
+                alt = api_alt if api_alt > 0 else (qmeta[3] if (qmeta and qmeta[3] > 0) else (known[4] if known else 0))
                 cm = round(float(row["_sss_m"]) * 100.0, 1)
                 t_raw = safe_float(row.get("t"))
                 temp_c = round(t_raw - 273.15, 1) if (t_raw is not None and t_raw > 150) else t_raw
@@ -4063,6 +4262,117 @@ def insert_daily_history_batch(conn: sqlite3.Connection, rows: List[Tuple[str, s
     return len(rows)
 
 
+def upsert_proxy_link(
+    conn: sqlite3.Connection,
+    station_id: str,
+    proxy_name: str,
+    proxy_lat: float,
+    proxy_lng: float,
+    proxy_altitude: int,
+    proxy_source: str,
+    distance_km: float,
+) -> None:
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO proxy_links
+            (station_id, proxy_name, proxy_lat, proxy_lng, proxy_altitude, proxy_source, distance_km)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            station_id,
+            format_station_name(proxy_name),
+            round(float(proxy_lat), 5),
+            round(float(proxy_lng), 5),
+            int(round(proxy_altitude)),
+            proxy_source,
+            round(float(distance_km), 2),
+        ),
+    )
+
+
+def populate_missing_proxy_links(conn: sqlite3.Connection) -> int:
+    """
+    Zoekt voor stations die al `proxy_archive`-rijen in SQLite hebben maar nog geen record in `proxy_links`
+    snel de exacte naam, locatie en hoogte op van het gekoppelde historische station (GeoSphere / Wetter Südtirol).
+    """
+    missing = conn.execute(
+        """
+        SELECT DISTINCT s.station_id, s.country, s.lat, s.lng, s.altitude
+        FROM stations s
+        JOIN daily_history d ON d.station_id = s.station_id
+        WHERE d.origin = 'proxy_archive'
+          AND NOT EXISTS (SELECT 1 FROM proxy_links p WHERE p.station_id = s.station_id)
+        """
+    ).fetchall()
+    if not missing:
+        return 0
+
+    added = 0
+    sess = get_session()
+    at_missing = [r for r in missing if r[1] == "Oostenrijk"]
+    if at_missing:
+        try:
+            mr = sess.get("https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata", timeout=HTTP_TIMEOUT)
+            if mr.status_code == 200:
+                k_stations = mr.json().get("stations", [])
+                for sid, _, slat, slng, salt in at_missing:
+                    slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                    best = None
+                    for ks in k_stations:
+                        klat, klng = safe_float(ks.get("lat")), safe_float(ks.get("lon"))
+                        kalt = int(round(safe_float(ks.get("altitude")) or 0))
+                        if klat is None or klng is None:
+                            continue
+                        dist = haversine_km(slat_f, slng_f, klat, klng)
+                        adiff = abs(salt_i - kalt)
+                        if dist <= 8.0 and adiff <= 350:
+                            sc = dist + adiff / 250.0
+                            if best is None or sc < best[0]:
+                                best = (sc, dist, str(ks.get("name") or ks.get("id")), klat, klng, kalt)
+                    if best is not None:
+                        _, dist, pname, plat, plng, palt = best
+                        upsert_proxy_link(conn, sid, pname, plat, plng, palt, "GeoSphere Austria", dist)
+                        added += 1
+        except Exception:
+            pass
+
+    it_missing = [r for r in missing if r[1] == "Italië"]
+    if it_missing:
+        try:
+            gjr = sess.get("https://geoservices.buergernetz.bz.it/services/meteo/v1/station/data/geojson/stations.geojson", timeout=HTTP_TIMEOUT)
+            if gjr.status_code == 200:
+                bz_list = []
+                for feat in (gjr.json().get("features") or []):
+                    coords = (feat.get("geometry") or {}).get("coordinates") or []
+                    props = feat.get("properties") or {}
+                    if len(coords) < 2:
+                        continue
+                    b_alt = int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("altitude")) or 0)))
+                    b_name = str(props.get("name") or props.get("NAME_D") or props.get("NAME_I") or feat.get("id") or "").strip()
+                    bz_list.append((b_name, float(coords[1]), float(coords[0]), b_alt))
+                for sid, _, slat, slng, salt in it_missing:
+                    slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+                    best = None
+                    for bname, blat, blng, balt in bz_list:
+                        dist = haversine_km(slat_f, slng_f, blat, blng)
+                        adiff = abs(salt_i - balt)
+                        if 0.05 < dist <= 8.0 and adiff <= 350:
+                            sc = dist + adiff / 250.0
+                            if best is None or sc < best[0]:
+                                best = (sc, dist, bname, blat, blng, balt)
+                    if best is not None:
+                        _, dist, pname, plat, plng, palt = best
+                        upsert_proxy_link(conn, sid, pname, plat, plng, palt, "Wetter Südtirol", dist)
+                        added += 1
+        except Exception:
+            pass
+
+    if added:
+        conn.commit()
+        log.info("Proxy-station locaties aangevuld: %d historische koppelingen", added)
+    return added
+
+
 def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     total_rows = 0
     sess = get_session()
@@ -4110,6 +4420,15 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
             scored.sort(key=lambda x: x[0])
             for _, kid, is_own in scored[:1]:
                 klima_to_live.setdefault(kid, []).append((sid, is_own))
+                if not is_own:
+                    ks_match = next((k for k in klima_stations if str(k.get("id")) == kid), None)
+                    if ks_match is not None:
+                        klat = safe_float(ks_match.get("lat"))
+                        klng = safe_float(ks_match.get("lon"))
+                        kalt = int(round(safe_float(ks_match.get("altitude")) or 0))
+                        if klat is not None and klng is not None:
+                            d_km = haversine_km(float(s_lat), float(s_lng), klat, klng)
+                            upsert_proxy_link(conn, sid, str(ks_match.get("name") or kid), klat, klng, kalt, "GeoSphere Austria", d_km)
 
         matched_kids = list(klima_to_live.keys())
         for i in range(0, len(matched_kids), 6):
@@ -5587,6 +5906,93 @@ def _parse_smet_daily_snow(raw_bytes: bytes, season_start_str: str, altitude: in
     return _clean_ultrasonic_daily_series(day_medians, altitude)
 
 
+def backfill_tirol_smet_history(conn: sqlite3.Connection) -> int:
+    """
+    Haalt de officiële meerjarige SMET-archieven (`wiski.tirol.gv.at/lawine/grafiken/smet/all/*.smet.gz`,
+    vaak 1993–2026) op voor LWD Tirol-stations (o.a. Seegrube, Rettenbachferner, Sölden, Kühtai, Arlberg)
+    en slaat deze op als `own_archive` (uitsluitend exact eigen meetpunt, nooit als proxy voor andere stations).
+    """
+    total_rows = 0
+    try:
+        live_tirol = conn.execute(
+            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk' AND station_id LIKE 'lwd-%'"
+        ).fetchall()
+        if not live_tirol:
+            return 0
+
+        lr = get_session().get(
+            "https://static.avalanche.report/eaws_weather_stations/linea.geojson.gz",
+            timeout=HTTP_TIMEOUT,
+        )
+        if lr.status_code != 200:
+            return 0
+        gj = json.loads(decode_maybe_gzip(lr.content))
+
+        tirol_catalog: List[Tuple[str, float, float, int, str]] = []
+        for feat in gj.get("features", []):
+            props = feat.get("properties") or {}
+            if props.get("HS") is None and props.get("hs") is None:
+                continue
+            all_url = None
+            for u in (props.get("dataURLs") or []):
+                ul = str(u).lower()
+                if "wiski.tirol.gv.at" in ul and "/smet/all/" in ul and ".smet" in ul:
+                    all_url = str(u)
+                    break
+            if not all_url:
+                continue
+            coords = (feat.get("geometry") or {}).get("coordinates") or []
+            if len(coords) < 2:
+                continue
+            raw_code = str(props.get("code") or props.get("id") or props.get("plot") or props.get("name", "")).strip()
+            code = re.sub(r"[^a-z0-9_-]+", "-", raw_code.lower()).strip("-")
+            alt_v = int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0)))
+            tirol_catalog.append((code, float(coords[1]), float(coords[0]), alt_v, all_url))
+
+        tasks: List[Tuple[str, str, int]] = []
+        for sid, slat, slng, salt in live_tirol:
+            slat_f, slng_f, salt_i = float(slat), float(slng), int(salt)
+            found_url = None
+            for code, lat, lng, alt_v, u in tirol_catalog:
+                if sid == f"lwd-{code}":
+                    found_url = u
+                    break
+            if not found_url:
+                best_d = 999.0
+                for code, lat, lng, alt_v, u in tirol_catalog:
+                    if abs(slat_f - lat) < 0.008 and abs(slng_f - lng) < 0.012:
+                        d_km = haversine_km(slat_f, slng_f, lat, lng)
+                        if d_km <= 0.5 and abs(salt_i - alt_v) <= 50 and d_km < best_d:
+                            best_d = d_km
+                            found_url = u
+            if found_url:
+                tasks.append((sid, found_url, salt_i))
+
+        if not tasks:
+            return 0
+
+        def _dl_tirol_all(item: Tuple[str, str, int]) -> List[Tuple[str, str, float, str]]:
+            sid, url, alt_v = item
+            try:
+                r = get_session().get(url, timeout=35)
+                if r.status_code != 200 or not r.content:
+                    return []
+                cleaned = _parse_smet_daily_snow(r.content, "1980-01-01", alt_v)
+                return [(sid, d_str, cm, "own_archive") for d_str, cm in cleaned.items()]
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for batch in pool.map(_dl_tirol_all, tasks):
+                if batch:
+                    total_rows += insert_daily_history_batch(conn, batch)
+
+        log.info("LWD Tirol meerjarig eigen archief (%d stations): %d dagwaarden verwerkt", len(tasks), total_rows)
+    except Exception as exc:
+        log.warning("LWD Tirol archief-backfill fout: %s", exc)
+    return total_rows
+
+
 def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
     """
     Vult ontbrekende dagen en gaten van de HUIDIGE winter (vanaf 1 okt) snel aan uit lichte seizoensfeeds:
@@ -6079,14 +6485,29 @@ def compute_recent_series(
     ).fetchall()
 
     points: List[Dict[str, Any]] = []
+    prev_ts_dt: Optional[datetime] = None
+    prev_cm_v: Optional[float] = None
     for ts_str, depth_val in rows:
         cm = round(float(depth_val), 1)
-        if 0 <= cm <= 700:
-            points.append({"ts": ts_str, "cm": cm})
+        if not (0 <= cm <= 700):
+            continue
+        cur_dt = parse_iso_utc(ts_str)
+        if prev_ts_dt is not None and prev_cm_v is not None:
+            dt_h = max(0.05, (cur_dt - prev_ts_dt).total_seconds() / 3600.0)
+            if dt_h <= 3.0 and abs(cm - prev_cm_v) > _max_allowed_snow_jump(dt_h, prev_cm_v, False):
+                continue
+        points.append({"ts": ts_str, "cm": cm})
+        prev_ts_dt = cur_dt
+        prev_cm_v = cm
 
     latest_iso = latest_ts.astimezone(timezone.utc).isoformat()
     if not points or points[-1]["ts"] != latest_iso:
-        points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
+        if prev_ts_dt is None or prev_cm_v is None:
+            points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
+        else:
+            dt_l = max(0.05, (latest_ts - prev_ts_dt).total_seconds() / 3600.0)
+            if dt_l > 3.0 or abs(float(latest_cm) - prev_cm_v) <= _max_allowed_snow_jump(dt_l, prev_cm_v, False):
+                points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
 
     if len(points) > max_points:
         step = len(points) / max_points
@@ -6098,7 +6519,7 @@ def compute_recent_series(
 
 def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[str, Any]:
     rows = conn.execute(
-        "SELECT obs_date, snow_depth_cm FROM daily_history WHERE station_id = ? ORDER BY obs_date ASC",
+        "SELECT obs_date, snow_depth_cm, origin FROM daily_history WHERE station_id = ? ORDER BY obs_date ASC",
         (station_id,),
     ).fetchall()
     now = datetime.now(timezone.utc)
@@ -6111,35 +6532,68 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
             "winterCount": 0,
             "completeWinterCount": 0,
             "partialWinterCount": 0,
+            "ownWinterCount": 0,
+            "proxyWinterCount": 0,
+            "archiveMode": "none",
         }
 
-    by_date = {r[0]: int(round(r[1])) for r in rows}
+    by_date: Dict[str, int] = {}
+    origin_by_date: Dict[str, str] = {}
+    for d_str, cm_v, orig in rows:
+        by_date[d_str] = int(round(cm_v))
+        origin_by_date[d_str] = str(orig or "own_archive")
+
     first_year = int(rows[0][0][:4])
     winters_payload = []
     missing_years: List[int] = []
     partial_meta: List[Dict[str, Any]] = []
     complete_winter_count = 0
     partial_winter_count = 0
+    own_years: List[int] = []
+    proxy_years: List[int] = []
+
+    def _lookup_week_with_origin(yr: int, m: int, d: int) -> Tuple[Optional[int], Optional[str]]:
+        try:
+            base_dt = datetime(yr, m, d)
+        except ValueError:
+            return None, None
+        for offset in (0, -1, 1, -2, 2):
+            key = (base_dt + timedelta(days=offset)).strftime("%Y-%m-%d")
+            val = by_date.get(key)
+            if val is not None:
+                return val, origin_by_date.get(key, "own_archive")
+        return None, None
 
     for y in range(first_year, current_winter_start):
         series: List[Optional[int]] = []
         valid_points = 0
         winter_core_points = 0
+        own_points = 0
+        proxy_points = 0
         for idx, (m, d) in enumerate(SEASON_WEEK_DATES):
             yr = y if m >= 10 else y + 1
-            val = lookup_week_snow_cm(by_date, yr, m, d)
+            val, orig = _lookup_week_with_origin(yr, m, d)
             series.append(val)
             if val is not None:
                 valid_points += 1
+                if orig == "proxy_archive":
+                    proxy_points += 1
+                else:
+                    own_points += 1
                 if idx <= 34:
                     winter_core_points += 1
         label = f"{y}/{str(y + 1)[-2:]}"
         short_label = f"'{str(y)[-2:]}/{str(y + 1)[-2:]}"
         if valid_points == 0:
             missing_years.append(y)
-            winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-"})
+            winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "sourceType": "none", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-"})
         else:
             status = "complete" if winter_core_points >= 30 else "partial"
+            src_type = "proxy" if proxy_points > own_points else "own"
+            if src_type == "proxy":
+                proxy_years.append(y)
+            else:
+                own_years.append(y)
             if status == "complete":
                 complete_winter_count += 1
             else:
@@ -6149,22 +6603,59 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
             missing_info = None if status == "complete" else f"{35 - winter_core_points} winterweken ontbreken"
             if status == "partial":
                 partial_meta.append({"year": y, "label": missing_info, "gap": [0, 0]})
-            winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": status, "missingInfo": missing_info, "data": series, "peak": peak, "peakDate": SEASON_LABELS[peak_idx]})
+            winters_payload.append({
+                "year": y,
+                "label": label,
+                "shortLabel": short_label,
+                "status": status,
+                "sourceType": src_type,
+                "missingInfo": missing_info,
+                "data": series,
+                "peak": peak,
+                "peakDate": SEASON_LABELS[peak_idx],
+            })
 
     current_series = [
         lookup_week_snow_cm(by_date, current_winter_start if m >= 10 else current_winter_start + 1, m, d)
         for m, d in SEASON_WEEK_DATES
     ]
-    valid_winter_count = sum(1 for w in winters_payload if w.get("data"))
+    own_count = len(own_years)
+    proxy_count = len(proxy_years)
+    default_mode = "own" if own_count >= 5 else ("proxy" if proxy_count > 0 else "own")
+    median_pool = [
+        w for w in winters_payload
+        if w.get("data") and (default_mode != "own" or own_count < 5 or w.get("sourceType") != "proxy")
+    ]
+    valid_winter_count = len(median_pool)
     min_median_samples = max(3, int(math.ceil(valid_winter_count * 0.35))) if valid_winter_count >= 6 else max(1, int(math.ceil(valid_winter_count * 0.5)))
     median_series: List[Optional[int]] = []
     for i in range(len(SEASON_WEEK_DATES)):
-        vals = sorted(w["data"][i] for w in winters_payload if w["data"] and w["data"][i] is not None)
+        vals = sorted(w["data"][i] for w in median_pool if w["data"] and w["data"][i] is not None)
         if len(vals) < min_median_samples:
             median_series.append(None)
         else:
             mid = len(vals) // 2
             median_series.append(vals[mid] if len(vals) % 2 else round((vals[mid - 1] + vals[mid]) / 2))
+
+    own_span = f"{min(own_years)}–{max(own_years) + 1}" if own_years else None
+    proxy_span = f"{min(proxy_years)}–{max(proxy_years) + 1}" if proxy_years else None
+    display_winter_count = own_count if own_count >= 5 else (own_count + proxy_count)
+
+    proxy_station_info: Optional[Dict[str, Any]] = None
+    if proxy_count > 0:
+        prow = conn.execute(
+            "SELECT proxy_name, proxy_lat, proxy_lng, proxy_altitude, proxy_source, distance_km FROM proxy_links WHERE station_id = ?",
+            (station_id,),
+        ).fetchone()
+        if prow is not None:
+            proxy_station_info = {
+                "name": str(prow[0]),
+                "lat": float(prow[1]),
+                "lng": float(prow[2]),
+                "altitude": int(prow[3]),
+                "source": str(prow[4]),
+                "distanceKm": float(prow[5]),
+            }
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     (HISTORY_DIR / f"{station_id}.json").write_text(
@@ -6173,6 +6664,14 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
                 "stationId": station_id,
                 "currentSeasonLabel": f"{current_winter_start}/{str(current_winter_start + 1)[-2:]}",
                 "labels": SEASON_LABELS,
+                "historySources": {
+                    "ownCount": own_count,
+                    "proxyCount": proxy_count,
+                    "ownSpan": own_span,
+                    "proxySpan": proxy_span,
+                    "defaultMode": default_mode,
+                    "proxyStation": proxy_station_info,
+                },
                 "winters": winters_payload,
                 "median": median_series,
                 "current": current_series,
@@ -6182,12 +6681,15 @@ def export_station_history(conn: sqlite3.Connection, station_id: str) -> Dict[st
         encoding="utf-8",
     )
     return {
-        "startYear": first_year,
+        "startYear": min(own_years) if (own_count >= 5 and own_years) else first_year,
         "missing": missing_years,
         "partial": partial_meta,
-        "winterCount": complete_winter_count + partial_winter_count,
+        "winterCount": display_winter_count,
         "completeWinterCount": complete_winter_count,
         "partialWinterCount": partial_winter_count,
+        "ownWinterCount": own_count,
+        "proxyWinterCount": proxy_count,
+        "archiveMode": default_mode,
     }
 
 
@@ -6262,8 +6764,17 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         ).fetchone()
         temp_24h_max = round(float(tmax_row[0]), 1) if tmax_row and tmax_row[0] is not None else (round(float(temp_c), 1) if temp_c is not None else -1.0)
 
-        rec_row = conn.execute("SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? ORDER BY snow_depth_cm DESC LIMIT 1", (sid,)).fetchone()
         hist_meta = export_station_history(conn, sid)
+        if int(hist_meta.get("ownWinterCount", 0)) >= 5:
+            rec_row = conn.execute(
+                "SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? AND origin IN ('live', 'own_archive') ORDER BY snow_depth_cm DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
+        else:
+            rec_row = conn.execute(
+                "SELECT snow_depth_cm, obs_date FROM daily_history WHERE station_id = ? ORDER BY snow_depth_cm DESC LIMIT 1",
+                (sid,),
+            ).fetchone()
         winter_count = int(hist_meta.get("winterCount", 0))
         if winter_count > 0:
             stations_with_winters += 1
@@ -6368,6 +6879,7 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
     if backfill_history or ehyd_dir:
         for bfn in (
             backfill_geosphere_history,
+            backfill_tirol_smet_history,
             backfill_dwd_history,
             backfill_meteoswiss_history,
             backfill_smhi_history,
@@ -6386,6 +6898,19 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             except Exception as exc:
                 log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
     else:
+        # Eenmalige aanvulling van officiële meerjarige LWD Tirol-eigen archieven (o.a. Seegrube 1993-2026)
+        tirol_mig = "tirol_all_smet_v1"
+        if conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (tirol_mig,)).fetchone() is None:
+            try:
+                backfill_tirol_smet_history(conn)
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                    (tirol_mig, datetime.now(timezone.utc).isoformat()),
+                )
+                conn.commit()
+            except Exception as exc:
+                log.warning("Fout tijdens eenmalige LWD Tirol backfill: %s", exc)
+
         # Eenmalige automatische aanvulling per nieuw land zodra er nog geen archief in de DB staat
         auto_backfills: List[Tuple[str, List[Any]]] = [
             ("Italië", [backfill_southtyrol_history, backfill_italy_zenodo_history]),
@@ -6437,6 +6962,12 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
         backfill_current_winter_recent(conn)
     except Exception as exc:
         log.warning("Fout tijdens backfill_current_winter_recent: %s", exc)
+
+    # Vul ontbrekende proxy-station locaties (naam, hoogte, coördinaten) aan voor de 'Ander station'-kaartpopup
+    try:
+        populate_missing_proxy_links(conn)
+    except Exception as exc:
+        log.warning("Fout tijdens populate_missing_proxy_links: %s", exc)
 
     export_current_json(conn)
     conn.close()

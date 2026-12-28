@@ -407,6 +407,13 @@
                 </label>
                 <span id="partialWintersSummaryNote" class="text-[11px] text-amber-700 dark:text-amber-300"></span>
               </div>
+              <div id="historyProxyOptionRow" class="hidden flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <label class="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-600 dark:text-slate-300">
+                  <input id="historyIncludeProxyToggle" type="checkbox" class="w-3.5 h-3.5 rounded cursor-pointer" />
+                  <span>Ouder archief van naburig station tonen</span>
+                </label>
+                <span id="proxyWintersSummaryNote" class="text-[11px] text-purple-700 dark:text-purple-300"></span>
+              </div>
             </div>
 
             <div id="highlightedWinterPill" class="hidden items-center justify-between rounded-xl bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 text-xs">
@@ -435,6 +442,11 @@
                 <span id="legendPartialItem" class="hidden inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
                   <span class="w-4 h-0.5 border-t-2 border-dashed border-amber-500/80"></span> Onvolledig (*)
                 </span>
+                <button id="legendProxyBtn" type="button" class="hidden inline-flex items-center gap-1.5 text-purple-700 dark:text-purple-300 font-semibold hover:underline cursor-pointer" title="Bekijk waar dit andere station lag en op welke hoogte">
+                  <span class="w-4 h-0.5 border-t-2 border-dotted border-purple-500"></span>
+                  <span id="legendProxyLabel">Ander station</span>
+                  <span class="text-[10px] opacity-80">ⓘ</span>
+                </button>
               </div>
 
               <button id="toggleWinterTilesBtn" type="button" class="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline">
@@ -469,6 +481,46 @@
       <span id="footerStationSummary" class="shrink-0">--</span>
     </footer>
   </main>
+
+  <!-- MODAL: ANDER HISTORISCH ARCHIEFSTATION MET KAART -->
+  <div id="proxyStationModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div>
+          <h3 id="proxyModalTitle" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100">Ander historisch station</h3>
+          <p id="proxyModalSub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">--</p>
+        </div>
+        <button id="closeProxyModalBtn" type="button" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-sm">✕</button>
+      </div>
+      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto">
+        <p id="proxyModalExplanation" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">--</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-xl border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/60 dark:bg-sky-950/30 p-3 space-y-1">
+            <div class="flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>
+              <span>Huidig meetpunt</span>
+            </div>
+            <div id="proxyModalCurName" class="font-bold text-slate-900 dark:text-slate-100">--</div>
+            <div id="proxyModalCurMeta" class="text-slate-600 dark:text-slate-300">--</div>
+          </div>
+
+          <div class="rounded-xl border border-purple-200/80 dark:border-purple-800/60 bg-purple-50/60 dark:bg-purple-950/30 p-3 space-y-1">
+            <div class="flex items-center gap-1.5 font-bold text-purple-700 dark:text-purple-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block"></span>
+              <span>Ander (historisch) station</span>
+            </div>
+            <div id="proxyModalOtherName" class="font-bold text-slate-900 dark:text-slate-100">--</div>
+            <div id="proxyModalOtherMeta" class="text-slate-600 dark:text-slate-300">--</div>
+          </div>
+        </div>
+
+        <div id="proxyModalMapWrap" class="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+          <div id="proxyStationMap" class="w-full h-[260px] bg-slate-100 dark:bg-slate-800"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- DETAILVENSTER (24u / 48u / 72u / 7d) -->
   <div id="trendModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
@@ -727,6 +779,7 @@
       historyOptionsOpen: false,
       winterTilesOpen: false,
       historyIncludePartial: true,
+      historyIncludeProxy: false,
       historyCountry: 'all',
       historyStationId: 'at-sonnblick',
       seriesRange: '7d',
@@ -744,6 +797,7 @@
     let mapInstance=null, mapTileLayer=null, markersLayer=null;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let trendDepthChartInstance=null, trendDeltaChartInstance=null;
+    let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
 
     const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     const periodLabelNl = p => p === '48h' ? '48u' : (p === '72h' ? '72u' : (p === '7d' ? '7d' : '24u'));
@@ -924,12 +978,7 @@
     }
 
     function formatStationDisplay(st) {
-      if (!st.valleyTown) return st.name;
-      const nameLow = (st.name || '').toLowerCase();
-      const townLow = st.valleyTown.toLowerCase();
-      const primaryTown = townLow.split('/')[0].trim();
-      if (nameLow.includes(townLow) || (primaryTown.length >= 4 && nameLow.includes(primaryTown))) return st.name;
-      return `${st.name} (${st.valleyTown})`;
+      return st.name || 'Onbekend meetpunt';
     }
 
     function formatSubtitleLocation(st) {
@@ -1837,8 +1886,9 @@
 
       // Rechtergrafiek: winterhistorie laden
       const hist = await loadStationHistory(st);
-      const allWinters = hist.winters || [];
-      const hasLoadedWinters = allWinters.length > 0;
+      const rawWinters = hist.winters || [];
+      const validWinters = rawWinters.filter(w => w && w.data && w.status !== 'missing');
+      const hasLoadedWinters = validWinters.length > 0;
 
       histWinterChartWrap.classList.toggle('hidden', !hasLoadedWinters);
       histWinterControls.classList.toggle('hidden', !hasLoadedWinters);
@@ -1846,6 +1896,8 @@
       if (!hasLoadedWinters) {
         histOptionsPanel.classList.add('hidden');
         highlightedWinterPill.classList.add('hidden');
+        legendProxyBtn.classList.add('hidden');
+        activeProxyModalContext = null;
         coverageInlineMeta.textContent = wMetaCount > 0
           ? 'Archiefbestand niet aanwezig in lokale preview'
           : 'Geen meerjarig sneeuwarchief beschikbaar';
@@ -1854,34 +1906,74 @@
         return;
       }
 
-      const winters = allWinters.filter(w => w.data && (w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial')));
+      const ownValidWinters = validWinters.filter(w => w.sourceType !== 'proxy');
+      const proxyValidWinters = validWinters.filter(w => w.sourceType === 'proxy');
+      const hasBothOwnAndProxy = ownValidWinters.length >= 5 && proxyValidWinters.length > 0;
+      const isProxyOnlyArchive = ownValidWinters.length < 5 && proxyValidWinters.length > 0;
+      const proxyStationInfo = hist.historySources?.proxyStation || null;
+      const proxySpanText = proxyValidWinters.length
+        ? `${proxyValidWinters[0].year}–${proxyValidWinters[proxyValidWinters.length - 1].year + 1}`
+        : (hist.historySources?.proxySpan || '');
+
+      historyProxyOptionRow.classList.toggle('hidden', !hasBothOwnAndProxy);
+      if (hasBothOwnAndProxy) {
+        const pNameShort = proxyStationInfo ? `${proxyStationInfo.name}, ${proxyStationInfo.altitude.toLocaleString('nl-NL')} m` : 'ander meetpunt';
+        proxyWintersSummaryNote.textContent = `${pNameShort} (${proxyValidWinters.length}w · ${proxySpanText})`;
+      }
+
+      const basePool = hasBothOwnAndProxy
+        ? (state.historyIncludeProxy ? validWinters : ownValidWinters)
+        : validWinters;
+
+      const winters = basePool.filter(w => w.status === 'complete' || (state.historyIncludePartial && w.status === 'partial'));
       let visibleWinters = [...winters];
       if (state.yearRange === '10') visibleWinters = winters.slice(-10);
       else if (state.yearRange === '30') visibleWinters = winters.slice(-30);
 
+      const visibleOwn = visibleWinters.filter(w => w.sourceType !== 'proxy');
+      const visibleProxy = visibleWinters.filter(w => w.sourceType === 'proxy');
       const visiblePartial = visibleWinters.filter(w => w.status === 'partial');
-      const totalPartial = allWinters.filter(w => w.status === 'partial');
+      const totalPartial = basePool.filter(w => w.status === 'partial');
       const rangeSpan = visibleWinters.length
         ? `${visibleWinters[0].year}–${visibleWinters[visibleWinters.length-1].year+1}`
-        : `${allWinters[0].year}–${allWinters[allWinters.length-1].year+1}`;
-      coverageInlineMeta.textContent = `${visibleWinters.length} van ${allWinters.length} winters · ${rangeSpan}` +
-        (visiblePartial.length ? ` (${visiblePartial.length} onvolledig *)` : '');
+        : `${basePool[0].year}–${basePool[basePool.length-1].year+1}`;
+      const proxyMetaSuffix = hasBothOwnAndProxy && !state.historyIncludeProxy
+        ? ` · +${proxyValidWinters.length}w ouder archief via Opties`
+        : '';
+      coverageInlineMeta.textContent = `${visibleWinters.length} van ${basePool.length} winters · ${rangeSpan}` +
+        (visiblePartial.length ? ` (${visiblePartial.length} onvolledig *)` : '') + proxyMetaSuffix;
       partialWintersSummaryNote.textContent = totalPartial.length
         ? `${totalPartial.length} onvolledige ${totalPartial.length === 1 ? 'winter' : 'winters'} in archief (*)`
         : 'Alle winters in dit archief zijn volledig';
       legendCurrentLabel.textContent = `Huidig (${hist.currentSeasonLabel || state.currentSeasonLabel})`;
       legendPartialItem.classList.toggle('hidden', visiblePartial.length === 0);
 
-      // Bereken mediaan dynamisch over precies de geselecteerde winters (10j / 30j / Alles).
-      // Alleen tekenen in weken met voldoende dekking (voorkomt schijn-piek in mei/juni
-      // wanneer bijna alle seizoenen al gestopt zijn en alleen 1-3 sneeuwrijke winters nog meten).
+      const showProxyLink = isProxyOnlyArchive || (hasBothOwnAndProxy && visibleProxy.length > 0);
+      legendProxyBtn.classList.toggle('hidden', !showProxyLink);
+      if (showProxyLink) {
+        legendProxyLabel.textContent = hasBothOwnAndProxy ? 'Ander station (†)' : 'Ander station';
+        activeProxyModalContext = {
+          station: st,
+          proxyStation: proxyStationInfo,
+          isMixed: hasBothOwnAndProxy,
+          proxyCount: proxyValidWinters.length,
+          proxySpan: proxySpanText,
+        };
+      } else {
+        activeProxyModalContext = null;
+      }
+
+      // Bereken mediaan dynamisch over de geselecteerde winters.
+      // Als een station zelf >= 5 eigen winters heeft, blijft de mediaan strikt op het eigen meetpunt
+      // (zodat een ouder naburig station op een andere hoogte/plek de mediaan nooit vertekent).
+      const medianSourceWinters = (hasBothOwnAndProxy && visibleOwn.length >= 3) ? visibleOwn : visibleWinters;
       const totalWeeks = (hist.labels || SEASON_LABELS).length;
-      const minMedianSamples = visibleWinters.length >= 6
-        ? Math.max(3, Math.ceil(visibleWinters.length * 0.35))
-        : Math.max(1, Math.ceil(visibleWinters.length * 0.5));
+      const minMedianSamples = medianSourceWinters.length >= 6
+        ? Math.max(3, Math.ceil(medianSourceWinters.length * 0.35))
+        : Math.max(1, Math.ceil(medianSourceWinters.length * 0.5));
       const dynamicMedian = [];
       for (let i = 0; i < totalWeeks; i++) {
-        const vals = visibleWinters
+        const vals = medianSourceWinters
           .map(w => (w.data && w.data[i] !== null && w.data[i] !== undefined ? Number(w.data[i]) : null))
           .filter(v => v !== null && !Number.isNaN(v))
           .sort((a, b) => a - b);
@@ -1892,11 +1984,12 @@
           dynamicMedian.push(vals.length % 2 ? vals[mid] : Math.round((vals[mid - 1] + vals[mid]) / 2));
         }
       }
+      const ownTag = (hasBothOwnAndProxy && state.historyIncludeProxy) ? 'eigen, ' : '';
       const medianScopeLabel = state.yearRange === '10'
-        ? `Mediaan (laatste ${visibleWinters.length}j)`
+        ? `Mediaan (${ownTag}laatste ${medianSourceWinters.length}j)`
         : (state.yearRange === '30'
-          ? `Mediaan (laatste ${visibleWinters.length}j)`
-          : `Mediaan (alle ${visibleWinters.length}w)`);
+          ? `Mediaan (${ownTag}laatste ${medianSourceWinters.length}j)`
+          : `Mediaan (${ownTag}alle ${medianSourceWinters.length}w)`);
       legendMedianLabel.textContent = medianScopeLabel;
 
       const hlWinter = visibleWinters.find(w => w.year === state.highlightedYear);
@@ -1904,7 +1997,8 @@
       highlightedWinterPill.classList.toggle('flex', Boolean(hlWinter && state.highlightedYear !== null));
       if (hlWinter) {
         const partialTxt = hlWinter.status === 'partial' && hlWinter.missingInfo ? ` · onvolledig (${hlWinter.missingInfo})` : '';
-        highlightedWinterLabel.textContent = `Winter ${hlWinter.label} · piek ${hlWinter.peak} cm (${hlWinter.peakDate})${partialTxt}`;
+        const proxyTxt = hlWinter.sourceType === 'proxy' ? ' · naburig historisch station' : '';
+        highlightedWinterLabel.textContent = `Winter ${hlWinter.label} · piek ${hlWinter.peak} cm (${hlWinter.peakDate})${partialTxt}${proxyTxt}`;
       }
 
       const sIdx = SNOW_MONTHS[state.periodStartMonth]?.startIdx ?? 0;
@@ -1912,7 +2006,22 @@
       const rawLabels = (hist.labels || SEASON_LABELS).slice(sIdx, eIdx + 1);
       const axisLabels = rawLabels.map((_, i) => Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, sIdx + i) ? MONTH_FIRST_LABELS[MONTH_FIRST_IDX[sIdx + i]] : '');
 
-      const datasets = visibleWinters.map(w => ({ label: `Winter ${w.label}${w.status==='partial'?' (onvolledig)':''}`, data: w.data.slice(sIdx, eIdx+1), borderColor: w.year===state.highlightedYear?'#f59e0b':(w.status==='partial'?'rgba(217,119,6,0.42)':'rgba(100,116,139,0.24)'), borderWidth: w.year===state.highlightedYear?3:1.1, borderDash: w.status==='partial'&&w.year!==state.highlightedYear?[4,3]:[], pointRadius:0, spanGaps:false, tension:0 }));
+      const datasets = visibleWinters.map(w => {
+        const isHl = w.year === state.highlightedYear;
+        const isProxyMixed = hasBothOwnAndProxy && w.sourceType === 'proxy';
+        const isPart = w.status === 'partial';
+        const tags = [];
+        if (isPart) tags.push('onvolledig');
+        if (isProxyMixed) tags.push('ander station');
+        const label = `Winter ${w.label}${tags.length ? ' (' + tags.join(', ') + ')' : ''}`;
+        const borderColor = isHl
+          ? '#f59e0b'
+          : (isProxyMixed
+            ? 'rgba(147,51,234,0.40)'
+            : (isPart ? 'rgba(217,119,6,0.42)' : 'rgba(100,116,139,0.24)'));
+        const borderDash = isHl ? [] : (isProxyMixed ? [2, 3] : (isPart ? [4, 3] : []));
+        return { label, data: w.data.slice(sIdx, eIdx + 1), borderColor, borderWidth: isHl ? 3 : 1.1, borderDash, pointRadius: 0, spanGaps: false, tension: 0 };
+      });
       datasets.push({ label: medianScopeLabel, data: dynamicMedian.slice(sIdx, eIdx + 1), borderColor: state.darkMode?'#cbd5e1':'#334155', borderDash:[6,4], borderWidth:2.2, pointRadius:0, spanGaps:false, tension:0 });
       datasets.push({ label:`Huidig (${formatStationDisplay(st)})`, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, spanGaps:false, tension:0 });
 
@@ -1930,9 +2039,15 @@
       });
 
       winterTilesCount.textContent = String(visibleWinters.length);
+      const legendBits = [];
       if (visiblePartial.length) {
-        const pYearsTxt = visiblePartial.map(w => w.label).join(', ');
-        winterTilesPartialLegend.textContent = `* = onvolledige data (${visiblePartial.length}): ${pYearsTxt}`;
+        legendBits.push(`* = onvolledige data (${visiblePartial.length}): ${visiblePartial.map(w => w.label).join(', ')}`);
+      }
+      if (hasBothOwnAndProxy && visibleProxy.length) {
+        legendBits.push(`† = ouder naburig historisch station (${visibleProxy.length})`);
+      }
+      if (legendBits.length) {
+        winterTilesPartialLegend.textContent = legendBits.join(' · ');
         winterTilesPartialLegend.classList.remove('hidden');
       } else {
         winterTilesPartialLegend.classList.add('hidden');
@@ -1940,13 +2055,18 @@
       winterTilesGrid.innerHTML = visibleWinters.map(w => {
         const isHl = w.year === state.highlightedYear;
         const isPart = w.status === 'partial';
-        const tip = isPart ? `Onvolledig: ${w.missingInfo || 'enkele weken ontbreken'}` : `Volledige winter (piek ${w.peak} cm)`;
+        const isProxyMixed = hasBothOwnAndProxy && w.sourceType === 'proxy';
+        const tipParts = [isPart ? `Onvolledig: ${w.missingInfo || 'enkele weken ontbreken'}` : `Volledige winter (piek ${w.peak} cm)`];
+        if (isProxyMixed) tipParts.push('ander naburig station');
         const cls = isHl
           ? 'bg-amber-500 text-white border-amber-500'
-          : (isPart
-            ? 'bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/70 hover:border-amber-500'
-            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400');
-        return `<button type="button" title="${escapeHtml(tip)}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${isPart?' *':''}</button>`;
+          : (isProxyMixed
+            ? 'bg-purple-50/80 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 border-purple-300/80 dark:border-purple-700/70 hover:border-purple-500'
+            : (isPart
+              ? 'bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/70 hover:border-amber-500'
+              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'));
+        const marks = `${isPart ? ' *' : ''}${isProxyMixed ? ' †' : ''}`;
+        return `<button type="button" title="${escapeHtml(tipParts.join(' · '))}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${marks}</button>`;
       }).join('');
     }
 
@@ -2097,11 +2217,15 @@
       historyStationSelect.onchange = e => {
         state.historyStationId = e.target.value;
         state.highlightedYear = null;
+        state.historyIncludeProxy = false;
+        historyIncludeProxyToggle.checked = false;
         populateHistorySelectors(true);
         renderHistorySection();
       };
       historyIncludePartialToggle.checked = state.historyIncludePartial;
       historyIncludePartialToggle.onchange = e => { state.historyIncludePartial=e.target.checked; renderHistorySection(); };
+      historyIncludeProxyToggle.checked = state.historyIncludeProxy;
+      historyIncludeProxyToggle.onchange = e => { state.historyIncludeProxy=e.target.checked; renderHistorySection(); };
 
       document.querySelectorAll('.hist-series-btn').forEach(b => b.onclick = () => {
         state.seriesRange = b.dataset.seriesrange;
@@ -2120,7 +2244,68 @@
       clearHighlightBtn.onclick = () => { state.highlightedYear=null; renderHistorySection(); };
       closeTrendModalBtn.onclick = () => { trendModal.classList.add('hidden'); trendModal.classList.remove('flex'); };
       trendModal.onclick = e => { if(e.target.id==='trendModal'){trendModal.classList.add('hidden');trendModal.classList.remove('flex');} };
-      document.addEventListener('keydown', e => { if(e.key==='Escape'){trendModal.classList.add('hidden');trendModal.classList.remove('flex');} });
+
+      function openProxyStationModal() {
+        const ctx = activeProxyModalContext;
+        if (!ctx || !ctx.station) return;
+        const st = ctx.station;
+        const ps = ctx.proxyStation;
+        proxyModalTitle.textContent = `Ander historisch station · ${formatStationDisplay(st)}`;
+        proxyModalSub.textContent = `${ctx.proxyCount} winters (${ctx.proxySpan})`;
+        proxyModalExplanation.textContent = ctx.isMixed
+          ? `De paars gestippelde winters (${ctx.proxySpan}) zijn gemeten bij een ander, ouder historisch meetpunt op een andere locatie en hoogte. Omdat wind, ligging en hoogte kunnen verschillen, worden deze apart getoond en blijft de mediaan zuiver berekend op het eigen meetpunt.`
+          : `De meerjarige winterhistorie (${ctx.proxySpan}) is afkomstig van een naburig historisch archiefstation, omdat dit huidige meetpunt zelf geen langjarig openbaar archief heeft. De blauwe lijn van het lopende seizoen is wél gemeten door dit eigen meetpunt.`;
+
+        proxyModalCurName.textContent = `${st.flag} ${formatStationDisplay(st)}`;
+        proxyModalCurMeta.textContent = `Hoogte: ${st.altitude.toLocaleString('nl-NL')} m · ${st.lat.toFixed(4)}, ${st.lng.toFixed(4)}`;
+
+        if (ps) {
+          const altDiff = ps.altitude - st.altitude;
+          const altDiffStr = altDiff === 0 ? 'gelijke hoogte' : `${altDiff > 0 ? '+' : ''}${altDiff} m t.o.v. huidig`;
+          const distStr = ps.distanceKm < 1 ? `${Math.round(ps.distanceKm * 1000)} m verderop` : `${ps.distanceKm.toFixed(1).replace('.', ',')} km verderop`;
+          proxyModalOtherName.textContent = ps.name;
+          proxyModalOtherMeta.textContent = `Hoogte: ${ps.altitude.toLocaleString('nl-NL')} m (${altDiffStr}) · ${distStr} · Bron: ${ps.source}`;
+          proxyModalMapWrap.classList.remove('hidden');
+        } else {
+          proxyModalOtherName.textContent = 'Naburig historisch referentiestation';
+          proxyModalOtherMeta.textContent = `Periode: ${ctx.proxySpan} (exacte coördinaten worden bij de volgende update aangevuld)`;
+          proxyModalMapWrap.classList.add('hidden');
+        }
+
+        proxyStationModal.classList.remove('hidden');
+        proxyStationModal.classList.add('flex');
+
+        if (ps && typeof L !== 'undefined') {
+          setTimeout(() => {
+            if (!proxyMapInstance) {
+              proxyMapInstance = L.map('proxyStationMap', { zoomControl: true, scrollWheelZoom: false });
+              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 17,
+                attribution: '&copy; OpenStreetMap',
+              }).addTo(proxyMapInstance);
+              proxyMapLayer = L.layerGroup().addTo(proxyMapInstance);
+            }
+            proxyMapLayer.clearLayers();
+            const pCur = [st.lat, st.lng];
+            const pOther = [ps.lat, ps.lng];
+            L.polyline([pCur, pOther], { color: '#9333ea', weight: 2.5, dashArray: '6, 5', opacity: 0.85 }).addTo(proxyMapLayer);
+            L.circleMarker(pCur, { radius: 8, color: '#ffffff', weight: 2.5, fillColor: '#0284c7', fillOpacity: 1 })
+              .bindTooltip(`<strong>${escapeHtml(formatStationDisplay(st))}</strong> (${st.altitude.toLocaleString('nl-NL')} m)`, { permanent: true, direction: 'bottom', offset: [0, 8] })
+              .addTo(proxyMapLayer);
+            L.circleMarker(pOther, { radius: 8, color: '#ffffff', weight: 2.5, fillColor: '#9333ea', fillOpacity: 1 })
+              .bindTooltip(`<strong>${escapeHtml(ps.name)}</strong> (${ps.altitude.toLocaleString('nl-NL')} m)`, { permanent: true, direction: 'top', offset: [0, -8] })
+              .addTo(proxyMapLayer);
+            proxyMapInstance.invalidateSize();
+            const bounds = L.latLngBounds([pCur, pOther]);
+            proxyMapInstance.fitBounds(bounds, { padding: [55, 55], maxZoom: 14 });
+          }, 50);
+        }
+      }
+
+      legendProxyBtn.onclick = openProxyStationModal;
+      closeProxyModalBtn.onclick = () => { proxyStationModal.classList.add('hidden'); proxyStationModal.classList.remove('flex'); };
+      proxyStationModal.onclick = e => { if(e.target.id==='proxyStationModal'){proxyStationModal.classList.add('hidden');proxyStationModal.classList.remove('flex');} };
+      document.addEventListener('keydown', e => { if(e.key==='Escape'){trendModal.classList.add('hidden');trendModal.classList.remove('flex');proxyStationModal.classList.add('hidden');proxyStationModal.classList.remove('flex');} });
 
       renderKPIs(); renderMap(); renderRankingSection(); renderHistorySection();
     });
