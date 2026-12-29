@@ -420,6 +420,11 @@
                   <span>Opties</span>
                   <span id="histOptionsChevron" class="text-[10px] opacity-70">▾</span>
                 </button>
+
+                <button id="downloadWinterJpgBtn" type="button" title="Download actuele grafiek als JPG" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition">
+                  <span aria-hidden="true">↓</span>
+                  <span>JPG</span>
+                </button>
               </div>
             </div>
 
@@ -505,10 +510,10 @@
           </div>
         </div>
 
-        <!-- ACTUEEL SNEEUWVERLOOP OP VOLLE BREEDTE (LIJNGRAFIEK | VERSCHIL | MEETTABEL) -->
+        <!-- ACTUEEL SNEEUWVERLOOP OP VOLLE BREEDTE (LIJN | VERSCHIL | TABEL) -->
         <div id="histLiveCard" class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3.5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="space-y-1">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div class="space-y-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Actueel sneeuwverloop (cm)</h3>
                 <span id="histTrendNetBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
@@ -516,19 +521,24 @@
               <p id="histTrendNewMeta" class="text-xs text-slate-500 dark:text-slate-400">--</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
-                <button type="button" data-livetab="line" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Lijngrafiek</button>
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold shrink-0">
+                <button type="button" data-livetab="line" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Lijn</button>
                 <button type="button" data-livetab="delta" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Verschil</button>
-                <button type="button" data-livetab="table" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Meettabel</button>
+                <button type="button" data-livetab="table" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Tabel</button>
               </div>
 
-              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
-                <button type="button" data-seriesrange="24h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">24u</button>
-                <button type="button" data-seriesrange="48h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">48u</button>
-                <button type="button" data-seriesrange="72h" class="hist-series-btn px-2.5 py-1 rounded-lg transition">72u</button>
-                <button type="button" data-seriesrange="7d" class="hist-series-btn px-2.5 py-1 rounded-lg transition">7d</button>
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold shrink-0">
+                <button type="button" data-seriesrange="24h" class="hist-series-btn px-2 py-1 rounded-lg transition">24u</button>
+                <button type="button" data-seriesrange="48h" class="hist-series-btn px-2 py-1 rounded-lg transition">48u</button>
+                <button type="button" data-seriesrange="72h" class="hist-series-btn px-2 py-1 rounded-lg transition">72u</button>
+                <button type="button" data-seriesrange="7d" class="hist-series-btn px-2 py-1 rounded-lg transition">7d</button>
               </div>
+
+              <button id="downloadLiveJpgBtn" type="button" title="Download actuele grafiek als JPG" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap">
+                <span aria-hidden="true">↓</span>
+                <span>JPG</span>
+              </button>
             </div>
           </div>
 
@@ -2262,6 +2272,7 @@
       liveLinePanel.classList.toggle('hidden', state.liveSubTab !== 'line');
       liveDeltaPanel.classList.toggle('hidden', state.liveSubTab !== 'delta');
       liveTablePanel.classList.toggle('hidden', state.liveSubTab !== 'table');
+      downloadLiveJpgBtn.classList.toggle('hidden', state.liveSubTab === 'table');
 
       const lbl = periodLabelNl(rangeKey);
       const win = getStationSeriesWindow(st, rangeKey);
@@ -2278,7 +2289,7 @@
               ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
               : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'))
       );
-      histTrendNewMeta.textContent = `${pts.length} metingen · Laatste: ${formatMeasuredAt(st.measuredAt)}`;
+      histTrendNewMeta.textContent = `Laatste meting: ${formatMeasuredAt(st.measuredAt)}`;
 
       // Meettabel netjes afgerond op hele centimeters
       stationLiveTableBody.innerHTML = pts.slice().reverse().map((p, revIdx) => {
@@ -2614,7 +2625,10 @@
       const rangeSpan = visibleWinters.length
         ? `${visibleWinters[0].year}–${visibleWinters[visibleWinters.length-1].year+1}`
         : `${validWinters[0].year}–${validWinters[validWinters.length-1].year+1}`;
-      coverageInlineMeta.textContent = `${visibleWinters.length} van ${basePoolCount} winters · ${rangeSpan}` +
+      const wintersCountTxt = visibleWinters.length === basePoolCount
+        ? `${visibleWinters.length} winters`
+        : `${visibleWinters.length} van ${basePoolCount} winters`;
+      coverageInlineMeta.textContent = `${wintersCountTxt} · Meetreeks: ${rangeSpan}` +
         (visiblePartial.length ? ` (${visiblePartial.length} onvolledig *)` : '');
       partialWintersSummaryNote.textContent = totalPartial.length
         ? `${totalPartial.length} onvolledige ${totalPartial.length === 1 ? 'winter' : 'winters'} in archief (*)`
@@ -3270,6 +3284,159 @@
 
     window.toggleHighlightWinter = y => { state.highlightedYear=state.highlightedYear===y?null:y; updateHistoryHighlightInPlace(); };
 
+    function slugifyFilenamePart(str) {
+      return String(str || 'station')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'station';
+    }
+
+    function exportChartCanvasAsJpg({ canvasEl, title, subtitle, legendItems = [], footerLeft = '', filename }) {
+      if (!canvasEl || !canvasEl.width || !canvasEl.height) return;
+      const rect = canvasEl.getBoundingClientRect();
+      const chartW = Math.max(600, Math.round(rect.width || canvasEl.width));
+      const chartH = Math.max(240, Math.round(rect.height || canvasEl.height));
+      const padX = 24;
+      const headerH = 66;
+      const footerH = 38;
+      const totalW = chartW + padX * 2;
+      const totalH = headerH + chartH + footerH;
+      const scale = 2;
+
+      const out = document.createElement('canvas');
+      out.width = totalW * scale;
+      out.height = totalH * scale;
+      const ctx = out.getContext('2d');
+      ctx.scale(scale, scale);
+
+      const dark = state.darkMode;
+      const bg = dark ? '#0f172a' : '#ffffff';
+      const titleCol = dark ? '#f1f5f9' : '#0f172a';
+      const subCol = dark ? '#94a3b8' : '#64748b';
+      const dividerCol = dark ? 'rgba(51, 65, 85, 0.8)' : 'rgba(226, 232, 240, 0.9)';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      // Koptekst (titel + subtitel van actuele weergave)
+      ctx.font = '700 16px Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = titleCol;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, padX, 18);
+
+      if (subtitle) {
+        ctx.font = '500 12px Inter, system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = subCol;
+        ctx.fillText(subtitle, padX, 41);
+      }
+
+      // Actuele grafiek 1-op-1 overtekenen
+      ctx.drawImage(canvasEl, padX, headerH, chartW, chartH);
+
+      // Voettekst met scheidingslijn, legenda/bron links en snowdata.nl rechts
+      const footTop = headerH + chartH + 4;
+      ctx.beginPath();
+      ctx.moveTo(padX, footTop);
+      ctx.lineTo(totalW - padX, footTop);
+      ctx.strokeStyle = dividerCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const footMidY = footTop + (footerH - 4) / 2;
+      ctx.font = '500 11px Inter, system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+
+      let curX = padX;
+      if (legendItems.length) {
+        for (const item of legendItems) {
+          ctx.save();
+          ctx.beginPath();
+          if (item.dash && item.dash.length) ctx.setLineDash(item.dash);
+          ctx.moveTo(curX, footMidY);
+          ctx.lineTo(curX + 16, footMidY);
+          ctx.strokeStyle = item.color;
+          ctx.lineWidth = item.width || 2;
+          ctx.stroke();
+          ctx.restore();
+          curX += 21;
+          ctx.fillStyle = subCol;
+          ctx.textAlign = 'left';
+          ctx.fillText(item.label, curX, footMidY);
+          curX += Math.ceil(ctx.measureText(item.label).width) + 14;
+        }
+      } else if (footerLeft) {
+        ctx.fillStyle = subCol;
+        ctx.textAlign = 'left';
+        ctx.fillText(footerLeft, padX, footMidY);
+      }
+
+      const dateStamp = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+      ctx.fillStyle = subCol;
+      ctx.textAlign = 'right';
+      ctx.fillText(`snowdata.nl · ${dateStamp}`, totalW - padX, footMidY);
+
+      const dataUrl = out.toDataURL('image/jpeg', 0.94);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function downloadWinterHistoryJpg() {
+      const st = findHistoryStationById(state.historyStationId);
+      if (!st || !historyChartInstance) return;
+      const isArch = isArchiveStation(st);
+      const title = winterHistChartTitle.textContent.trim() || `Winterhistorie (cm) · ${formatStationDisplay(st)}`;
+      const subParts = [coverageInlineMeta.textContent.trim()];
+      if (!winterHistMedianPill.classList.contains('hidden') && winterHistMedianPill.textContent.trim()) {
+        subParts.push(winterHistMedianPill.textContent.trim());
+      }
+      const legendItems = [];
+      if (!isArch) {
+        legendItems.push({ label: legendCurrentLabel.textContent.trim() || 'Huidig', color: '#0284c7', width: 2.4 });
+      }
+      legendItems.push({ label: legendMedianLabel.textContent.trim() || 'Mediaan', color: state.darkMode ? '#cbd5e1' : '#334155', width: 2, dash: [4, 3] });
+      legendItems.push({ label: 'Eerdere winters', color: 'rgba(100,116,139,0.55)', width: 1.5 });
+      if (!legendPartialItem.classList.contains('hidden')) {
+        legendItems.push({ label: 'Onvolledig (*)', color: 'rgba(217,119,6,0.75)', width: 1.5, dash: [3, 2] });
+      }
+      const slug = slugifyFilenamePart(formatStationDisplay(st));
+      const rangeSuffix = state.yearRange === 'all' ? '' : `-${state.yearRange}j`;
+      exportChartCanvasAsJpg({
+        canvasEl: historyChart,
+        title,
+        subtitle: subParts.filter(Boolean).join(' · '),
+        legendItems,
+        filename: `snowdata-${slug}-winterhistorie${rangeSuffix}.jpg`,
+      });
+    }
+
+    function downloadLiveSeriesJpg() {
+      const st = findHistoryStationById(state.historyStationId);
+      if (!st || state.liveSubTab === 'table') return;
+      const isDelta = state.liveSubTab === 'delta';
+      const canvasEl = isDelta ? histTrendDeltaChart : histTrendDepthChart;
+      const titlePrefix = isDelta ? 'Sneeuwverschil per meting (cm)' : 'Actueel sneeuwverloop (cm)';
+      const title = `${titlePrefix} · ${formatStationDisplay(st)} (${st.altitude.toLocaleString('nl-NL')} m)`;
+      const subParts = [histTrendNetBadge.textContent.trim(), histTrendNewMeta.textContent.trim()];
+      const srcInfo = formatSourceDisplay(st.source);
+      const locParts = [formatSubtitleLocation(st), srcInfo.short ? `Bron: ${srcInfo.short}` : ''].filter(Boolean);
+      const slug = slugifyFilenamePart(formatStationDisplay(st));
+      const kind = isDelta ? 'verschil' : 'sneeuwverloop';
+      exportChartCanvasAsJpg({
+        canvasEl,
+        title,
+        subtitle: subParts.filter(Boolean).join(' · '),
+        footerLeft: locParts.join(' · '),
+        filename: `snowdata-${slug}-${kind}-${periodLabelNl(state.seriesRange)}.jpg`,
+      });
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       document.documentElement.classList.toggle('dark', state.darkMode);
       themeIcon.textContent = state.darkMode ? '☀️' : '🌙'; themeLabel.textContent = state.darkMode ? 'Licht' : 'Donker';
@@ -3289,6 +3456,8 @@
         histOptionsPanel.classList.toggle('hidden', !state.historyOptionsOpen);
         histOptionsChevron.textContent = state.historyOptionsOpen ? '▴' : '▾';
       };
+      downloadWinterJpgBtn.onclick = downloadWinterHistoryJpg;
+      downloadLiveJpgBtn.onclick = downloadLiveSeriesJpg;
 
       toggleWinterTilesBtn.onclick = () => {
         state.winterTilesOpen = !state.winterTilesOpen;
