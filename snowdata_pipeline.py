@@ -60,6 +60,8 @@ log = logging.getLogger("snowdata.nl")
 OUT_DIR = Path(os.getenv("SNOWDATA_OUT_DIR", "data"))
 HISTORY_DIR = OUT_DIR / "history"
 DB_PATH = Path(os.getenv("SNOWDATA_DB_PATH", "snowdata.db"))
+SKI_AREAS_CATALOG_PATH = Path(__file__).resolve().parent / "ski_areas_catalog.json"
+MAX_SKI_AREA_DIST_KM = 5.0
 METEOFRANCE_API_KEY = os.getenv("METEOFRANCE_API_KEY", "").strip()
 
 HTTP_TIMEOUT = 25
@@ -70,6 +72,11 @@ _THREAD_LOCAL = threading.local()
 # (snowdata.db) verzameld en bewaard blijven zodat ze later met één regel weer actief kunnen worden.
 HIDDEN_STATION_IDS: Set[str] = {
     "lwd-pitztalergletscher_tiwag",  # Pitztaler Gletscher (TIWAG, 2.837 m) — wijkt sterk af t.o.v. GeoSphere (2.864 m)
+}
+
+# Expliciete skigebied-toewijzingen voor stations op een bergkam/dalgrens tussen twee skigebieden
+STATION_SKI_AREA_OVERRIDES: Dict[str, str] = {
+    "lwd-duernbachhorn-schneestation": "at-steinplatte-winklmoosalm",
 }
 
 
@@ -7446,6 +7453,129 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
     }
 
 
+def _point_in_ring(lat: float, lng: float, ring: List[List[float]]) -> bool:
+    """Ray-casting check voor [lat, lng]-ring."""
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        yi, xi = ring[i][0], ring[i][1]
+        yj, xj = ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (lng < (xj - xi) * (lat - yi) / (yj - yi + 1e-15) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def assign_ski_areas_from_catalog(
+    stations_out: List[Dict[str, Any]],
+    archive_stations_out: List[Dict[str, Any]],
+    max_dist_km: float = MAX_SKI_AREA_DIST_KM,
+) -> List[Dict[str, Any]]:
+    """
+    Koppelt elk meetpunt (actief én archief) aan hooguit één skigebied op basis van
+    OpenSkiMap-omtrekken en liftlocaties (ski_areas_catalog.json) met wintersport.nl-indeling:
+    - Alleen binnen de omtrek of binnen max. 5,0 km van een lift/piste van dat gebied.
+    - Bij meerdere kandidaten wint altijd het dichtstbijzijnde skigebied (alleen bij exact
+      gelijke afstand <= 0,05 km door overlappende deelgebieden wint het overkoepelende gebied).
+    """
+    if not SKI_AREAS_CATALOG_PATH.exists():
+        log.warning("Skigebiedencatalogus ontbreekt: %s", SKI_AREAS_CATALOG_PATH)
+        return []
+
+    try:
+        raw_cat = json.loads(SKI_AREAS_CATALOG_PATH.read_text(encoding="utf-8"))
+        catalog = raw_cat.get("skiAreas", [])
+    except Exception as exc:
+        log.warning("Kon %s niet lezen: %s", SKI_AREAS_CATALOG_PATH, exc)
+        return []
+
+    matched_area_ids: Set[str] = set()
+    area_by_id = {a["id"]: a for a in catalog}
+    pad_lat = (max_dist_km / 111.0) + 0.01
+    pad_lng = (max_dist_km / 65.0) + 0.015
+
+    for st in stations_out + archive_stations_out:
+        lat = st.get("lat")
+        lng = st.get("lng")
+        if lat is None or lng is None:
+            st["skiArea"] = None
+            st["skiAreaId"] = None
+            st["skiAreaDistKm"] = None
+            st["skiAreaInArea"] = False
+            continue
+        lat_f, lng_f = float(lat), float(lng)
+
+        override_id = STATION_SKI_AREA_OVERRIDES.get(str(st.get("id") or ""))
+        if override_id and override_id in area_by_id:
+            ov = area_by_id[override_id]
+            ov_pts = ov.get("pts") or ()
+            ov_dist = min(haversine_km(lat_f, lng_f, p[0], p[1]) for p in ov_pts) if ov_pts else 0.0
+            st["skiArea"] = ov["name"]
+            st["skiAreaId"] = ov["id"]
+            st["skiAreaDistKm"] = round(ov_dist, 2)
+            st["skiAreaInArea"] = bool(ov_dist <= 0.8)
+            matched_area_ids.add(ov["id"])
+            continue
+        candidates = []
+        for area in catalog:
+            min_la, max_la, min_ln, max_ln = area["bbox"]
+            if lat_f < min_la - pad_lat or lat_f > max_la + pad_lat or lng_f < min_ln - pad_lng or lng_f > max_ln + pad_lng:
+                continue
+            inside = any(_point_in_ring(lat_f, lng_f, ring) for ring in (area.get("polys") or ()))
+            if inside:
+                dist = 0.0
+            else:
+                pts = area.get("pts") or ()
+                if not pts:
+                    continue
+                dist = min(haversine_km(lat_f, lng_f, p[0], p[1]) for p in pts)
+            if inside or dist <= max_dist_km:
+                candidates.append((dist, -float(area.get("pisteKm") or 0.0), inside, area))
+
+        if not candidates:
+            st["skiArea"] = None
+            st["skiAreaId"] = None
+            st["skiAreaDistKm"] = None
+            st["skiAreaInArea"] = False
+            continue
+
+        candidates.sort(key=lambda x: x[0])
+        min_d = candidates[0][0]
+        # Dichtstbijzijnd skigebied is altijd leidend; alleen bij gelijke afstand (<= 50 m,
+        # bijv. genest deelgebied binnen overkoepelend aaneengesloten skigebied) wint het grotere gebied.
+        tied = [c for c in candidates if c[0] <= min_d + 0.05]
+        tied.sort(key=lambda x: (x[1], x[0]))
+        best_dist, _, best_inside, best_area = tied[0]
+
+        st["skiArea"] = best_area["name"]
+        st["skiAreaId"] = best_area["id"]
+        st["skiAreaDistKm"] = round(best_dist, 2)
+        st["skiAreaInArea"] = bool(best_inside or best_dist <= 0.8)
+        matched_area_ids.add(best_area["id"])
+
+    exported_areas: List[Dict[str, Any]] = []
+    for area in catalog:
+        if area["id"] not in matched_area_ids:
+            continue
+        exported_areas.append(
+            {
+                "id": area["id"],
+                "name": area["name"],
+                "villages": area.get("villages") or "",
+                "country": area["country"],
+                "flag": area["flag"],
+                "region": area["region"],
+                "lat": area["lat"],
+                "lng": area["lng"],
+                "minAlt": area.get("minAlt") or 0,
+                "maxAlt": area.get("maxAlt") or 0,
+                "pisteKm": area.get("pisteKm") or 0,
+            }
+        )
+    return exported_areas
+
+
 def export_current_json(conn: sqlite3.Connection) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
@@ -7654,6 +7784,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
             }
         )
 
+    ski_areas_out = assign_ski_areas_from_catalog(stations_out, archive_stations_out)
+
     payload = {
         "site": "snowdata.nl",
         "updatedAt": now.isoformat(),
@@ -7662,7 +7794,9 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         "stationCount": len(stations_out),
         "stationsWithWinters": stations_with_winters,
         "archiveStationCount": len(archive_stations_out),
+        "skiAreaCount": len(ski_areas_out),
         "sources": [{"name": k, "count": v} for k, v in sorted(source_counts.items())],
+        "skiAreas": ski_areas_out,
         "stations": stations_out,
         "archiveStations": archive_stations_out,
     }

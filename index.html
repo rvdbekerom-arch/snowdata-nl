@@ -559,7 +559,7 @@
     </section>
 
     <footer class="px-2 py-3 text-xs text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <p>snowdata.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, Meteo Andorra, ČHMÚ, SHMÚ).</p>
+      <p>snowdata.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, Meteo Andorra, ČHMÚ, SHMÚ) · Skigebieden: OpenSkiMap / © OpenStreetMap contributors (ODbL).</p>
       <span id="footerStationSummary" class="shrink-0">--</span>
     </footer>
   </main>
@@ -626,178 +626,8 @@
       { id:'at-sonnblick', name:'Hoher Sonnblick', skiArea:null, valleyTown:'Rauris', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', source:'GeoSphere Austria (demo)', measuredAt:new Date().toISOString(), lat:47.054, lng:12.957, altitude:3106, snowDepth:272, new24h:21, new48h:39, new72h:56, temp24hMax:-9.8, melt24h:0, meltActive:false, hasHistory:true, recordCm:620, recordDate:'1944-05-12', trend7d:[216,222,229,234,241,251,272], recentSeries:[], historyMeta:{startYear:1931,missing:[],partial:[],winterCount:88,completeWinterCount:88,partialWinterCount:0} },
     ];
 
-    // Skigebieden-catalogus strikt conform de wintersport.nl-indeling (aaneengesloten skigebieden;
-    // dorpen zijn doorzoekbaar via villages; elk meetpunt wordt exclusief aan hooguit 1 eigen skigebied gekoppeld).
-    const WINTERSPORT_RESORTS = [
-      // OOSTENRIJK
-      { id:'at-ski-arlberg', name:'Ski Arlberg', villages:'St. Anton am Arlberg, Lech, Zürs, St. Christoph, Stuben, Warth, Schröcken, Klösterle, Pettneu, Rendl, Galzig, Valluga, Kriegerhorn, Hexenboden', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol / Vorarlberg', lat:47.158, lng:10.205, minAlt:1300, maxAlt:2811, radiusKm:13 },
-      { id:'at-silvretta-arena', name:'Silvretta Arena (Ischgl - Samnaun)', villages:'Ischgl, Samnaun, Idalpe, Nachtweide, Greitspitz, Palinkopf', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.982, lng:10.315, minAlt:1377, maxAlt:2872, radiusKm:8.5 },
-      { id:'at-galtur', name:'Galtür', villages:'Galtür, Wirl, Jamtalhütte', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.968, lng:10.178, minAlt:1600, maxAlt:2300, radiusKm:8.5 },
-      { id:'at-kappl', name:'Kappl', villages:'Kappl, Spidur', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.075, lng:10.365, minAlt:1180, maxAlt:2690, radiusKm:6.5 },
-      { id:'at-see', name:'See im Paznaun', villages:'See, See im Paznaun', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.084, lng:10.470, minAlt:1040, maxAlt:2450, radiusKm:6 },
-      { id:'at-solden', name:'Sölden', villages:'Sölden, Hochsölden, Rettenbach, Rettenbachferner, Tiefenbach, Giggijoch, Gaislachkogl', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.966, lng:10.985, minAlt:1350, maxAlt:3340, radiusKm:9 },
-      { id:'at-pitztal', name:'Pitztaler Gletscher - Rifflsee', villages:'Pitztaler Gletscher, Mandarfen, St. Leonhard im Pitztal, Rifflsee, Mittelberg, Speicherteich Panorama', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.927, lng:10.878, minAlt:1640, maxAlt:3440, radiusKm:8.5 },
-      { id:'at-gurgl', name:'Gurgl', villages:'Obergurgl, Hochgurgl, Gurgl, Festkogl, Hohe Mut', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.868, lng:11.026, minAlt:1800, maxAlt:3080, radiusKm:7.5 },
-      { id:'at-vent', name:'Vent', villages:'Vent, Vorderegg, Stablein', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.858, lng:10.913, minAlt:1900, maxAlt:2680, radiusKm:6.5 },
-      { id:'at-serfaus', name:'Serfaus-Fiss-Ladis', villages:'Serfaus, Fiss, Ladis, Hochserfaus, Masner, Pezid, Komperdell, Plojen', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.040, lng:10.606, minAlt:1200, maxAlt:2828, radiusKm:8.5 },
-      { id:'at-saalbach', name:'Skicircus Saalbach Hinterglemm Leogang Fieberbrunn', villages:'Saalbach, Hinterglemm, Leogang, Fieberbrunn, Asitz, Zwölferkogel, Schattberg, Reiterkogel', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg / Tirol', lat:47.391, lng:12.636, minAlt:830, maxAlt:2096, radiusKm:11 },
-      { id:'at-skiwelt', name:'SkiWelt Wilder Kaiser - Brixental', villages:'Ellmau, Going, Scheffau, Söll, Brixen im Thale, Westendorf, Hopfgarten, Itter, Hohe Salve, Hartkaiser', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.485, lng:12.228, minAlt:620, maxAlt:1957, radiusKm:11 },
-      { id:'at-skijuwel', name:'Ski Juwel Alpbachtal Wildschönau', villages:'Alpbach, Auffach, Niederau, Oberau, Reith im Alpbachtal, Schatzberg, Wiedersberger Horn, Inneralpbach, Wildschönau', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.412, lng:11.988, minAlt:670, maxAlt:2025, radiusKm:9 },
-      { id:'at-zillertal-arena', name:'Zillertal Arena', villages:'Zell am Ziller, Gerlos, Königsleiten, Hochkrimml, Krimml, Isskogel', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol / Salzburg', lat:47.227, lng:12.035, minAlt:580, maxAlt:2500, radiusKm:10.5 },
-      { id:'at-mayrhofen', name:'Mayrhofen - Hippach', villages:'Mayrhofen, Hippach, Finkenberg, Penken, Ahorn, Horberg, Rastkogel, Lanersbach, Brandberg', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.168, lng:11.835, minAlt:630, maxAlt:2500, radiusKm:8.5 },
-      { id:'at-hintertux', name:'Hintertuxer Gletscher', villages:'Hintertux, Tux, Sommerbergalm, Gefrorene Wand, Spannagel', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.082, lng:11.674, minAlt:1500, maxAlt:3250, radiusKm:7.5 },
-      { id:'at-hochzillertal', name:'Hochzillertal - Hochfügen', villages:'Kaltenbach, Stumm, Fügen, Hochfügen, Spieljoch', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.272, lng:11.815, minAlt:600, maxAlt:2501, radiusKm:8 },
-      { id:'at-kitzski', name:'KitzSki (Kitzbühel - Kirchberg)', villages:'Kitzbühel, Kirchberg, Jochberg, Pass Thurn, Mittersill, Hahnenkamm, Pengelstein, Resterhöhe', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.426, lng:12.369, minAlt:800, maxAlt:2000, radiusKm:10.5 },
-      { id:'at-st-johann-tirol', name:'St. Johann in Tirol - Oberndorf', villages:'St. Johann in Tirol, Oberndorf in Tirol, Kitzbüheler Horn', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.508, lng:12.426, minAlt:660, maxAlt:1604, radiusKm:6.5 },
-      { id:'at-steinplatte', name:'Steinplatte - Winklmoosalm', villages:'Waidring, Steinplatte, Reit im Winkl, Winklmoosalm, St. Ulrich am Pillersee', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol / Beieren', lat:47.606, lng:12.570, minAlt:778, maxAlt:1860, radiusKm:8 },
-      { id:'at-lofer', name:'Almenwelt Lofer', villages:'Lofer, Loferer Alm, St. Martin bei Lofer', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.595, lng:12.660, minAlt:640, maxAlt:1670, radiusKm:7.5 },
-      { id:'at-zell-kaprun', name:'Zell am See - Kaprun', villages:'Zell am See, Kaprun, Kitzsteinhorn, Schmittenhöhe, Piesendorf, Maiskogel, Mooserboden, Alpincenter', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.255, lng:12.715, minAlt:757, maxAlt:3029, radiusKm:11 },
-      { id:'at-obertauern', name:'Obertauern', villages:'Obertauern, Tweng, Untertauern, Seekar, Zehnerkar, Gottschallalm', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.251, lng:13.558, minAlt:1630, maxAlt:2313, radiusKm:7.5 },
-      { id:'at-snow-space', name:'Snow Space Salzburg', villages:'Flachau, Wagrain, St. Johann im Pongau, Alpendorf', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.338, lng:13.345, minAlt:740, maxAlt:1980, radiusKm:10.5 },
-      { id:'at-zauchensee', name:'Zauchensee - Flachauwinkl - Kleinarl', villages:'Zauchensee, Altenmarkt, Flachauwinkl, Kleinarl, Gamskogel', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.291, lng:13.457, minAlt:1000, maxAlt:2188, radiusKm:8 },
-      { id:'at-schladming', name:'Schladming - Dachstein', villages:'Schladming, Rohrmoos, Haus im Ennstal, Hauser Kaibling, Pichl, Ramsau, Reiteralm, Planai, Hochwurzen, Galsterberg', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken', lat:47.392, lng:13.688, minAlt:745, maxAlt:2700, radiusKm:11.5 },
-      { id:'at-dachstein-west', name:'Dachstein West', villages:'Gosau, Russbach, Annaberg, Krippenstein, Obertraun, Zwieselalm', country:'Oostenrijk', flag:'🇦🇹', region:'Opper-Oostenrijk / Salzburg', lat:47.555, lng:13.540, minAlt:780, maxAlt:1620, radiusKm:10 },
-      { id:'at-tauplitz', name:'Die Tauplitz', villages:'Tauplitz, Tauplitzalm, Bad Mitterndorf', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken', lat:47.594, lng:14.010, minAlt:896, maxAlt:1965, radiusKm:8 },
-      { id:'at-loser', name:'Loser - Altaussee', villages:'Altaussee, Loser, Bad Aussee', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken', lat:47.658, lng:13.780, minAlt:850, maxAlt:1800, radiusKm:7.5 },
-      { id:'at-planneralm', name:'Planneralm - Riesneralm', villages:'Planneralm, Donnersbachwald, Riesneralm', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken', lat:47.405, lng:14.200, minAlt:980, maxAlt:2200, radiusKm:8.5 },
-      { id:'at-turracher', name:'Turracher Höhe', villages:'Turracher Höhe, Turrach', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken / Karinthië', lat:46.915, lng:13.875, minAlt:1400, maxAlt:2205, radiusKm:7.5 },
-      { id:'at-kreischberg', name:'Kreischberg', villages:'St. Georgen am Kreischberg, Murau, Lachtal', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken', lat:47.105, lng:14.040, minAlt:868, maxAlt:2118, radiusKm:9 },
-      { id:'at-stubai', name:'Stubaier Gletscher', villages:'Stubaier Gletscher, Mutterberg, Eisgrat, Dresdner Hütte, Daunferner, Stubaier Wildspitze', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.996, lng:11.116, minAlt:1750, maxAlt:3210, radiusKm:8 },
-      { id:'at-schlick2000', name:'Schlick 2000', villages:'Fulpmes, Neustift im Stubaital, Schlick, Schlicker Alm', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.142, lng:11.318, minAlt:1000, maxAlt:2240, radiusKm:7.5 },
-      { id:'at-nordkette', name:'Nordkette (Innsbruck)', villages:'Innsbruck, Seegrube, Hafelekar, Hungerburg', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.308, lng:11.380, minAlt:860, maxAlt:2256, radiusKm:6.5 },
-      { id:'at-patscherkofel', name:'Patscherkofel', villages:'Igls, Patscherkofel, Patsch', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.209, lng:11.461, minAlt:1009, maxAlt:2248, radiusKm:6 },
-      { id:'at-axamer-lizum', name:'Axamer Lizum', villages:'Axams, Axamer Lizum, Birgitzköpfl, Hoadl', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.194, lng:11.302, minAlt:1560, maxAlt:2340, radiusKm:6.5 },
-      { id:'at-kaunertal', name:'Kaunertaler Gletscher', villages:'Feichten im Kaunertal, Kaunertaler Gletscher, Weißsee', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.865, lng:10.713, minAlt:2150, maxAlt:3113, radiusKm:8 },
-      { id:'at-gastein', name:'Gastein', villages:'Bad Gastein, Bad Hofgastein, Dorfgastein, Sportgastein, Stubnerkogel, Böckstein', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.095, lng:13.115, minAlt:860, maxAlt:2650, radiusKm:10 },
-      { id:'at-rauris', name:'Rauriser Hochalmbahnen', villages:'Rauris, Kolm-Saigurn, Sonnblick', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.205, lng:12.975, minAlt:940, maxAlt:2175, radiusKm:9 },
-      { id:'at-hochkonig', name:'Hochkönig', villages:'Maria Alm, Dienten, Mühlbach am Hochkönig', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.393, lng:13.028, minAlt:800, maxAlt:1900, radiusKm:9.5 },
-      { id:'at-montafon', name:'Silvretta Montafon', villages:'Schruns, St. Gallenkirch, Gaschurn, Gargellen, Partenen, Golm', country:'Oostenrijk', flag:'🇦🇹', region:'Vorarlberg', lat:47.015, lng:9.965, minAlt:700, maxAlt:2430, radiusKm:10.5 },
-      { id:'at-brandnertal', name:'Brandnertal', villages:'Brand, Bürserberg, Lünersee', country:'Oostenrijk', flag:'🇦🇹', region:'Vorarlberg', lat:47.105, lng:9.740, minAlt:904, maxAlt:2000, radiusKm:8 },
-      { id:'at-damuls', name:'Damüls - Mellau', villages:'Damüls, Mellau, Faschina, Diedamskopf', country:'Oostenrijk', flag:'🇦🇹', region:'Vorarlberg', lat:47.295, lng:9.885, minAlt:700, maxAlt:2050, radiusKm:8 },
-      { id:'at-kuhtai', name:'Kühtai - Hochoetz', villages:'Kühtai, Oetz, Hochoetz', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.213, lng:11.018, minAlt:1410, maxAlt:2520, radiusKm:7.5 },
-      { id:'at-zugspitz-arena', name:'Tiroler Zugspitz Arena', villages:'Ehrwald, Lermoos, Berwang, Bichlbach, Biberwier, Ehrwalder Alm', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.398, lng:10.892, minAlt:1000, maxAlt:2962, radiusKm:9 },
-      { id:'at-nauders', name:'Nauders', villages:'Nauders, Bergkastel', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.890, lng:10.503, minAlt:1394, maxAlt:2750, radiusKm:7.5 },
-      { id:'at-nassfeld', name:'Nassfeld', villages:'Tröpolach, Hermagor, Sonnenalpe Nassfeld, Gartnerkofel, Passo Pramollo', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië', lat:46.561, lng:13.275, minAlt:600, maxAlt:2002, radiusKm:9.5 },
-      { id:'at-katschberg', name:'Katschberg', villages:'Katschberghöhe, Rennweg, St. Margarethen, Aineck', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië / Salzburg', lat:47.058, lng:13.615, minAlt:1066, maxAlt:2220, radiusKm:8 },
-      { id:'at-bkk', name:'Bad Kleinkirchheim', villages:'Bad Kleinkirchheim, St. Oswald', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië', lat:46.814, lng:13.792, minAlt:1087, maxAlt:2055, radiusKm:8.5 },
-      { id:'at-heiligenblut', name:'Heiligenblut - Großglockner', villages:'Heiligenblut, Schareck', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië', lat:47.040, lng:12.842, minAlt:1301, maxAlt:2902, radiusKm:8.5 },
-      { id:'at-molltaler', name:'Mölltaler Gletscher', villages:'Flattach, Mölltaler Gletscher, Ankogel, Mallnitz', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië', lat:47.012, lng:13.012, minAlt:1200, maxAlt:3122, radiusKm:9 },
-      { id:'at-gerlitzen', name:'Gerlitzen Alpe', villages:'Annenheim, Gerlitzen, Kanzelhöhe', country:'Oostenrijk', flag:'🇦🇹', region:'Karinthië', lat:46.690, lng:13.914, minAlt:520, maxAlt:1911, radiusKm:7.5 },
-      { id:'at-wildkogel', name:'Wildkogel-Arena', villages:'Neukirchen am Großvenediger, Bramberg, Wildkogel', country:'Oostenrijk', flag:'🇦🇹', region:'Salzburg', lat:47.265, lng:12.294, minAlt:820, maxAlt:2150, radiusKm:8 },
-      { id:'at-kals-matrei', name:'Grossglockner Resort Kals-Matrei', villages:'Matrei in Osttirol, Kals am Großglockner, Figol', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.005, lng:12.605, minAlt:933, maxAlt:2421, radiusKm:9 },
-      { id:'at-sillian', name:'Skizentrum Sillian Hochpustertal', villages:'Sillian, Thurntaler, Ausservillgraten', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:46.768, lng:12.405, minAlt:1100, maxAlt:2407, radiusKm:8 },
-      { id:'at-seefeld', name:'Seefeld', villages:'Seefeld in Tirol, Leutasch, Rosshütte', country:'Oostenrijk', flag:'🇦🇹', region:'Tirol', lat:47.335, lng:11.210, minAlt:1200, maxAlt:2064, radiusKm:8 },
-      { id:'at-stuhleck', name:'Stuhleck - Semmering', villages:'Spital am Semmering, Semmering, Hirschenkogel, Stuhleck', country:'Oostenrijk', flag:'🇦🇹', region:'Stiermarken / Neder-Oostenrijk', lat:47.610, lng:15.790, minAlt:777, maxAlt:1782, radiusKm:9 },
-
-      // FRANKRIJK (overkoepelende aaneengesloten skigebieden conform wintersport.nl)
-      { id:'fr-trois-vallees', name:'Les Trois Vallées', villages:'Val Thorens, Les Menuires, Les Ménuires, Méribel, Courchevel, Saint-Martin-de-Belleville, Orelle, Brides-les-Bains', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.340, lng:6.585, minAlt:1100, maxAlt:3230, radiusKm:15 },
-      { id:'fr-paradiski', name:'Paradiski', villages:'La Plagne, Les Arcs, Peisey-Vallandry, Champagny-en-Vanoise, Montchavin, Bourg-Saint-Maurice, Bellecôte', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.545, lng:6.765, minAlt:1200, maxAlt:3250, radiusKm:14 },
-      { id:'fr-portes-du-soleil', name:'Les Portes du Soleil', villages:'Avoriaz, Morzine, Les Gets, Châtel, Abondance, Morgins, Champéry, Les Crosets, Super-Châtel', country:'Frankrijk', flag:'🇫🇷', region:'Haute-Savoie', lat:46.205, lng:6.795, minAlt:900, maxAlt:2277, radiusKm:13 },
-      { id:'fr-tignes-valdisere', name:"Tignes - Val d'Isère", villages:"Tignes, Val d'Isère, Grande Motte, Le Chevril", country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.458, lng:6.915, minAlt:1550, maxAlt:3456, radiusKm:10.5 },
-      { id:'fr-alpe-dhuez', name:"Alpe d'Huez Grand Domaine", villages:"Alpe d'Huez, Vaujany, Oz-en-Oisans, Auris-en-Oisans, Villard-Reculas", country:'Frankrijk', flag:'🇫🇷', region:'Isère', lat:45.092, lng:6.070, minAlt:1125, maxAlt:3330, radiusKm:9.5 },
-      { id:'fr-les-deux-alpes', name:'Les Deux Alpes', villages:'Les Deux Alpes, Venosc, Mont-de-Lans, Saint-Christophe-en-Oisans', country:'Frankrijk', flag:'🇫🇷', region:'Isère', lat:45.008, lng:6.122, minAlt:1300, maxAlt:3523, radiusKm:9 },
-      { id:'fr-la-grave', name:'La Grave - La Meije', villages:'La Grave, La Meije, La Grave 3200', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:45.035, lng:6.300, minAlt:1450, maxAlt:3550, radiusKm:7.5 },
-      { id:'fr-grand-massif', name:'Le Grand Massif', villages:'Flaine, Samoëns, Morillon, Les Carroz, Sixt-Fer-à-Cheval', country:'Frankrijk', flag:'🇫🇷', region:'Haute-Savoie', lat:46.006, lng:6.690, minAlt:700, maxAlt:2480, radiusKm:9.5 },
-      { id:'fr-chamonix', name:'Chamonix Mont-Blanc', villages:'Chamonix, Argentière, Les Houches, Vallorcine, Le Tour, Balme, La Flégère, Aiguilles Rouges, Couvercle', country:'Frankrijk', flag:'🇫🇷', region:'Haute-Savoie', lat:45.923, lng:6.869, minAlt:1035, maxAlt:3275, radiusKm:11 },
-      { id:'fr-evasion-mb', name:'Évasion Mont-Blanc', villages:'Megève, Saint-Gervais, Combloux, Les Contamines', country:'Frankrijk', flag:'🇫🇷', region:'Haute-Savoie', lat:45.845, lng:6.665, minAlt:1113, maxAlt:2350, radiusKm:10.5 },
-      { id:'fr-serre-chevalier', name:'Serre Chevalier', villages:'Briançon, Chantemerle, Villeneuve, Le Monêtier-les-Bains, Serre Chevalier', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:44.935, lng:6.555, minAlt:1200, maxAlt:2800, radiusKm:10.5 },
-      { id:'fr-la-clusaz', name:'La Clusaz - Manigod', villages:'La Clusaz, Manigod, Le Grand-Bornand', country:'Frankrijk', flag:'🇫🇷', region:'Haute-Savoie', lat:45.904, lng:6.424, minAlt:1040, maxAlt:2477, radiusKm:9.5 },
-      { id:'fr-espace-diamant', name:'Espace Diamant', villages:'Les Saisies, Crest-Voland, Notre-Dame-de-Bellecombe, Praz-sur-Arly, Flumet', country:'Frankrijk', flag:'🇫🇷', region:'Savoie / Haute-Savoie', lat:45.775, lng:6.545, minAlt:1000, maxAlt:2069, radiusKm:9.5 },
-      { id:'fr-les-sybelles', name:'Les Sybelles', villages:'Le Corbier, La Toussuire, Saint-Sorlin-d’Arves, Saint-Jean-d’Arves, Saint-Sorlin-d\'Arves, Saint-Jean-d\'Arves', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.237, lng:6.237, minAlt:1100, maxAlt:2620, radiusKm:10 },
-      { id:'fr-grand-domaine', name:'Le Grand Domaine (Valmorel - Saint-François-Longchamp)', villages:'Valmorel, Saint-François-Longchamp, Doucy', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.455, lng:6.410, minAlt:1250, maxAlt:2550, radiusKm:9 },
-      { id:'fr-val-cenis', name:'Val Cenis', villages:'Lanslebourg, Lanslevillard, Termignon, Val Cenis', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.285, lng:6.905, minAlt:1300, maxAlt:2800, radiusKm:9 },
-      { id:'fr-la-norma', name:'La Norma - Valfréjus', villages:'La Norma, Valfréjus, Aussois, Modane', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.195, lng:6.705, minAlt:1350, maxAlt:2750, radiusKm:8 },
-      { id:'fr-galibier-thabor', name:'Galibier - Thabor', villages:'Valmeinier, Valloire', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.168, lng:6.445, minAlt:1430, maxAlt:2600, radiusKm:9 },
-      { id:'fr-la-rosiere', name:'Espace San Bernardo (La Rosière - La Thuile)', villages:'La Rosière, La Thuile, Sainte-Foy-Tarentaise', country:'Frankrijk', flag:'🇫🇷', region:'Savoie', lat:45.645, lng:6.885, minAlt:1176, maxAlt:2800, radiusKm:9.5 },
-      { id:'fr-foret-blanche', name:'La Forêt Blanche', villages:'Vars, Risoul', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:44.588, lng:6.665, minAlt:1650, maxAlt:2750, radiusKm:9 },
-      { id:'fr-les-orres', name:'Les Orres', villages:'Les Orres, Réallon', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:44.502, lng:6.550, minAlt:1550, maxAlt:2720, radiusKm:8 },
-      { id:'fr-orcieres', name:'Orcières Merlette', villages:'Orcières', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:44.695, lng:6.325, minAlt:1850, maxAlt:2725, radiusKm:8.5 },
-      { id:'fr-montgenevre', name:'Montgenèvre', villages:'Montgenèvre', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Alpes', lat:44.931, lng:6.725, minAlt:1860, maxAlt:2680, radiusKm:7 },
-      { id:'fr-isola-2000', name:'Isola 2000', villages:'Isola 2000, Auron', country:'Frankrijk', flag:'🇫🇷', region:'Alpes-Maritimes', lat:44.186, lng:7.155, minAlt:1800, maxAlt:2610, radiusKm:9 },
-      { id:'fr-saint-lary', name:'Saint-Lary-Soulan', villages:'Saint-Lary-Soulan, Piau-Engaly', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Pyrénées', lat:42.816, lng:0.323, minAlt:1600, maxAlt:2515, radiusKm:9.5 },
-      { id:'fr-grand-tourmalet', name:'Grand Tourmalet', villages:'Barèges, La Mongie, Cauterets, Luz Ardiden', country:'Frankrijk', flag:'🇫🇷', region:'Hautes-Pyrénées', lat:42.905, lng:0.145, minAlt:1400, maxAlt:2500, radiusKm:10 },
-
-      // ZWITSERLAND
-      { id:'ch-zermatt', name:'Zermatt', villages:'Zermatt, Täsch, Gornergrat', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:45.980, lng:7.749, minAlt:1620, maxAlt:3899, radiusKm:10 },
-      { id:'ch-4-vallees', name:'Les 4 Vallées', villages:'Verbier, Nendaz, Veysonnaz, Thyon, La Tzoumaz, Ruinettes, Lac des Vaux', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:46.115, lng:7.275, minAlt:1250, maxAlt:3330, radiusKm:12.5 },
-      { id:'ch-davos', name:'Davos Klosters', villages:'Davos, Klosters, Weissfluhjoch, Parsenn, Jakobshorn, Madrisa', country:'Zwitserland', flag:'🇨🇭', region:'Graubünden', lat:46.818, lng:9.835, minAlt:810, maxAlt:2844, radiusKm:11 },
-      { id:'ch-st-moritz', name:'Engadin St. Moritz', villages:'St. Moritz, Silvaplana, Celerina, Pontresina, Sils, Corvatsch, Corviglia, Diavolezza, Maloja, Zuoz', country:'Zwitserland', flag:'🇨🇭', region:'Graubünden', lat:46.498, lng:9.835, minAlt:1720, maxAlt:3303, radiusKm:12 },
-      { id:'ch-arosa-lenzerheide', name:'Arosa Lenzerheide', villages:'Arosa, Lenzerheide, Valbella, Churwalden', country:'Zwitserland', flag:'🇨🇭', region:'Graubünden', lat:46.765, lng:9.615, minAlt:1229, maxAlt:2865, radiusKm:10.5 },
-      { id:'ch-flims-laax', name:'Flims Laax Falera', villages:'Flims, Laax, Falera, Plaun, Vorab, Crap Sogn Gion', country:'Zwitserland', flag:'🇨🇭', region:'Graubünden', lat:46.839, lng:9.258, minAlt:1100, maxAlt:3018, radiusKm:10 },
-      { id:'ch-jungfrau', name:'Jungfrau Ski Region', villages:'Grindelwald, Wengen, Mürren, Lauterbrunnen, Schilthorn, First, Bort', country:'Zwitserland', flag:'🇨🇭', region:'Bern', lat:46.605, lng:7.985, minAlt:796, maxAlt:2970, radiusKm:11 },
-      { id:'ch-engelberg', name:'Engelberg - Titlis', villages:'Engelberg, Titlis, Trübsee', country:'Zwitserland', flag:'🇨🇭', region:'Obwalden', lat:46.791, lng:8.393, minAlt:1003, maxAlt:3020, radiusKm:8.5 },
-      { id:'ch-haslital', name:'Meiringen - Hasliberg', villages:'Hasliberg, Meiringen', country:'Zwitserland', flag:'🇨🇭', region:'Bern', lat:46.742, lng:8.210, minAlt:1055, maxAlt:2433, radiusKm:7.5 },
-      { id:'ch-saas-fee', name:'Saas-Fee', villages:'Saas-Fee, Saas Fee, Saas-Grund, Saas-Almagell, Egginer', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:46.108, lng:7.928, minAlt:1800, maxAlt:3573, radiusKm:8.5 },
-      { id:'ch-andermatt', name:'Andermatt - Sedrun - Disentis', villages:'Andermatt, Sedrun, Disentis, Oberalp, Gemsstock', country:'Zwitserland', flag:'🇨🇭', region:'Uri / Graubünden', lat:46.654, lng:8.636, minAlt:1444, maxAlt:2961, radiusKm:11 },
-      { id:'ch-adelboden-lenk', name:'Adelboden - Lenk', villages:'Adelboden, Lenk', country:'Zwitserland', flag:'🇨🇭', region:'Bern', lat:46.476, lng:7.515, minAlt:1068, maxAlt:2362, radiusKm:9.5 },
-      { id:'ch-crans-montana', name:'Crans-Montana', villages:'Crans, Montana', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:46.332, lng:7.475, minAlt:1500, maxAlt:2927, radiusKm:8.5 },
-      { id:'ch-gstaad', name:'Gstaad', villages:'Gstaad, Saanenmöser, Zweisimmen, Glacier 3000', country:'Zwitserland', flag:'🇨🇭', region:'Bern / Vaud', lat:46.395, lng:7.265, minAlt:1050, maxAlt:3016, radiusKm:10.5 },
-      { id:'ch-aletsch', name:'Aletsch Arena', villages:'Riederalp, Bettmeralp, Fiescheralp, Kühboden', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:46.393, lng:8.065, minAlt:1845, maxAlt:2869, radiusKm:9 },
-      { id:'ch-scuol', name:'Scuol - Motta Naluns', villages:'Scuol, Motta Naluns, Ftan, Sent', country:'Zwitserland', flag:'🇨🇭', region:'Graubünden', lat:46.815, lng:10.285, minAlt:1250, maxAlt:2785, radiusKm:8.5 },
-      { id:'ch-flumserberg', name:'Flumserberg', villages:'Flumserberg, Unterterzen', country:'Zwitserland', flag:'🇨🇭', region:'St. Gallen', lat:47.075, lng:9.265, minAlt:1220, maxAlt:2222, radiusKm:7.5 },
-      { id:'ch-elm', name:'Elm', villages:'Elm', country:'Zwitserland', flag:'🇨🇭', region:'Glarus', lat:46.918, lng:9.172, minAlt:1020, maxAlt:2105, radiusKm:7 },
-      { id:'ch-lauchernalp', name:'Lauchernalp - Lötschental', villages:'Lauchernalp, Wiler, Lötschental', country:'Zwitserland', flag:'🇨🇭', region:'Wallis', lat:46.418, lng:7.775, minAlt:1400, maxAlt:3111, radiusKm:7.5 },
-
-      // ITALIË (conform wintersport.nl)
-      { id:'it-val-gardena', name:'Val Gardena - Alpe di Siusi', villages:'Selva, Wolkenstein, Ortisei, St. Ulrich, St. Christina, Seiser Alm, Alpe di Siusi, Sella Ronda', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.550, lng:11.710, minAlt:1236, maxAlt:2518, radiusKm:10 },
-      { id:'it-alta-badia', name:'Alta Badia', villages:'Corvara, Colfosco, La Villa, San Cassiano, Badia, Sella Ronda', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.565, lng:11.895, minAlt:1324, maxAlt:2778, radiusKm:9 },
-      { id:'it-val-di-fassa', name:'Val di Fassa - Carezza', villages:'Canazei, Campitello, Pozza di Fassa, Vigo di Fassa, Arabba, Ciampedie, Sella Ronda', country:'Italië', flag:'🇮🇹', region:'Trentino', lat:46.465, lng:11.755, minAlt:1320, maxAlt:2950, radiusKm:10 },
-      { id:'it-kronplatz', name:'Kronplatz (Plan de Corones)', villages:'Bruneck, Brunico, Olang, Valdaora, St. Vigil, San Vigilio, Kronplatz', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.738, lng:11.956, minAlt:935, maxAlt:2275, radiusKm:9 },
-      { id:'it-ahrntal', name:'Skiworld Ahrntal (Speikboden - Klausberg)', villages:'Speikboden, Klausberg, Sand in Taufers, Steinhaus, Cadipietra', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.948, lng:11.955, minAlt:950, maxAlt:2510, radiusKm:9.5 },
-      { id:'it-gitschberg', name:'Gitschberg Jochtal', villages:'Vals, Jochtal, Meransen, Gitschberg', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.845, lng:11.640, minAlt:1307, maxAlt:2510, radiusKm:8.5 },
-      { id:'it-ratschings', name:'Ratschings - Jaufen', villages:'Ratschings, Racines, Sterzing, Rosskopf', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.878, lng:11.315, minAlt:1300, maxAlt:2150, radiusKm:8.5 },
-      { id:'it-cortina', name:"Cortina d'Ampezzo", villages:"Cortina d'Ampezzo, Tofana, Faloria", country:'Italië', flag:'🇮🇹', region:'Veneto', lat:46.540, lng:12.135, minAlt:1224, maxAlt:2932, radiusKm:10 },
-      { id:'it-3-zinnen', name:'3 Zinnen Dolomites', villages:'Sexten, Sesto, Innichen, San Candido, Toblach, Dobbiaco', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.705, lng:12.355, minAlt:1130, maxAlt:2200, radiusKm:10 },
-      { id:'it-livigno', name:'Livigno', villages:'Livigno, Trepalle', country:'Italië', flag:'🇮🇹', region:'Lombardije', lat:46.538, lng:10.135, minAlt:1816, maxAlt:2798, radiusKm:9 },
-      { id:'it-bormio', name:'Bormio', villages:'Bormio, Santa Caterina Valfurva, Valdisotto, Valfurva', country:'Italië', flag:'🇮🇹', region:'Lombardije', lat:46.468, lng:10.372, minAlt:1225, maxAlt:3012, radiusKm:10 },
-      { id:'it-madonna', name:'Skirama Dolomiti (Madonna di Campiglio)', villages:'Madonna di Campiglio, Pinzolo, Folgarida, Marilleva, Passo Grostè', country:'Italië', flag:'🇮🇹', region:'Trentino', lat:46.230, lng:10.826, minAlt:852, maxAlt:2505, radiusKm:10 },
-      { id:'it-tonale', name:'Pontedilegno-Tonale', villages:'Passo Tonale, Ponte di Legno, Temù', country:'Italië', flag:'🇮🇹', region:'Lombardije / Trentino', lat:46.258, lng:10.581, minAlt:1121, maxAlt:3000, radiusKm:9 },
-      { id:'it-cervinia', name:'Breuil-Cervinia - Valtournenche', villages:'Breuil-Cervinia, Valtournenche', country:'Italië', flag:'🇮🇹', region:"Valle d'Aosta", lat:45.936, lng:7.631, minAlt:1524, maxAlt:3480, radiusKm:9 },
-      { id:'it-monterosa', name:'Monterosa Ski', villages:'Champoluc, Gressoney, Alagna Valsesia', country:'Italië', flag:'🇮🇹', region:"Valle d'Aosta / Piemonte", lat:45.855, lng:7.810, minAlt:1212, maxAlt:3275, radiusKm:10.5 },
-      { id:'it-via-lattea', name:'Via Lattea', villages:"Sestriere, Sauze d'Oulx, Sansicario, Claviere", country:'Italië', flag:'🇮🇹', region:'Piemonte', lat:44.965, lng:6.865, minAlt:1372, maxAlt:2789, radiusKm:11 },
-      { id:'it-sulden', name:'Sulden am Ortler', villages:'Sulden, Solda, Trafoi, Madritsch', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.516, lng:10.594, minAlt:1900, maxAlt:3250, radiusKm:8.5 },
-      { id:'it-schnalstal', name:'Schnalstaler Gletscher', villages:'Kurzras, Schnals, Schnalstal, Grawand', country:'Italië', flag:'🇮🇹', region:'Zuid-Tirol', lat:46.755, lng:10.785, minAlt:2011, maxAlt:3212, radiusKm:8 },
-
-      // DUITSLAND
-      { id:'de-garmisch', name:'Garmisch-Partenkirchen (Zugspitze)', villages:'Garmisch-Partenkirchen, Grainau, Zugspitze, Zugspitzplatt', country:'Duitsland', flag:'🇩🇪', region:'Beieren', lat:47.435, lng:11.025, minAlt:700, maxAlt:2720, radiusKm:10 },
-      { id:'de-oberstdorf', name:'Oberstdorf - Kleinwalsertal', villages:'Oberstdorf, Riezlern, Hirschegg, Mittelberg, Nebelhorn, Fellhorn, Kanzelwand, Walmendinger Horn', country:'Duitsland', flag:'🇩🇪', region:'Beieren', lat:47.395, lng:10.255, minAlt:828, maxAlt:2224, radiusKm:10.5 },
-      { id:'de-winterberg', name:'Skiliftkarussell Winterberg', villages:'Winterberg, Altastenberg, Neuastenberg, Kahler Asten', country:'Duitsland', flag:'🇩🇪', region:'Noordrijn-Westfalen', lat:51.186, lng:8.514, minAlt:630, maxAlt:820, radiusKm:9 },
-      { id:'de-feldberg', name:'Feldberg (Zwarte Woud)', villages:'Feldberg, Todtnau, Todtnauberg', country:'Duitsland', flag:'🇩🇪', region:'Baden-Württemberg', lat:47.874, lng:8.004, minAlt:950, maxAlt:1450, radiusKm:9 },
-      { id:'de-arber', name:'Großer Arber', villages:'Bayerisch Eisenstein, Bodenmais, Zwiesel, Großer Arber', country:'Duitsland', flag:'🇩🇪', region:'Beieren', lat:49.112, lng:13.136, minAlt:1050, maxAlt:1456, radiusKm:9 },
-      { id:'de-spitzingsee', name:'Spitzingsee - Tegernsee', villages:'Schliersee, Spitzingsee, Bayrischzell, Wendelstein, Sudelfeld', country:'Duitsland', flag:'🇩🇪', region:'Beieren', lat:47.665, lng:11.886, minAlt:980, maxAlt:1838, radiusKm:10.5 },
-      { id:'de-brauneck', name:'Brauneck - Lenggries', villages:'Lenggries, Brauneck, Wegscheid', country:'Duitsland', flag:'🇩🇪', region:'Beieren', lat:47.662, lng:11.530, minAlt:700, maxAlt:1712, radiusKm:8.5 },
-
-      // ANDORRA & SPANJE
-      { id:'ad-grandvalira', name:'Grandvalira', villages:'Pas de la Casa, Grau Roig, Soldeu, El Tarter, Canillo, Encamp', country:'Andorra', flag:'🇦🇩', region:'Andorra', lat:42.548, lng:1.685, minAlt:1710, maxAlt:2640, radiusKm:9 },
-      { id:'ad-ordino-arcalis', name:'Ordino Arcalís', villages:'Ordino, El Serrat, Sorteny, Arcalís', country:'Andorra', flag:'🇦🇩', region:'Ordino', lat:42.625, lng:1.505, minAlt:1940, maxAlt:2625, radiusKm:7.5 },
-      { id:'ad-pal-arinsal', name:'Pal Arinsal', villages:'Arinsal, Pal, La Massana', country:'Andorra', flag:'🇦🇩', region:'La Massana', lat:42.565, lng:1.475, minAlt:1550, maxAlt:2560, radiusKm:7 },
-      { id:'es-baqueira', name:'Baqueira Beret', villages:"Baqueira, Vielha, Salardú, Val d'Aran, Bonaigua", country:'Spanje', flag:'🇪🇸', region:"Val d'Aran", lat:42.699, lng:0.946, minAlt:1500, maxAlt:2610, radiusKm:12 },
-      { id:'es-astun-candanchu', name:'Astún - Candanchú', villages:'Astún, Candanchú, Canfranc', country:'Spanje', flag:'🇪🇸', region:'Pyreneeën', lat:42.790, lng:-0.525, minAlt:1530, maxAlt:2400, radiusKm:12 },
-      { id:'es-boi-taull', name:'Boí Taüll', villages:'Boí, Taüll', country:'Spanje', flag:'🇪🇸', region:'Alta Ribagorça', lat:42.478, lng:0.869, minAlt:2020, maxAlt:2751, radiusKm:11 },
-      { id:'es-alp2500', name:'Alp 2500 (La Molina - Masella)', villages:'La Molina, Masella, Alp', country:'Spanje', flag:'🇪🇸', region:'Cerdanya', lat:42.336, lng:1.935, minAlt:1600, maxAlt:2535, radiusKm:12 },
-
-      // SCANDINAVIË (NOORWEGEN, ZWEDEN, FINLAND)
-      { id:'no-hemsedal', name:'Hemsedal', villages:'Hemsedal', country:'Noorwegen', flag:'🇳🇴', region:'Oost-Noorwegen', lat:60.863, lng:8.516, minAlt:620, maxAlt:1450, radiusKm:18 },
-      { id:'no-trysil', name:'Trysil', villages:'Trysil', country:'Noorwegen', flag:'🇳🇴', region:'Oost-Noorwegen', lat:61.315, lng:12.264, minAlt:415, maxAlt:1100, radiusKm:18 },
-      { id:'no-beitostolen', name:'Beitostølen', villages:'Beitostølen, Beitostolen', country:'Noorwegen', flag:'🇳🇴', region:'Oost-Noorwegen', lat:61.248, lng:8.912, minAlt:770, maxAlt:1100, radiusKm:16 },
-      { id:'no-geilo', name:'Geilo', villages:'Geilo', country:'Noorwegen', flag:'🇳🇴', region:'Oost-Noorwegen', lat:60.533, lng:8.208, minAlt:800, maxAlt:1178, radiusKm:20 },
-      { id:'no-bjorli', name:'Bjorli', villages:'Bjorli', country:'Noorwegen', flag:'🇳🇴', region:'Oost-Noorwegen', lat:62.256, lng:8.201, minAlt:574, maxAlt:1250, radiusKm:18 },
-      { id:'se-are', name:'Åre', villages:'Åre, Duved, Tegefjäll, Björnen', country:'Zweden', flag:'🇸🇪', region:'Norrland', lat:63.400, lng:13.080, minAlt:380, maxAlt:1274, radiusKm:22 },
-      { id:'se-salen', name:'Sälen', villages:'Lindvallen, Högfjället, Tandådalen, Hundfjället', country:'Zweden', flag:'🇸🇪', region:'Svealand', lat:61.160, lng:13.140, minAlt:450, maxAlt:860, radiusKm:22 },
-      { id:'se-riksgransen', name:'Riksgränsen', villages:'Riksgränsen, Björkliden', country:'Zweden', flag:'🇸🇪', region:'Norrland', lat:68.426, lng:18.128, minAlt:522, maxAlt:909, radiusKm:25 },
-      { id:'fi-levi', name:'Levi', villages:'Levi, Sirkka, Kittilä', country:'Finland', flag:'🇫🇮', region:'Lapland', lat:67.804, lng:24.808, minAlt:206, maxAlt:531, radiusKm:25 },
-      { id:'fi-ruka', name:'Ruka', villages:'Ruka, Kuusamo', country:'Finland', flag:'🇫🇮', region:'Lapland', lat:66.166, lng:29.146, minAlt:291, maxAlt:492, radiusKm:25 },
-      { id:'fi-yllas', name:'Ylläs', villages:'Äkäslompolo, Ylläsjärvi', country:'Finland', flag:'🇫🇮', region:'Lapland', lat:67.567, lng:24.234, minAlt:255, maxAlt:718, radiusKm:25 },
-
-      // SLOWAKIJE, TSJECHIË & SLOVENIË
-      { id:'sk-jasna', name:'Jasná (Lage Tatra)', villages:'Jasná, Chopok, Demänovská Dolina', country:'Slowakije', flag:'🇸🇰', region:'Lage Tatra', lat:48.958, lng:19.588, minAlt:943, maxAlt:2004, radiusKm:14 },
-      { id:'sk-vysoke-tatry', name:'Vysoké Tatry (Hoge Tatra)', villages:'Tatranská Lomnica, Štrbské Pleso, Starý Smokovec, Skalnaté Pleso', country:'Slowakije', flag:'🇸🇰', region:'Hoge Tatra', lat:49.155, lng:20.165, minAlt:888, maxAlt:2190, radiusKm:14 },
-      { id:'cz-reuzengebergte', name:'Špindlerův Mlýn - Pec pod Sněžkou', villages:'Špindlerův Mlýn, Pec pod Sněžkou, Janské Lázně', country:'Tsjechië', flag:'🇨🇿', region:'Reuzengebergte', lat:50.715, lng:15.665, minAlt:700, maxAlt:1235, radiusKm:16 },
-      { id:'cz-sumava', name:'Šumava (Zadov - Churáňov)', villages:'Zadov, Churáňov, Lipno', country:'Tsjechië', flag:'🇨🇿', region:'Bohemer Woud', lat:49.068, lng:13.615, minAlt:890, maxAlt:1120, radiusKm:15 },
-      { id:'si-kranjska-gora', name:'Kranjska Gora', villages:'Kranjska Gora, Podkoren', country:'Slovenië', flag:'🇸🇮', region:'Julische Alpen', lat:46.485, lng:13.786, minAlt:800, maxAlt:1215, radiusKm:12 },
-      { id:'si-vogel', name:'Vogel', villages:'Bohinj, Vogel', country:'Slovenië', flag:'🇸🇮', region:'Julische Alpen', lat:46.263, lng:13.838, minAlt:569, maxAlt:1800, radiusKm:11 },
-      { id:'si-krvavec', name:'Krvavec', villages:'Krvavec, Cerklje', country:'Slovenië', flag:'🇸🇮', region:'Kamnik-Savinja Alpen', lat:46.298, lng:14.533, minAlt:1450, maxAlt:1971, radiusKm:11 },
-    ];
+    // Skigebiedenlijst wordt dynamisch geladen uit data/current.json (op basis van OpenSkiMap-omtrekken & liften, max. 2,5 km).
+    let WINTERSPORT_RESORTS = [];
 
     let STATIONS = [...DEMO_STATIONS];
     let ARCHIVE_STATIONS = [];
@@ -808,43 +638,23 @@
     const HISTORY_CACHE = new Map();
     const MAP_MARKERS_BY_ID = new Map();
 
-    // Koppelt elk station (actief én archief) exclusief aan hooguit één wintersport.nl-skigebied
-    // zodat naburige maar aparte gebieden (zoals Sölden en Pitztaler Gletscher) nooit door elkaar lopen.
+    // Koppelt elk station (actief én archief) aan het door de pipeline bepaalde skigebied
+    // (op basis van OpenSkiMap-omtrekken en liftlocaties, strikt max. 2,5 km en dichtstbijzijnd gebied leidend).
     function rebuildStationResortAssignments() {
       STATION_RESORT_MAP.clear();
+      const resortById = new Map(WINTERSPORT_RESORTS.map(r => [r.id, r]));
       const all = [...STATIONS, ...ARCHIVE_STATIONS];
-      const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
       for (const st of all) {
-        if (typeof st.lat !== 'number' || typeof st.lng !== 'number') continue;
-        const stNameNorm = norm(st.name);
-        let best = null;
-        for (const res of WINTERSPORT_RESORTS) {
-          const dist = haversineKm(st.lat, st.lng, res.lat, res.lng);
-          const maxReach = res.radiusKm + 4.5;
-          if (dist > maxReach) continue;
-
-          // Check expliciete naam-/dorpsmatch (sterke aanwijzing aan welke kant van de bergkam het station ligt)
-          const tokens = `${res.name}, ${res.villages || ''}`
-            .split(/[,()/-]+/)
-            .map(t => norm(t).trim())
-            .filter(t => t.length >= 4);
-          const exactNameHint = tokens.some(tok => stNameNorm.includes(tok));
-          const inArea = dist <= res.radiusKm;
-          // Score: lagere score = betere match; naam-hint geeft 6 km voorkeur, binnen radius 2 km voorkeur
-          const effScore = dist - (exactNameHint ? 6.0 : 0) - (inArea ? 2.0 : 0);
-
-          // Sta buiten eigen radius alleen toe als er een duidelijke naam-hint is of dicht bij het dal (<= radius + 3 km)
-          if (!inArea && !exactNameHint && dist > res.radiusKm + 3.0) continue;
-          if (!best || effScore < best.effScore) {
-            best = { resort: res, dist, inArea: inArea || exactNameHint, effScore };
-          }
-        }
-        if (best) {
-          STATION_RESORT_MAP.set(st.id, best);
-          st.skiArea = best.resort.name;
+        if (st.skiAreaId && resortById.has(st.skiAreaId)) {
+          const res = resortById.get(st.skiAreaId);
+          const dist = typeof st.skiAreaDistKm === 'number' ? st.skiAreaDistKm : 0;
+          STATION_RESORT_MAP.set(st.id, {
+            resort: res,
+            dist,
+            inArea: Boolean(st.skiAreaInArea || dist <= 0.8),
+          });
+          st.skiArea = res.name;
         } else {
-          // Overschrijf oude grove backend-skiArea zodat alleen zuivere wintersport.nl-koppelingen worden getoond
           st.skiArea = null;
         }
       }
@@ -857,12 +667,7 @@
 
     function getStationsForResort(res) {
       if (!res) return [];
-      const assigned = STATIONS.filter(st => STATION_RESORT_MAP.get(st.id)?.resort?.id === res.id);
-      if (assigned.length) return assigned;
-      // Fallback: dichtstbijzijnde actieve stations binnen ruime straal
-      return STATIONS
-        .filter(st => typeof st.lat === 'number' && typeof st.lng === 'number' && haversineKm(st.lat, st.lng, res.lat, res.lng) <= res.radiusKm + 8)
-        .sort((a, b) => haversineKm(a.lat, a.lng, res.lat, res.lng) - haversineKm(b.lat, b.lng, res.lat, res.lng));
+      return STATIONS.filter(st => STATION_RESORT_MAP.get(st.id)?.resort?.id === res.id);
     }
 
     function isMeasurementFreshForNewSnow(st, periodKey = '24h') {
@@ -1226,6 +1031,9 @@
         if (!p?.stations?.length) return;
         STATIONS = p.stations.filter(s => !HIDDEN_STATION_IDS.has(s.id));
         ARCHIVE_STATIONS = (Array.isArray(p.archiveStations) ? p.archiveStations : []).filter(s => !HIDDEN_STATION_IDS.has(s.id));
+        if (Array.isArray(p.skiAreas) && p.skiAreas.length) {
+          WINTERSPORT_RESORTS = p.skiAreas;
+        }
         if (p.updatedAt) {
           const parsedUpd = new Date(p.updatedAt).getTime();
           if (!Number.isNaN(parsedUpd)) DATASET_UPDATED_AT_MS = parsedUpd;
@@ -1959,7 +1767,7 @@
         ? `actuele metingen · nieuwe sneeuw (${pLbl})`
         : `gesorteerd op sneeuwhoogte (${state.resortDepthSort === 'dal' ? 'dal' : 'berg'})`;
       rankingSummaryText.textContent = `${countLbl} · ${sortDesc}`;
-      resortsFooterCount.textContent = `${countLbl} (indeling conform wintersport.nl)`;
+      resortsFooterCount.textContent = `${countLbl} (indeling wintersport.nl / OpenSkiMap · max. 5 km)`;
 
       const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400';
 
