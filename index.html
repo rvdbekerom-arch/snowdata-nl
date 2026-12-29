@@ -152,6 +152,11 @@
               <input id="mapShowMeltToggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-rose-600 cursor-pointer" />
               <span>Dooi</span>
             </label>
+
+            <label id="mapHistoryOnlyWrap" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-emerald-300 dark:hover:border-emerald-700 transition" title="Toon alleen meetpunten met een meerjarig sneeuwarchief">
+              <input id="mapHistoryOnlyToggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer" />
+              <span>Alleen stations met archief</span>
+            </label>
           </div>
         </div>
 
@@ -887,6 +892,7 @@
       minNewSnow: 0,
       period: '24h',
       showMeltOnMap: false,
+      historyOnlyOnMap: false,
       favorites: new Set(Array.isArray(savedFavs) ? savedFavs : []),
       resortFavorites: new Set(Array.isArray(savedResortFavs) ? savedResortFavs : []),
       expandedResorts: new Set(),
@@ -1280,6 +1286,7 @@
         }
         if (state.country !== 'all' && st.country !== state.country) return false;
         if (state.region !== 'all' && (st.region || '') !== state.region) return false;
+        if (state.historyOnlyOnMap && !hasStationHistory(st)) return false;
         if (state.mapMode === 'depth') {
           if (state.minSnowDepth > 0 && Number(st.snowDepth || 0) < state.minSnowDepth) return false;
         } else {
@@ -1503,7 +1510,7 @@
 
     function hasActiveMapFilters() {
       const modeFilterActive = state.mapMode === 'depth' ? (state.minSnowDepth > 0) : (state.minNewSnow > 0);
-      return Boolean(state.search.trim() || state.selectedResortId || state.country !== 'all' || state.region !== 'all' || modeFilterActive);
+      return Boolean(state.search.trim() || state.selectedResortId || state.country !== 'all' || state.region !== 'all' || state.historyOnlyOnMap || modeFilterActive);
     }
 
     function updateMapResetButton() {
@@ -1525,9 +1532,11 @@
       state.region = 'all';
       state.minSnowDepth = 0;
       state.minNewSnow = 0;
+      state.historyOnlyOnMap = false;
       searchInput.value = '';
       minSnowDepthInput.value = '';
       minNewSnowInput.value = '';
+      mapHistoryOnlyToggle.checked = false;
       clearSearchBtn.classList.add('hidden');
       searchSuggestions.classList.add('hidden');
 
@@ -1653,12 +1662,14 @@
           state.region = 'all';
           state.minSnowDepth = 0;
           state.minNewSnow = 0;
+          state.historyOnlyOnMap = false;
           if (state.mapMode === 'new' && !isMeasurementFreshForNewSnow(st, state.period)) {
             state.mapMode = 'depth';
           }
           searchInput.value = '';
           minSnowDepthInput.value = '';
           minNewSnowInput.value = '';
+          mapHistoryOnlyToggle.checked = false;
           clearSearchBtn.classList.add('hidden');
           populateFilterDropdowns();
         }
@@ -1763,6 +1774,7 @@
       minSnowDepthWrap.classList.toggle('hidden', isNewMode);
       minNewSnowWrap.classList.toggle('hidden', !isNewMode);
       mapShowMeltToggle.checked = Boolean(state.showMeltOnMap);
+      mapHistoryOnlyToggle.checked = Boolean(state.historyOnlyOnMap);
       updateMapResetButton();
 
       const filtered = getMapFilteredStations();
@@ -3136,10 +3148,16 @@
         state.showMeltOnMap = e.target.checked;
         renderMap();
       };
+      mapHistoryOnlyToggle.onchange = e => {
+        state.historyOnlyOnMap = e.target.checked;
+        renderMap();
+      };
       resetFiltersBtn.onclick = () => {
         state.search = ''; state.selectedResortId = null;
         state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
+        state.historyOnlyOnMap = false;
         searchInput.value = ''; minSnowDepthInput.value = ''; minNewSnowInput.value = '';
+        mapHistoryOnlyToggle.checked = false;
         clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden');
         populateFilterDropdowns(); renderMap(); fitMapToFilteredStations();
       };
