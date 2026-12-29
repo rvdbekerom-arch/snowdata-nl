@@ -1449,11 +1449,19 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
     if reg_updates:
         conn.executemany("UPDATE stations SET region = ? WHERE station_id = ?", reg_updates)
 
+    # Herstel 10x te hoge hoogtes (bijv. Catalaanse Meteocat XEMA-stations in decimeters zoals Bonaigua 22620 -> 2262 m)
+    fix_alt = conn.execute(
+        "UPDATE stations SET altitude = CAST(ROUND(altitude / 10.0) AS INTEGER) WHERE altitude > 4810 AND altitude <= 48100"
+    ).rowcount
+    fix_alt += conn.execute(
+        "UPDATE proxy_links SET proxy_altitude = CAST(ROUND(proxy_altitude / 10.0) AS INTEGER) WHERE proxy_altitude > 4810 AND proxy_altitude <= 48100"
+    ).rowcount
+
     conn.commit()
-    if del_m or del_h or fix_n or del_proxy_recent or del_zug or del_si_m or del_si_h or del_spikes or reg_updates:
+    if del_m or del_h or fix_n or del_proxy_recent or del_zug or del_si_m or del_si_h or del_spikes or reg_updates or fix_alt:
         log.info(
-            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze, %d/%d SI-meter-herstel, %d uitschieters, %d regio's",
-            del_m, del_h, fix_n, del_proxy_recent, del_zug, del_si_m, del_si_h, del_spikes, len(reg_updates),
+            "Database-opschoning: %d metingen, %d archiefwaarden, %d 24u-waarden, %d proxy-rijen, %d Zugspitze, %d/%d SI-meter-herstel, %d uitschieters, %d regio's, %d hoogtes",
+            del_m, del_h, fix_n, del_proxy_recent, del_zug, del_si_m, del_si_h, del_spikes, len(reg_updates), fix_alt,
         )
 
 
@@ -3864,14 +3872,20 @@ def fetch_spain_snow() -> List[SnowObservation]:
             timeout=HTTP_TIMEOUT,
         )
         r_meta.raise_for_status()
+        raw_meta = r_meta.json()
+        # Meteocat XEMA Socrata-feed levert altitud soms in decimeters (bijv. 22620 i.p.v. 2262 m)
+        xema_raw_alts = [safe_float(st.get("altitud")) for st in raw_meta]
+        xema_alt_is_dm = any(a is not None and a > 4000.0 for a in xema_raw_alts)
         meta_by_code: Dict[str, Tuple[str, str, float, float, int]] = {}
-        for st in r_meta.json():
+        for st in raw_meta:
             code = str(st.get("codi_estacio") or "").strip()
             if not code:
                 continue
             lat = safe_float(st.get("latitud"))
             lng = safe_float(st.get("longitud"))
             alt = safe_float(st.get("altitud"))
+            if alt is not None and (xema_alt_is_dm or alt > 3500.0):
+                alt = alt / 10.0
             if lat is None or lng is None:
                 continue
             name = str(st.get("nom_estacio") or code).strip()
@@ -7708,8 +7722,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
     disambiguate_station_names(stations_out, raw_name_by_id)
 
-    # Exporteer gestopte historische archiefstations apart (als naslagwerk onder Winterhistorie;
-    # raken kaart, ranglijst en actieve KPI's nooit aan).
+    # Exporteer uitsluitend echte gestopte historische archiefstations ('archive-%') apart
+    # (voorkomt dat oude hernoemde of verweesde actieve ID's zoals lwd-* als spookarchief verschijnen).
     exported_active_ids = {s["id"] for s in stations_out}
     archive_rows = conn.execute(
         """
@@ -7717,19 +7731,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                s.altitude, s.source, s.source_url, s.license
         FROM stations s
         WHERE s.station_id LIKE 'archive-%'
-           OR (
-             s.station_id NOT IN (
-               SELECT DISTINCT m.station_id FROM measurements m WHERE m.measured_at >= ?
-             )
-             AND (
-               SELECT COUNT(DISTINCT substr(d.obs_date, 1, 4))
-               FROM daily_history d
-               WHERE d.station_id = s.station_id AND d.origin IN ('own_archive', 'live')
-             ) >= 10
-           )
         ORDER BY s.altitude DESC, s.name ASC
-        """,
-        ((now - timedelta(days=30)).isoformat(),),
+        """
     ).fetchall()
 
     archive_stations_out: List[Dict[str, Any]] = []

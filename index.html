@@ -1030,7 +1030,8 @@
         const p = await r.json();
         if (!p?.stations?.length) return;
         STATIONS = p.stations.filter(s => !HIDDEN_STATION_IDS.has(s.id));
-        ARCHIVE_STATIONS = (Array.isArray(p.archiveStations) ? p.archiveStations : []).filter(s => !HIDDEN_STATION_IDS.has(s.id));
+        ARCHIVE_STATIONS = (Array.isArray(p.archiveStations) ? p.archiveStations : [])
+          .filter(s => !HIDDEN_STATION_IDS.has(s.id) && String(s.id || '').startsWith('archive-'));
         if (Array.isArray(p.skiAreas) && p.skiAreas.length) {
           WINTERSPORT_RESORTS = p.skiAreas;
         }
@@ -1057,6 +1058,11 @@
 
     async function loadStationHistory(st) {
       if (HISTORY_CACHE.has(st.id)) return HISTORY_CACHE.get(st.id);
+      if (!hasStationHistory(st)) {
+        const empty = { stationId:st.id, currentSeasonLabel:state.currentSeasonLabel, labels:SEASON_LABELS, winters:[], median:[], current:[] };
+        HISTORY_CACHE.set(st.id, empty);
+        return empty;
+      }
       if (state.liveMode && st.historyFile) {
         try {
           const r = await fetch(`./${st.historyFile}`, { cache: 'no-store' });
@@ -2309,13 +2315,21 @@
       return best;
     }
 
-    function findNearestArchiveStation(st, maxKm = 5.0) {
+    function findNearestArchiveStation(st, maxKm = 5.0, maxAltDiff = 400) {
       if (!st || typeof st.lat !== 'number' || typeof st.lng !== 'number' || !ARCHIVE_STATIONS.length) return null;
+      const stWinters = getWinterCount(st);
+      const stStartYear = Number(st.historyMeta?.startYear || 0);
       let best = null;
       for (const a of ARCHIVE_STATIONS) {
         if (a.id === st.id || typeof a.lat !== 'number' || typeof a.lng !== 'number') continue;
         const dist = haversineKm(st.lat, st.lng, a.lat, a.lng);
-        if (dist <= maxKm && (!best || dist < best.dist)) {
+        if (dist > maxKm) continue;
+        const altDiff = Math.abs((a.altitude || 0) - (st.altitude || 0));
+        if (altDiff > maxAltDiff) continue;
+        const archStartYear = Number(a.archiveStartYear || a.historyMeta?.startYear || 0);
+        const addsValue = stWinters === 0 || (archStartYear > 0 && stStartYear > 0 && archStartYear < stStartYear);
+        if (!addsValue) continue;
+        if (!best || dist < best.dist) {
           best = { st: a, dist };
         }
       }
