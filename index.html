@@ -160,39 +160,41 @@
           </div>
         </div>
 
-        <!-- Uniforme zoek- en filterbalk (stations, archiefstations en skigebieden + land, regio, sneeuwhoogte/nieuwe sneeuw) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
-          <div class="sm:col-span-2 lg:col-span-5 relative min-w-0" id="searchBoxWrap">
-            <input id="searchInput" type="text" autocomplete="off" placeholder="Zoek station, archief of skigebied..." class="w-full pl-3.5 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            <button id="clearSearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
-            <div id="searchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
+        <!-- Compacte zoek- en filterbalk (stations, archiefstations, skigebieden + Gebied -> Land -> Regio + Sneeuw/Nieuw) -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="relative flex-1 min-w-[165px] max-w-[260px]" id="searchBoxWrap">
+            <input id="searchInput" type="text" autocomplete="off" placeholder="Zoek station, archief of skigebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button id="clearSearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
+            <div id="searchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 min-w-[260px]"></div>
           </div>
 
-          <div class="lg:col-span-2 min-w-0">
-            <select id="countryFilter" aria-label="Filter op land" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium">
-              <option value="all">Alle landen</option>
-            </select>
-          </div>
+          <select id="mapAreaFilter" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+            <option value="europe">Europa</option>
+            <option value="alps">Alpen</option>
+            <option value="scandi">Scandinavië</option>
+            <option value="pyrenees">Pyreneeën</option>
+          </select>
 
-          <div class="lg:col-span-2 min-w-0">
-            <select id="regionFilter" aria-label="Filter op regio" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium">
-              <option value="all">Alle regio's</option>
-            </select>
-          </div>
+          <select id="countryFilter" aria-label="Filter op land" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]">
+            <option value="all">Alle landen</option>
+          </select>
 
-          <div class="sm:col-span-2 lg:col-span-3 flex items-center gap-2 min-w-0">
-            <label id="minSnowDepthWrap" for="minSnowDepthInput" class="flex-1 inline-flex items-center justify-between gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span class="whitespace-nowrap">Sneeuw ≥</span>
-              <input id="minSnowDepthInput" type="number" min="0" max="600" step="10" inputmode="numeric" placeholder="0" class="w-14 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-              <span class="text-slate-400">cm</span>
-            </label>
-            <label id="minNewSnowWrap" for="minNewSnowInput" class="hidden flex-1 inline-flex items-center justify-between gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <span class="whitespace-nowrap">Nieuw ≥</span>
-              <input id="minNewSnowInput" type="number" min="0" max="400" step="1" inputmode="numeric" placeholder="0" class="w-14 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-              <span class="text-slate-400">cm</span>
-            </label>
-            <button id="resetFiltersBtn" type="button" class="hidden shrink-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800 transition">Wissen</button>
-          </div>
+          <select id="regionFilter" aria-label="Filter op regio" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]">
+            <option value="all">Alle regio's</option>
+          </select>
+
+          <label id="minSnowDepthWrap" for="minSnowDepthInput" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
+            <span class="whitespace-nowrap">Sneeuw ≥</span>
+            <input id="minSnowDepthInput" type="number" min="0" max="600" step="10" inputmode="numeric" placeholder="0" class="w-12 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <span class="text-slate-400">cm</span>
+          </label>
+          <label id="minNewSnowWrap" for="minNewSnowInput" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
+            <span class="whitespace-nowrap">Nieuw ≥</span>
+            <input id="minNewSnowInput" type="number" min="0" max="400" step="1" inputmode="numeric" placeholder="0" class="w-12 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <span class="text-slate-400">cm</span>
+          </label>
+
+          <button id="resetFiltersBtn" type="button" class="hidden shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800 transition">Wissen</button>
         </div>
       </div>
 
@@ -225,46 +227,59 @@
           <span id="rankingSummaryText" class="text-xs text-slate-500 dark:text-slate-400">--</span>
         </div>
 
-        <!-- Filters voor tab Meetpunten -->
-        <div id="stationsFilterBar" class="flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 min-w-[180px] max-w-xs">
-            <input id="rankingSearchInput" type="text" autocomplete="off" placeholder="Zoek meetpunt, skigebied of regio..." class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            <button id="clearRankingSearchBtn" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
+        <!-- Filters voor tab Meetpunten (ultracompact: Gebied -> Land -> Regio) -->
+        <div id="stationsFilterBar" class="flex flex-wrap items-center gap-1.5">
+          <div class="relative flex-1 min-w-[140px] max-w-[210px]">
+            <input id="rankingSearchInput" type="text" autocomplete="off" placeholder="Zoek meetpunt of gebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button id="clearRankingSearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
           </div>
-          <select id="rankingCountrySelect" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold min-w-[155px]"></select>
-          <select id="rankingRegionSelect" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium min-w-[145px]"></select>
+          <select id="rankingAreaSelect" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+            <option value="europe">Europa</option>
+            <option value="alps">Alpen</option>
+            <option value="scandi">Scandinavië</option>
+            <option value="pyrenees">Pyreneeën</option>
+          </select>
+          <select id="rankingCountrySelect" aria-label="Land" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
+          <select id="rankingRegionSelect" aria-label="Regio" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
 
-          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
             <button type="button" data-viewmode="depth" class="view-mode-btn px-2.5 py-1 rounded-lg transition">Sneeuwhoogte</button>
             <button type="button" data-viewmode="new" class="view-mode-btn px-2.5 py-1 rounded-lg transition">Nieuwe sneeuw</button>
           </div>
 
-          <div id="rankingPeriodWrap" class="hidden inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
+          <div id="rankingPeriodWrap" class="hidden inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
             <button type="button" data-rperiod="24h" class="ranking-period-btn px-2 py-1 rounded-lg transition">24u</button>
             <button type="button" data-rperiod="48h" class="ranking-period-btn px-2 py-1 rounded-lg transition">48u</button>
             <button type="button" data-rperiod="72h" class="ranking-period-btn px-2 py-1 rounded-lg transition">72u</button>
           </div>
         </div>
 
-        <!-- Filters voor tab Skigebieden -->
-        <div id="resortsFilterBar" class="hidden flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 min-w-[190px] max-w-xs">
-            <input id="resortSearchInput" type="text" autocomplete="off" placeholder="Zoek skigebied, dorp of regio..." class="w-full pl-3 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            <button id="clearResortSearchBtn" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">✕</button>
+        <!-- Filters voor tab Skigebieden (ultracompact: Gebied -> Land -> Regio) -->
+        <div id="resortsFilterBar" class="hidden flex flex-wrap items-center gap-1.5">
+          <div class="relative flex-1 min-w-[140px] max-w-[210px]">
+            <input id="resortSearchInput" type="text" autocomplete="off" placeholder="Zoek skigebied of regio..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button id="clearResortSearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">✕</button>
           </div>
-          <select id="resortCountrySelect" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold min-w-[155px]"></select>
+          <select id="resortAreaSelect" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+            <option value="europe">Europa</option>
+            <option value="alps">Alpen</option>
+            <option value="scandi">Scandinavië</option>
+            <option value="pyrenees">Pyreneeën</option>
+          </select>
+          <select id="resortCountrySelect" aria-label="Land" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
+          <select id="resortRegionSelect" aria-label="Regio" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
 
-          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
             <button type="button" data-resortmode="depth" class="resort-mode-btn px-2.5 py-1 rounded-lg transition">Sneeuwhoogte</button>
             <button type="button" data-resortmode="new" class="resort-mode-btn px-2.5 py-1 rounded-lg transition">Nieuwe sneeuw</button>
           </div>
 
-          <div id="resortDepthSortWrap" class="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
+          <div id="resortDepthSortWrap" class="inline-flex items-center gap-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
             <button type="button" data-depthcol="berg" class="resort-depthcol-btn px-2.5 py-1 rounded-lg transition">Berg</button>
             <button type="button" data-depthcol="dal" class="resort-depthcol-btn px-2.5 py-1 rounded-lg transition">Dal</button>
           </div>
 
-          <div id="resortPeriodWrap" class="hidden inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
+          <div id="resortPeriodWrap" class="hidden inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
             <button type="button" data-resperiod="24h" class="resort-period-btn px-2 py-1 rounded-lg transition">24u</button>
             <button type="button" data-resperiod="48h" class="resort-period-btn px-2 py-1 rounded-lg transition">48u</button>
             <button type="button" data-resperiod="72h" class="resort-period-btn px-2 py-1 rounded-lg transition">72u</button>
@@ -316,24 +331,28 @@
           <span id="historyArchiveCountBadge" class="text-xs font-medium text-slate-500 dark:text-slate-400">--</span>
         </div>
 
-        <!-- Uniforme zoek- en filterbalk (stations, archiefstations en skigebieden + land & regio) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
-          <div class="sm:col-span-2 lg:col-span-6 relative min-w-0" id="historySearchBoxWrap">
-            <input id="historySearchInput" type="text" autocomplete="off" placeholder="Zoek station, archief of skigebied..." class="w-full pl-3.5 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            <button id="clearHistorySearchBtn" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
-            <div id="historySearchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
+        <!-- Compacte zoek- en filterbalk (stations, archiefstations en skigebieden + Gebied -> Land -> Regio) -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="relative flex-1 min-w-[165px] max-w-[280px]" id="historySearchBoxWrap">
+            <input id="historySearchInput" type="text" autocomplete="off" placeholder="Zoek station, archief of skigebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button id="clearHistorySearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
+            <div id="historySearchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 min-w-[260px]"></div>
           </div>
 
-          <div class="lg:col-span-3 min-w-0">
-            <select id="historyCountrySelect" aria-label="Filter op land" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium"></select>
-          </div>
+          <select id="historyAreaSelect" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+            <option value="europe">Europa</option>
+            <option value="alps">Alpen</option>
+            <option value="scandi">Scandinavië</option>
+            <option value="pyrenees">Pyreneeën</option>
+          </select>
 
-          <div class="lg:col-span-3 flex items-center gap-2 min-w-0">
-            <select id="historyRegionSelect" aria-label="Filter op regio" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium">
-              <option value="all">Alle regio's</option>
-            </select>
-            <button id="resetHistoryFiltersBtn" type="button" class="hidden shrink-0 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800 transition">Wissen</button>
-          </div>
+          <select id="historyCountrySelect" aria-label="Filter op land" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
+
+          <select id="historyRegionSelect" aria-label="Filter op regio" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]">
+            <option value="all">Alle regio's</option>
+          </select>
+
+          <button id="resetHistoryFiltersBtn" type="button" class="hidden shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800 transition">Wissen</button>
         </div>
       </div>
 
@@ -718,6 +737,7 @@
       darkMode: localStorage.getItem('snowdata_theme') === 'dark',
       search: '',
       selectedResortId: null,
+      mapArea: 'europe',
       country: 'all',
       region: 'all',
       minSnowDepth: 0,
@@ -732,12 +752,15 @@
 
       rankingTab: 'stations',
       resortSearch: '',
+      resortArea: 'europe',
       resortCountry: 'all',
+      resortRegion: 'all',
       resortViewMode: 'depth',
       resortDepthSort: 'berg',
       resortPeriod: '24h',
 
       rankingSearch: '',
+      rankingArea: 'europe',
       rankingCountry: 'all',
       rankingRegion: 'all',
       rankingViewMode: 'depth',
@@ -749,6 +772,7 @@
       winterTilesOpen: false,
       historyIncludePartial: true,
       historyIncludeProxy: false,
+      historyArea: 'europe',
       historyCountry: 'all',
       historyRegion: 'all',
       historyStationId: 'at-sonnblick',
@@ -1122,6 +1146,7 @@
           const hay = normalizeQueryText(`${st.name} ${st.valleyTown||''} ${st.skiArea||''} ${st.region||''} ${st.country}`);
           if (!hay.includes(q) && !(resortStationIds && resortStationIds.has(st.id))) return false;
         }
+        if (!matchesMountainArea(st, state.mapArea)) return false;
         if (state.country !== 'all' && st.country !== state.country) return false;
         if (state.region !== 'all' && (st.region || '') !== state.region) return false;
         if (state.historyOnlyOnMap && !hasStationHistory(st)) return false;
@@ -1144,9 +1169,40 @@
       });
     }
 
+    const MOUNTAIN_AREA_LABELS = { europe: 'Europa', alps: 'Alpen', scandi: 'Scandinavië', pyrenees: 'Pyreneeën' };
+    const FR_ALPS_REGIONS = new Set(['Savoie', 'Haute-Savoie', 'Isère', 'Hautes-Alpes', 'Alpes-de-Haute-Provence', 'Alpes-Maritimes']);
+    const FR_PYR_REGIONS = new Set(['Hautes-Pyrénées', 'Pyrénées-Orientales', 'Ariège', 'Haute-Garonne', 'Pyrénées-Atlantiques', 'Pyreneeën']);
+    const ES_PYR_REGIONS = new Set(["Val d'Aran", 'Pallars Sobirà', 'Pyreneeën', 'Cerdanya', 'Ripollès', 'Alta Ribagorça', 'Solsonès']);
+
+    function matchesMountainArea(item, areaKey = 'europe') {
+      if (!areaKey || areaKey === 'europe') return true;
+      const c = item?.country || '';
+      const reg = item?.region || '';
+      const lat = Number(item?.lat || 0);
+      const lng = Number(item?.lng || 0);
+      if (areaKey === 'scandi') {
+        return c === 'Noorwegen' || c === 'Zweden' || c === 'Finland';
+      }
+      if (areaKey === 'pyrenees') {
+        if (c === 'Andorra') return true;
+        if (c === 'Frankrijk') return FR_PYR_REGIONS.has(reg) || (lat >= 42.2 && lat <= 43.4 && lng >= -1.8 && lng <= 3.3);
+        if (c === 'Spanje') return ES_PYR_REGIONS.has(reg) || (lat >= 41.95 && lat <= 43.1 && lng >= -1.8 && lng <= 3.3);
+        return false;
+      }
+      if (areaKey === 'alps') {
+        if (c === 'Oostenrijk' || c === 'Zwitserland' || c === 'Slovenië') return true;
+        if (c === 'Italië') return lat >= 45.2;
+        if (c === 'Frankrijk') return FR_ALPS_REGIONS.has(reg) || (lat >= 43.8 && lat <= 46.5 && lng >= 5.4 && lng <= 7.8 && reg !== 'Jura' && reg !== 'Vogezen' && reg !== 'Massif Central');
+        if (c === 'Duitsland') return reg === 'Beieren' && lat <= 48.05;
+        return false;
+      }
+      return true;
+    }
+
     function getRankingStations() {
       const q = normalizeQueryText(state.rankingSearch.trim());
       return STATIONS.filter(st => {
+        if (!matchesMountainArea(st, state.rankingArea)) return false;
         if (state.rankingCountry !== 'all' && st.country !== state.rankingCountry) return false;
         if (state.rankingRegion !== 'all' && (st.region || '') !== state.rankingRegion) return false;
         if (state.rankingViewMode === 'new' && !isMeasurementFreshForNewSnow(st, state.rankingPeriod)) return false;
@@ -1158,15 +1214,16 @@
       });
     }
 
-    function getUnifiedSearchMatches(query, countryFilterVal = 'all', regionFilterVal = 'all', allowEmptyBrowse = false) {
+    function getUnifiedSearchMatches(query, countryFilterVal = 'all', regionFilterVal = 'all', allowEmptyBrowse = false, areaFilterVal = 'europe') {
       const q = normalizeQueryText(query.trim());
       const onlyArch = countryFilterVal === '__archive__';
-      const hasGeoFilter = countryFilterVal !== 'all' || regionFilterVal !== 'all';
+      const hasGeoFilter = areaFilterVal !== 'europe' || countryFilterVal !== 'all' || regionFilterVal !== 'all';
       if (!q && !(allowEmptyBrowse && hasGeoFilter)) return [];
 
       // 1. Skigebieden (conform wintersport.nl)
       const resortMatches = onlyArch ? [] : WINTERSPORT_RESORTS
         .filter(r => {
+          if (!matchesMountainArea(r, areaFilterVal)) return false;
           if (countryFilterVal !== 'all' && r.country !== countryFilterVal) return false;
           if (regionFilterVal !== 'all' && !normalizeQueryText(r.region).includes(normalizeQueryText(regionFilterVal))) return false;
           if (q && !normalizeQueryText(`${r.name} ${r.villages || ''} ${r.region} ${r.country}`).includes(q)) return false;
@@ -1186,6 +1243,7 @@
       const allStations = onlyArch ? ARCHIVE_STATIONS : [...STATIONS, ...ARCHIVE_STATIONS];
       const stationMatches = allStations
         .filter(st => {
+          if (!matchesMountainArea(st, areaFilterVal)) return false;
           if (!onlyArch && countryFilterVal !== 'all' && st.country !== countryFilterVal) return false;
           if (regionFilterVal !== 'all' && (st.region || '') !== regionFilterVal) return false;
           if (q && !normalizeQueryText(`${st.name} ${st.valleyTown||''} ${st.skiArea||''} ${st.region||''} ${st.country}`).includes(q)) return false;
@@ -1248,9 +1306,9 @@
     function renderHistorySearchSuggestions(allowBrowse = false) {
       const q = historySearchInput.value.trim();
       clearHistorySearchBtn.classList.toggle('hidden', !q);
-      const hasGeoFilter = state.historyCountry !== 'all' || state.historyRegion !== 'all';
+      const hasGeoFilter = state.historyArea !== 'europe' || state.historyCountry !== 'all' || state.historyRegion !== 'all';
       if (!q && !(allowBrowse && hasGeoFilter)) { historySearchSuggestions.classList.add('hidden'); return; }
-      const matches = getUnifiedSearchMatches(q, state.historyCountry, state.historyRegion, allowBrowse);
+      const matches = getUnifiedSearchMatches(q, state.historyCountry, state.historyRegion, allowBrowse, state.historyArea);
       historySearchSuggestions.innerHTML = renderUnifiedSuggestionsHtml(matches, 'pickHistorySearchSuggestion');
       historySearchSuggestions.classList.remove('hidden');
     }
@@ -1264,6 +1322,7 @@
         clearSearchBtn.classList.remove('hidden');
         state.search = res.name;
         state.selectedResortId = res.id;
+        state.mapArea = 'europe';
         state.country = 'all';
         state.region = 'all';
         state.minSnowDepth = 0;
@@ -1286,7 +1345,7 @@
       clearSearchBtn.classList.remove('hidden');
       state.search = st.name;
       state.selectedResortId = null;
-      state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
+      state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
       minSnowDepthInput.value = ''; minNewSnowInput.value = '';
       populateFilterDropdowns(); updateMapResetButton();
       renderMap();
@@ -1324,6 +1383,7 @@
       if (!res) return;
       state.selectedResortId = res.id;
       state.search = res.name;
+      state.mapArea = 'europe';
       state.country = 'all';
       state.region = 'all';
       state.minSnowDepth = 0;
@@ -1348,7 +1408,7 @@
 
     function hasActiveMapFilters() {
       const modeFilterActive = state.mapMode === 'depth' ? (state.minSnowDepth > 0) : (state.minNewSnow > 0);
-      return Boolean(state.search.trim() || state.selectedResortId || state.country !== 'all' || state.region !== 'all' || state.historyOnlyOnMap || modeFilterActive);
+      return Boolean(state.search.trim() || state.selectedResortId || state.mapArea !== 'europe' || state.country !== 'all' || state.region !== 'all' || state.historyOnlyOnMap || modeFilterActive);
     }
 
     function updateMapResetButton() {
@@ -1356,7 +1416,7 @@
     }
 
     function hasActiveHistoryFilters() {
-      return Boolean(state.historyCountry !== 'all' || state.historyRegion !== 'all');
+      return Boolean(state.historyArea !== 'europe' || state.historyCountry !== 'all' || state.historyRegion !== 'all');
     }
 
     function updateHistoryResetButton() {
@@ -1366,12 +1426,14 @@
     function clearOverviewFilters() {
       state.search = '';
       state.selectedResortId = null;
+      state.mapArea = 'europe';
       state.country = 'all';
       state.region = 'all';
       state.minSnowDepth = 0;
       state.minNewSnow = 0;
       state.historyOnlyOnMap = false;
       searchInput.value = '';
+      mapAreaFilter.value = 'europe';
       minSnowDepthInput.value = '';
       minNewSnowInput.value = '';
       mapHistoryOnlyToggle.checked = false;
@@ -1379,15 +1441,20 @@
       searchSuggestions.classList.add('hidden');
 
       state.rankingSearch = '';
+      state.rankingArea = 'europe';
       state.rankingCountry = 'all';
       state.rankingRegion = 'all';
       state.rankingPage = 1;
       rankingSearchInput.value = '';
+      rankingAreaSelect.value = 'europe';
       clearRankingSearchBtn.classList.add('hidden');
 
       state.resortSearch = '';
+      state.resortArea = 'europe';
       state.resortCountry = 'all';
+      state.resortRegion = 'all';
       resortSearchInput.value = '';
+      resortAreaSelect.value = 'europe';
       clearResortSearchBtn.classList.add('hidden');
 
       populateFilterDropdowns();
@@ -1400,9 +1467,15 @@
     }
 
     function populateFilterDropdowns() {
-      const countries = [...new Set(STATIONS.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
+      mapAreaFilter.value = state.mapArea;
+      const areaPool = STATIONS.filter(s => matchesMountainArea(s, state.mapArea));
+      const countries = [...new Set(areaPool.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
+      if (state.country !== 'all' && !countries.includes(state.country)) {
+        state.country = 'all';
+        state.region = 'all';
+      }
       countryFilter.innerHTML = '<option value="all">Alle landen</option>' + countries.map(c => {
-        const fl = STATIONS.find(s => s.country === c)?.flag || '';
+        const fl = areaPool.find(s => s.country === c)?.flag || '';
         return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)}</option>`;
       }).join('');
       countryFilter.value = state.country;
@@ -1411,14 +1484,18 @@
       const mOpts = SNOW_MONTHS.map(m=>`<option value="${m.key}">${m.short}</option>`).join('');
       periodStartMonth.innerHTML = mOpts; periodEndMonth.innerHTML = mOpts;
       periodStartMonth.value = String(state.periodStartMonth); periodEndMonth.value = String(state.periodEndMonth);
-      footerStationSummary.textContent = `${STATIONS.length} meetpunten · ${countries.length} landen`;
+      const totalCountries = new Set(STATIONS.map(s => s.country)).size;
+      footerStationSummary.textContent = `${STATIONS.length} meetpunten · ${totalCountries} landen`;
       updateMapResetButton();
     }
 
     function populateMapRegionDropdown() {
-      const pool = state.country === 'all' ? STATIONS : STATIONS.filter(s => s.country === state.country);
+      const areaPool = STATIONS.filter(s => matchesMountainArea(s, state.mapArea));
+      const pool = state.country === 'all' ? areaPool : areaPool.filter(s => s.country === state.country);
       const regions = [...new Set(pool.map(s => s.region).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
       if (state.region !== 'all' && !regions.includes(state.region)) state.region = 'all';
+      const showRegions = state.country !== 'all' && regions.length > 1;
+      regionFilter.classList.toggle('hidden', !showRegions);
       regionFilter.innerHTML = '<option value="all">Alle regio\'s</option>' + regions.map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
       regionFilter.value = state.region;
     }
@@ -1754,22 +1831,39 @@
       resortPeriodWrap.classList.toggle('hidden', state.resortViewMode !== 'new');
 
       const allRows = computeResortRows(state.resortViewMode === 'new' ? state.resortPeriod : null);
-      const countries = [...new Set(allRows.map(r => r.resort.country))].sort((a, b) => a.localeCompare(b, 'nl'));
-      if (state.resortCountry !== 'all' && !countries.includes(state.resortCountry)) state.resortCountry = 'all';
+      resortAreaSelect.value = state.resortArea;
+      const areaRows = allRows.filter(r => matchesMountainArea(r.resort, state.resortArea));
+      const countries = [...new Set(areaRows.map(r => r.resort.country))].sort((a, b) => a.localeCompare(b, 'nl'));
+      if (state.resortCountry !== 'all' && !countries.includes(state.resortCountry)) {
+        state.resortCountry = 'all';
+        state.resortRegion = 'all';
+      }
 
-      resortCountrySelect.innerHTML = `<option value="all">Alle landen (${allRows.length})</option>` +
+      resortCountrySelect.innerHTML = `<option value="all">Alle landen</option>` +
         countries.map(c => {
-          const fl = allRows.find(r => r.resort.country === c)?.resort.flag || '';
-          const cnt = allRows.filter(r => r.resort.country === c).length;
-          return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)} (${cnt})</option>`;
+          const fl = areaRows.find(r => r.resort.country === c)?.resort.flag || '';
+          return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)}</option>`;
         }).join('');
       resortCountrySelect.value = state.resortCountry;
+
+      const countryRows = state.resortCountry === 'all' ? areaRows : areaRows.filter(r => r.resort.country === state.resortCountry);
+      const resRegMap = new Map();
+      countryRows.forEach(r => { if (r.resort.region) resRegMap.set(r.resort.region, (resRegMap.get(r.resort.region) || 0) + 1); });
+      const resRegions = [...resRegMap.keys()].sort((a, b) => a.localeCompare(b, 'nl'));
+      if (state.resortRegion !== 'all' && !resRegMap.has(state.resortRegion)) state.resortRegion = 'all';
+      const showResortRegions = state.resortCountry !== 'all' && resRegions.length > 1;
+      resortRegionSelect.classList.toggle('hidden', !showResortRegions);
+      if (showResortRegions) {
+        resortRegionSelect.innerHTML = `<option value="all">Alle regio's</option>` +
+          resRegions.map(reg => `<option value="${escapeHtml(reg)}">${escapeHtml(reg)}</option>`).join('');
+        resortRegionSelect.value = state.resortRegion;
+      }
 
       const q = normalizeQueryText(state.resortSearch.trim());
       clearResortSearchBtn.classList.toggle('hidden', !q);
 
-      let filtered = allRows.filter(r => {
-        if (state.resortCountry !== 'all' && r.resort.country !== state.resortCountry) return false;
+      let filtered = countryRows.filter(r => {
+        if (state.resortRegion !== 'all' && (r.resort.region || '') !== state.resortRegion) return false;
         if (q) {
           const hay = normalizeQueryText(`${r.resort.name} ${r.resort.villages || ''} ${r.resort.region} ${r.resort.country} ${r.stations.map(x => x.st.name).join(' ')}`);
           if (!hay.includes(q)) return false;
@@ -1965,24 +2059,32 @@
       document.querySelectorAll('.ranking-period-btn').forEach(b => setBlue(b, b.dataset.rperiod === state.rankingPeriod));
       rankingPeriodWrap.classList.toggle('hidden', state.rankingViewMode !== 'new');
 
-      const allCountries = [...new Set(STATIONS.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
-      rankingCountrySelect.innerHTML = `<option value="all">Alle landen (${STATIONS.length})</option>` +
+      rankingAreaSelect.value = state.rankingArea;
+      const areaPool = STATIONS.filter(s => matchesMountainArea(s, state.rankingArea));
+      const allCountries = [...new Set(areaPool.map(s => s.country))].sort((a,b)=>a.localeCompare(b,'nl'));
+      if (state.rankingCountry !== 'all' && !allCountries.includes(state.rankingCountry)) {
+        state.rankingCountry = 'all';
+        state.rankingRegion = 'all';
+      }
+      rankingCountrySelect.innerHTML = `<option value="all">Alle landen</option>` +
         allCountries.map(c => {
-          const fl = STATIONS.find(s => s.country === c)?.flag || '';
-          const cnt = STATIONS.filter(s => s.country === c).length;
-          return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)} (${cnt})</option>`;
+          const fl = areaPool.find(s => s.country === c)?.flag || '';
+          return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)}</option>`;
         }).join('');
       rankingCountrySelect.value = state.rankingCountry;
 
-      const countryPool = state.rankingCountry === 'all' ? STATIONS : STATIONS.filter(s => s.country === state.rankingCountry);
+      const countryPool = state.rankingCountry === 'all' ? areaPool : areaPool.filter(s => s.country === state.rankingCountry);
       const regionMap = new Map();
       countryPool.forEach(s => { if (s.region) regionMap.set(s.region, (regionMap.get(s.region)||0)+1); });
       const sortedRegions = [...regionMap.keys()].sort((a,b)=>a.localeCompare(b,'nl'));
       if (state.rankingRegion !== 'all' && !regionMap.has(state.rankingRegion)) state.rankingRegion = 'all';
-
-      rankingRegionSelect.innerHTML = `<option value="all">Alle regio's (${countryPool.length})</option>` +
-        sortedRegions.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)} (${regionMap.get(r)})</option>`).join('');
-      rankingRegionSelect.value = state.rankingRegion;
+      const showRegions = state.rankingCountry !== 'all' && sortedRegions.length > 1;
+      rankingRegionSelect.classList.toggle('hidden', !showRegions);
+      if (showRegions) {
+        rankingRegionSelect.innerHTML = `<option value="all">Alle regio's</option>` +
+          sortedRegions.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+        rankingRegionSelect.value = state.rankingRegion;
+      }
 
       const p = state.rankingPeriod, pLbl = periodLabelNl(p);
       const list = getRankingStations().sort((a,b) => state.rankingViewMode==='new'
@@ -1994,12 +2096,15 @@
       const start = (state.rankingPage - 1) * state.rankingPageSize;
       const pageList = list.slice(start, start + state.rankingPageSize);
       const maxD = list.length ? Math.max(...list.map(s => s.snowDepth)) : 0;
-      const maxN = list.length ? Math.max(...list.map(s => getPeriodNew(s, p))) : 0;
 
-      const locLabel = state.rankingCountry === 'all' ? 'Europa' : `${state.rankingCountry}${state.rankingRegion !== 'all' ? ' · ' + state.rankingRegion : ''}`;
+      const areaLbl = MOUNTAIN_AREA_LABELS[state.rankingArea] || 'Europa';
+      const locLabel = state.rankingCountry === 'all'
+        ? areaLbl
+        : `${state.rankingArea !== 'europe' ? areaLbl + ' · ' : ''}${state.rankingCountry}${state.rankingRegion !== 'all' ? ' · ' + state.rankingRegion : ''}`;
+      const cntTxt = list.length === 1 ? '1 meetpunt' : `${list.length.toLocaleString('nl-NL')} meetpunten`;
       rankingSummaryText.textContent = state.rankingViewMode === 'new'
-        ? `${locLabel} · ${list.length} actuele meetpunten · Max nieuw (${pLbl}): +${maxN} cm`
-        : `${locLabel} · ${list.length} meetpunten · Hoogste: ${maxD} cm`;
+        ? `${locLabel}: ${list.length.toLocaleString('nl-NL')} actuele meetpunten (${pLbl})`
+        : `${locLabel}: ${cntTxt}`;
 
       const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400';
 
@@ -2008,8 +2113,8 @@
         rankingBody.innerHTML = pageList.map((st, i) => {
           const pct = maxD > 0 ? Math.max(2, Math.round((st.snowDepth / maxD) * 100)) : 0;
           const measTxt = formatMeasuredAt(st.measuredAt);
-          const skiBadge = st.skiArea ? `<span class="text-indigo-600 dark:text-indigo-400 font-medium">${escapeHtml(st.skiArea)}</span> · ` : '';
-          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${skiBadge}${escapeHtml(formatSubtitleLocation(st))}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new24h, true)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
+          const skiSuffix = st.skiArea ? ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>` : '';
+          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new24h, true)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       } else {
         const hi24 = p==='24h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
@@ -2021,8 +2126,8 @@
         rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-1.5 w-7 hidden sm:table-cell"></th><th class="py-2.5 px-2 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const measTxt = formatMeasuredAt(st.measuredAt);
-          const skiBadge = st.skiArea ? `<span class="text-indigo-600 dark:text-indigo-400 font-medium">${escapeHtml(st.skiArea)}</span> · ` : '';
-          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-3 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-2 sm:px-3 max-w-[185px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${skiBadge}${escapeHtml(formatSubtitleLocation(st))}<span class="md:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(st.new24h, p==='24h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(st.new48h, p==='48h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(st.new72h, p==='72h')}</td><td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
+          const skiSuffix = st.skiArea ? ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>` : '';
+          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-3 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-2 sm:px-3 max-w-[185px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="md:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(st.new24h, p==='24h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(st.new48h, p==='48h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(st.new72h, p==='72h')}</td><td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       }
 
@@ -2040,26 +2145,28 @@
     }
 
     function populateHistorySelectors() {
-      const activePool = STATIONS.slice().sort(sortHistoryStations);
-      const archSorted = ARCHIVE_STATIONS.slice().sort(sortHistoryStations);
+      historyAreaSelect.value = state.historyArea;
+      const activePool = STATIONS.filter(s => matchesMountainArea(s, state.historyArea)).sort(sortHistoryStations);
+      const archSorted = ARCHIVE_STATIONS.filter(s => matchesMountainArea(s, state.historyArea)).sort(sortHistoryStations);
       const withHistCount = STATIONS.filter(hasComparableHistory).length;
-      historyArchiveCountBadge.textContent = archSorted.length
-        ? `${withHistCount} met historie · ${archSorted.length} archief`
+      historyArchiveCountBadge.textContent = ARCHIVE_STATIONS.length
+        ? `${withHistCount} met historie · ${ARCHIVE_STATIONS.length} archief`
         : `${withHistCount} stations met winterarchief`;
 
       const countries = [...new Set([...activePool.map(s => s.country), ...archSorted.map(s => s.country)])].sort((a,b)=>a.localeCompare(b,'nl'));
       if (state.historyCountry !== 'all' && state.historyCountry !== '__archive__' && !countries.includes(state.historyCountry)) {
         state.historyCountry = 'all';
+        state.historyRegion = 'all';
       }
 
-      const archOpt = archSorted.length ? `<option value="__archive__">📚 Alleen archief (${archSorted.length})</option>` : '';
+      const archOpt = archSorted.length ? `<option value="__archive__">📚 Alleen archief</option>` : '';
       historyCountrySelect.innerHTML = `<option value="all">Alle landen</option>` + countries.map(c => {
         const fl = (activePool.find(s => s.country === c) || archSorted.find(s => s.country === c))?.flag || '';
         return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)}</option>`;
       }).join('') + archOpt;
       historyCountrySelect.value = state.historyCountry;
 
-      // Regio-dropdown op basis van gekozen land
+      // Regio-dropdown op basis van gekozen land (verborgen zolang Alle landen actief is)
       const regSource = state.historyCountry === '__archive__'
         ? archSorted
         : [...activePool, ...archSorted].filter(s => state.historyCountry === 'all' || s.country === state.historyCountry);
@@ -2067,6 +2174,8 @@
       if (state.historyRegion !== 'all' && !regions.includes(state.historyRegion)) {
         state.historyRegion = 'all';
       }
+      const showHistRegions = state.historyCountry !== 'all' && regions.length > 1;
+      historyRegionSelect.classList.toggle('hidden', !showHistRegions);
       historyRegionSelect.innerHTML = `<option value="all">Alle regio's</option>` +
         regions.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
       historyRegionSelect.value = state.historyRegion;
@@ -3492,7 +3601,7 @@
       historySearchInput.onfocus = () => renderHistorySearchSuggestions(true);
       historySearchInput.onkeydown = e => {
         if (e.key === 'Enter') {
-          const m = getUnifiedSearchMatches(historySearchInput.value, state.historyCountry, state.historyRegion, true);
+          const m = getUnifiedSearchMatches(historySearchInput.value, state.historyCountry, state.historyRegion, true, state.historyArea);
           if (m.length) { e.preventDefault(); window.pickHistorySearchSuggestion(m[0].kind, m[0].id); }
         }
         else if (e.key === 'Escape') historySearchSuggestions.classList.add('hidden');
@@ -3501,7 +3610,7 @@
 
       document.addEventListener('click', e => {
         if(!searchBoxWrap.contains(e.target)) searchSuggestions.classList.add('hidden');
-        if(!historySearchBoxWrap.contains(e.target) && e.target !== historyCountrySelect && e.target !== historyRegionSelect) historySearchSuggestions.classList.add('hidden');
+        if(!historySearchBoxWrap.contains(e.target) && e.target !== historyAreaSelect && e.target !== historyCountrySelect && e.target !== historyRegionSelect) historySearchSuggestions.classList.add('hidden');
       });
 
       document.querySelectorAll('.ranking-tab-btn').forEach(b => b.onclick = () => { state.rankingTab = b.dataset.rankingtab; renderRankingSection(); });
@@ -3520,11 +3629,22 @@
       };
       resortSearchInput.oninput = e => { state.resortSearch = e.target.value; renderResortsSection(); };
       clearResortSearchBtn.onclick = () => { state.resortSearch = ''; resortSearchInput.value = ''; renderResortsSection(); };
-      resortCountrySelect.onchange = e => { state.resortCountry = e.target.value; renderResortsSection(); };
+      resortAreaSelect.onchange = e => { state.resortArea = e.target.value; state.resortCountry = 'all'; state.resortRegion = 'all'; renderResortsSection(); };
+      resortCountrySelect.onchange = e => { state.resortCountry = e.target.value; state.resortRegion = 'all'; renderResortsSection(); };
+      resortRegionSelect.onchange = e => { state.resortRegion = e.target.value; renderResortsSection(); };
       document.querySelectorAll('.resort-mode-btn').forEach(b => b.onclick = () => { state.resortViewMode = b.dataset.resortmode; renderResortsSection(); });
       document.querySelectorAll('.resort-depthcol-btn').forEach(b => b.onclick = () => { state.resortDepthSort = b.dataset.depthcol; renderResortsSection(); });
       document.querySelectorAll('.resort-period-btn').forEach(b => b.onclick = () => { state.resortPeriod = b.dataset.resperiod; renderResortsSection(); });
 
+      mapAreaFilter.onchange = e => {
+        state.mapArea = e.target.value;
+        state.country = 'all';
+        state.region = 'all';
+        state.selectedResortId = null;
+        populateFilterDropdowns();
+        renderMap();
+        fitMapToFilteredStations();
+      };
       countryFilter.onchange = e => {
         state.country = e.target.value;
         state.region = 'all';
@@ -3561,9 +3681,9 @@
       };
       resetFiltersBtn.onclick = () => {
         state.search = ''; state.selectedResortId = null;
-        state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
+        state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
         state.historyOnlyOnMap = false;
-        searchInput.value = ''; minSnowDepthInput.value = ''; minNewSnowInput.value = '';
+        searchInput.value = ''; mapAreaFilter.value = 'europe'; minSnowDepthInput.value = ''; minNewSnowInput.value = '';
         mapHistoryOnlyToggle.checked = false;
         clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden');
         populateFilterDropdowns(); renderMap(); fitMapToFilteredStations();
@@ -3575,11 +3695,19 @@
       const zooms = { europe:[[52,12],4], alps:[[46.7,10.2],7], scandi:[[63.5,16],5], pyrenees:[[42.7,0.8],8] };
       document.querySelectorAll('.map-zoom-btn').forEach(b => b.onclick = () => mapInstance && mapInstance.flyTo(...zooms[b.dataset.zoom]));
 
+      rankingAreaSelect.onchange = e => { state.rankingArea=e.target.value; state.rankingCountry='all'; state.rankingRegion='all'; state.rankingPage=1; renderRankingSection(); };
       rankingCountrySelect.onchange = e => { state.rankingCountry=e.target.value; state.rankingRegion='all'; state.rankingPage=1; renderRankingSection(); };
       rankingRegionSelect.onchange = e => { state.rankingRegion=e.target.value; state.rankingPage=1; renderRankingSection(); };
       document.querySelectorAll('.view-mode-btn').forEach(b => b.onclick = () => { state.rankingViewMode=b.dataset.viewmode; state.rankingPage=1; renderRankingSection(); });
       document.querySelectorAll('.ranking-period-btn').forEach(b => b.onclick = () => { state.rankingPeriod=b.dataset.rperiod; state.rankingPage=1; renderRankingSection(); });
 
+      historyAreaSelect.onchange = e => {
+        state.historyArea = e.target.value;
+        state.historyCountry = 'all';
+        state.historyRegion = 'all';
+        populateHistorySelectors();
+        renderHistorySearchSuggestions(true);
+      };
       historyCountrySelect.onchange = e => {
         state.historyCountry = e.target.value;
         state.historyRegion = 'all';
@@ -3592,9 +3720,11 @@
         renderHistorySearchSuggestions(true);
       };
       resetHistoryFiltersBtn.onclick = () => {
+        state.historyArea = 'europe';
         state.historyCountry = 'all';
         state.historyRegion = 'all';
         historySearchInput.value = '';
+        historyAreaSelect.value = 'europe';
         clearHistorySearchBtn.classList.add('hidden');
         historySearchSuggestions.classList.add('hidden');
         populateHistorySelectors();
