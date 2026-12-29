@@ -615,6 +615,23 @@
     ];
     const MONTH_FIRST_IDX = { 0: 0, 5: 1, 9: 2, 14: 3, 18: 4, 22: 5, 26: 6, 31: 7, 35: 8, 39: 9, 44: 10, 48: 11 };
     const MONTH_FIRST_LABELS = ['Okt','Nov','Dec','Jan','Feb','Mrt','Apr','Mei','Jun','Jul','Aug','Sep'];
+    const MONTH_START_DAYS = [0, 31, 61, 92, 123, 151, 182, 212, 243, 273, 304, 335];
+    const SEASON_REF_START_MS = Date.UTC(2026, 9, 1);
+    const NL_MONTHS_SHORT = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+    function dayOffsetToDateNl(dayOff) {
+      const dt = new Date(SEASON_REF_START_MS + Math.round(dayOff) * 86400000);
+      return `${dt.getUTCDate()} ${NL_MONTHS_SHORT[dt.getUTCMonth()]}`;
+    }
+    function dateToSeasonDayOffset(msOrIso) {
+      const d = new Date(msOrIso);
+      if (Number.isNaN(d.getTime())) return null;
+      const m = d.getMonth() + 1;
+      let day = d.getDate();
+      if (m === 2 && day === 29) day = 28;
+      const refYr = m >= 10 ? 2026 : 2027;
+      const off = Math.round((Date.UTC(refYr, m - 1, day) - SEASON_REF_START_MS) / 86400000);
+      return (off >= 0 && off <= 364) ? off : null;
+    }
     const SNOW_MONTHS = [
       {key:0,short:'Okt',startIdx:0,endIdx:4},{key:1,short:'Nov',startIdx:5,endIdx:8},{key:2,short:'Dec',startIdx:9,endIdx:13},
       {key:3,short:'Jan',startIdx:14,endIdx:17},{key:4,short:'Feb',startIdx:18,endIdx:21},{key:5,short:'Mrt',startIdx:22,endIdx:25},
@@ -740,6 +757,7 @@
     let mapInstance=null, mapTileLayer=null, markersLayer=null, archiveFocusLayer=null;
     let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapMarkerLayer=null, histMiniMapTileTheme=null;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
+    let historyHighlightContext=null;
     let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
 
     const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -992,10 +1010,6 @@
       const chipBase = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] border border-slate-200/90 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300';
       const chips = [];
       if (!isArchiveStation(st)) {
-        if (st.recordCm) {
-          const recDate = formatRecordDateNl(st.recordDate);
-          chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Record</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${st.recordCm} cm</strong>${recDate ? `<span class="text-slate-400 dark:text-slate-500">(${escapeHtml(recDate)})</span>` : ''}</span>`);
-        }
         chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Meting</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(formatMeasuredAt(st.measuredAt))}</strong></span>`);
       }
       const srcInfo = formatSourceDisplay(st.source);
@@ -2122,20 +2136,32 @@
       const maxD = validDepths.length ? Math.max(...validDepths) : 50;
       const padD = Math.max(6, Math.round((maxD - minD) * 0.2));
 
-      // Lijngrafiek met exact dezelfde opmaak als de blauwe huidige-seizoenlijn in Winterhistorie
+      // Optie C: zacht vloeiende lijn (2 px) zonder vaste bolletjes + subtiele kleurverloop-vulling
       const depthChart = new Chart(depthCanvas.getContext('2d'), {
         type: 'line',
         data: {
           datasets: [{
             data: depthData,
             borderColor: '#0284c7',
-            borderWidth: 3,
-            pointRadius: points.length > 48 ? 1.8 : 2.5,
-            pointHoverRadius: 5,
-            pointBackgroundColor: '#0284c7',
-            pointBorderColor: '#0284c7',
-            fill: false,
-            tension: 0,
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHitRadius: 12,
+            pointHoverRadius: 4.5,
+            pointHoverBackgroundColor: '#0284c7',
+            pointHoverBorderColor: state.darkMode ? '#0f172a' : '#ffffff',
+            pointHoverBorderWidth: 2,
+            fill: true,
+            backgroundColor: (context) => {
+              const { chart } = context;
+              const { ctx, chartArea } = chart;
+              if (!chartArea) return state.darkMode ? 'rgba(56, 189, 248, 0.12)' : 'rgba(2, 132, 199, 0.10)';
+              const grad = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+              grad.addColorStop(0, state.darkMode ? 'rgba(56, 189, 248, 0.20)' : 'rgba(2, 132, 199, 0.16)');
+              grad.addColorStop(1, 'rgba(2, 132, 199, 0.01)');
+              return grad;
+            },
+            tension: 0.25,
+            cubicInterpolationMode: 'monotone',
           }],
         },
         options: {
@@ -2146,6 +2172,7 @@
             legend: { display: false },
             tooltip: {
               displayColors: false,
+              caretPadding: 14,
               callbacks: {
                 title: items => items.length ? formatDateTimeNl(items[0].parsed.x) : '',
                 label: c => `Sneeuwhoogte: ${Math.round(c.parsed.y)} cm`,
@@ -2655,28 +2682,203 @@
         winterHistMedianPill.classList.add('hidden');
       }
 
-      const hlWinter = visibleWinters.find(w => w.year === state.highlightedYear);
-      highlightedWinterPill.classList.toggle('hidden', !(hlWinter && state.highlightedYear !== null));
-      highlightedWinterPill.classList.toggle('flex', Boolean(hlWinter && state.highlightedYear !== null));
-      if (hlWinter) {
-        const partialTxt = hlWinter.status === 'partial' && hlWinter.missingInfo ? ` · onvolledig (${hlWinter.missingInfo})` : '';
-        const proxyTxt = hlWinter.sourceType === 'proxy' ? ' · naburig historisch station' : '';
-        highlightedWinterLabel.textContent = `Winter ${hlWinter.label} · piek ${hlWinter.peak} cm (${hlWinter.peakDate})${partialTxt}${proxyTxt}`;
-      }
+      const parseRecordWinterYear = (isoDate) => {
+        if (!isoDate || String(isoDate).length < 7) return null;
+        const y = Number(String(isoDate).slice(0, 4));
+        const m = Number(String(isoDate).slice(5, 7));
+        if (!y || !m) return null;
+        return m >= 10 ? y : y - 1;
+      };
+      const recWinterYear = parseRecordWinterYear(st.recordDate);
+      const recDayOff = st.recordDate ? dateToSeasonDayOffset(st.recordDate) : null;
+      const recDateFmt = formatRecordDateNl(st.recordDate);
+
+      // Vermelding van aangeklikte winter staat voortaan direct in de grafiek bij de piek (geen gele balk erboven)
+      highlightedWinterPill.classList.add('hidden');
+      highlightedWinterPill.classList.remove('flex');
 
       const sIdx = SNOW_MONTHS[state.periodStartMonth]?.startIdx ?? 0;
       const eIdx = SNOW_MONTHS[state.periodEndMonth]?.endIdx ?? 51;
+      const minDay = MONTH_START_DAYS[state.periodStartMonth] ?? 0;
+      const maxDay = state.periodEndMonth < 11 ? (MONTH_START_DAYS[state.periodEndMonth + 1] - 1) : 364;
       const rawLabels = (hist.labels || SEASON_LABELS).slice(sIdx, eIdx + 1);
       const chartContainerWidth = historyChart.parentElement?.clientWidth || 640;
       const visibleMonthSpan = state.periodEndMonth - state.periodStartMonth + 1;
       const stepEverySecondMonth = visibleMonthSpan >= 9 && chartContainerWidth < 430;
-      const axisLabels = rawLabels.map((_, i) => {
-        const absIdx = sIdx + i;
-        if (!Object.prototype.hasOwnProperty.call(MONTH_FIRST_IDX, absIdx)) return '';
-        const mIdx = MONTH_FIRST_IDX[absIdx];
-        if (stepEverySecondMonth && mIdx % 2 === 1) return '';
-        return MONTH_FIRST_LABELS[mIdx];
+      const visibleMonthTicks = [];
+      for (let mIdx = state.periodStartMonth; mIdx <= state.periodEndMonth; mIdx++) {
+        if (stepEverySecondMonth && mIdx % 2 === 1) continue;
+        visibleMonthTicks.push({ value: MONTH_START_DAYS[mIdx], label: MONTH_FIRST_LABELS[mIdx] });
+      }
+      const monthLabelByDay = new Map(visibleMonthTicks.map(t => [t.value, t.label]));
+
+      // Bouw dagelijkse reeks voor de lopende winter (uit hist.currentDaily, met fallback naar weekpunten + recentSeries)
+      let currentLinePts = [];
+      if (!isArch) {
+        const hasDaily = Array.isArray(hist.currentDaily) && hist.currentDaily.length > 0;
+        const dailyMap = new Map();
+        const todayDayOff = dateToSeasonDayOffset(DATASET_UPDATED_AT_MS || Date.now());
+        if (hasDaily) {
+          for (const pair of hist.currentDaily) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const dOff = Number(pair[0]);
+            const v = Number(pair[1]);
+            if (Number.isFinite(dOff) && Number.isFinite(v)) dailyMap.set(dOff, v);
+          }
+        } else {
+          const curArr = hist.current || [];
+          for (let wi = 0; wi < curArr.length; wi++) {
+            const v = curArr[wi];
+            if (v === null || v === undefined || Number.isNaN(Number(v))) continue;
+            const dOff = wi * 7;
+            // Sla vooruitgeschoven weekpunt (bijv. 31 dec op 29 dec) over als er actuele dagdata is
+            if (todayDayOff !== null && dOff > todayDayOff && Array.isArray(st.recentSeries) && st.recentSeries.length) continue;
+            dailyMap.set(dOff, Number(v));
+          }
+        }
+        // Vul recente dagen aan vanuit st.recentSeries (1 laatste dagwaarde per kalenderdag) zodat vandaag altijd exact meeloopt
+        if (Array.isArray(st.recentSeries) && st.recentSeries.length) {
+          const recentByDay = new Map();
+          for (const pt of st.recentSeries) {
+            const dOff = dateToSeasonDayOffset(pt.ts);
+            if (dOff === null) continue;
+            const cmV = Math.round(Number(pt.cm));
+            if (Number.isFinite(cmV)) recentByDay.set(dOff, cmV);
+          }
+          for (const [dOff, cmV] of recentByDay.entries()) {
+            if (!hasDaily || !dailyMap.has(dOff) || dOff === todayDayOff) {
+              dailyMap.set(dOff, cmV);
+            }
+          }
+        }
+        const sortedDays = Array.from(dailyMap.keys())
+          .filter(d => d >= minDay && d <= maxDay)
+          .sort((a, b) => a - b);
+        const gapBreakDays = hasDaily ? 4 : 11;
+        for (let i = 0; i < sortedDays.length; i++) {
+          const d = sortedDays[i];
+          if (i > 0 && d - sortedDays[i - 1] > gapBreakDays) {
+            currentLinePts.push({ x: sortedDays[i - 1] + 1, y: null });
+          }
+          currentLinePts.push({ x: d, y: dailyMap.get(d) });
+        }
+      }
+
+      // Bepaal het recordpunt voor in de grafiek (op het juiste lijntje, met datum erbij)
+      // en voeg per winter automatisch het exacte dagpiekpunt (w.peakDay / w.peak) toe aan de weeklijn
+      // zodat de grafiek snel en rustig blijft maar geen enkele piek of record tussen twee weken verdwijnt.
+
+      const toWeeklyXY = (arr) => (arr || []).slice(sIdx, eIdx + 1).map((v, ri) => ({
+        x: (sIdx + ri) * 7,
+        y: (v === null || v === undefined || Number.isNaN(Number(v))) ? null : Number(v),
+      }));
+
+      const buildWinterXY = (w) => {
+        const pts = toWeeklyXY(w.data);
+        let pDay = (w.peakDay !== null && w.peakDay !== undefined && Number.isFinite(Number(w.peakDay))) ? Number(w.peakDay) : null;
+        let pVal = (w.peak !== null && w.peak !== undefined && Number.isFinite(Number(w.peak))) ? Number(w.peak) : null;
+        // Voor de recordwinter ook zonder nieuw geëxporteerde peakDay altijd het officiële dagrecord in de lijn zetten
+        if (w.year === recWinterYear && recDayOff !== null && st.recordCm && (!pVal || Number(st.recordCm) > pVal || pDay === null)) {
+          pDay = recDayOff;
+          pVal = Number(st.recordCm);
+        }
+        if (pDay !== null && pVal !== null && pVal > 0 && pDay >= minDay && pDay <= maxDay) {
+          const exactIdx = pts.findIndex(pt => pt.x === pDay);
+          if (exactIdx >= 0) {
+            if (pts[exactIdx].y === null || pVal > pts[exactIdx].y) {
+              pts[exactIdx] = { x: pDay, y: pVal };
+            }
+          } else {
+            // Zoek positie tussen twee weekpunten; behoud bestaande gaten (null) bij onvolledige winters
+            let insertAt = pts.findIndex(pt => pt.x > pDay);
+            if (insertAt === -1) insertAt = pts.length;
+            const prevPt = insertAt > 0 ? pts[insertAt - 1] : null;
+            const nextPt = insertAt < pts.length ? pts[insertAt] : null;
+            const hasNeighbor = (prevPt && prevPt.y !== null) || (nextPt && nextPt.y !== null);
+            if (hasNeighbor) {
+              pts.splice(insertAt, 0, { x: pDay, y: pVal });
+            }
+          }
+        }
+        return pts;
+      };
+
+      const winterPtsByYear = new Map();
+      let overallBest = null;
+      visibleWinters.forEach((w) => {
+        const pts = buildWinterXY(w);
+        winterPtsByYear.set(w.year, pts);
+        pts.forEach((pt) => {
+          if (pt.y === null || pt.y === undefined || Number.isNaN(Number(pt.y))) return;
+          const nv = Number(pt.y);
+          if (pt.x < minDay || pt.x > maxDay) return;
+          if (!overallBest || nv > overallBest.val) {
+            overallBest = { xDay: pt.x, val: nv, winterYear: w.year, dateTxt: dayOffsetToDateNl(pt.x) };
+          }
+        });
       });
+      if (!isArch && currentLinePts.length) {
+        const curStartY = Number(String(hist.currentSeasonLabel || state.currentSeasonLabel).slice(0, 4)) || null;
+        currentLinePts.forEach((pt) => {
+          if (pt.y === null || pt.y === undefined || Number.isNaN(Number(pt.y))) return;
+          const nv = Number(pt.y);
+          if (!overallBest || nv > overallBest.val) {
+            overallBest = { xDay: pt.x, val: nv, winterYear: curStartY, dateTxt: dayOffsetToDateNl(pt.x) };
+          }
+        });
+      }
+      const recWinterObj = recWinterYear !== null ? visibleWinters.find(w => w.year === recWinterYear) : null;
+      let recWinterBest = null;
+      if (recWinterObj) {
+        (winterPtsByYear.get(recWinterObj.year) || []).forEach((pt) => {
+          if (pt.y === null || pt.y === undefined || Number.isNaN(Number(pt.y))) return;
+          const nv = Number(pt.y);
+          if (pt.x < minDay || pt.x > maxDay) return;
+          if (!recWinterBest || nv > recWinterBest.val) {
+            recWinterBest = { xDay: pt.x, val: nv, winterYear: recWinterObj.year, dateTxt: dayOffsetToDateNl(pt.x) };
+          }
+        });
+      }
+      let recordMarker = null;
+      if (st.recordCm && recWinterBest) {
+        if (overallBest && overallBest.val > Number(st.recordCm) && overallBest.winterYear !== recWinterBest.winterYear) {
+          const calY = overallBest.winterYear !== null ? (overallBest.winterYear + (overallBest.xDay >= 92 ? 1 : 0)) : '';
+          recordMarker = {
+            xDay: overallBest.xDay,
+            val: overallBest.val,
+            winterYear: overallBest.winterYear,
+            text: `Record: ${Math.round(overallBest.val)} cm (${overallBest.dateTxt}${calY ? ' ' + calY : ''})`,
+          };
+        } else {
+          recordMarker = {
+            xDay: recWinterBest.xDay,
+            val: recWinterBest.val,
+            winterYear: recWinterBest.winterYear,
+            text: `Record: ${st.recordCm} cm${recDateFmt ? ` (${recDateFmt})` : ''}`,
+          };
+        }
+      } else if (overallBest) {
+        const calY = overallBest.winterYear !== null ? (overallBest.winterYear + (overallBest.xDay >= 92 ? 1 : 0)) : '';
+        const prefix = state.yearRange === 'all' ? 'Record' : `Hoogste (${state.yearRange}j)`;
+        recordMarker = {
+          xDay: overallBest.xDay,
+          val: overallBest.val,
+          winterYear: overallBest.winterYear,
+          text: `${prefix}: ${Math.round(overallBest.val)} cm (${overallBest.dateTxt}${calY ? ' ' + calY : ''})`,
+        };
+      }
+
+      const winterStyleFor = (w, isHl) => {
+        const isProxyMixed = hasBothOwnAndProxy && w.sourceType === 'proxy';
+        const isPart = w.status === 'partial';
+        const borderColor = isHl
+          ? (state.darkMode ? 'rgba(245, 185, 86, 0.82)' : 'rgba(194, 120, 48, 0.82)')
+          : (isProxyMixed
+            ? 'rgba(147,51,234,0.40)'
+            : (isPart ? 'rgba(217,119,6,0.42)' : 'rgba(100,116,139,0.24)'));
+        const borderDash = isHl ? [] : (isProxyMixed ? [2, 3] : (isPart ? [4, 3] : []));
+        return { borderColor, borderWidth: isHl ? 2 : 1.1, borderDash, order: isHl ? 0 : 2 };
+      };
 
       const datasets = visibleWinters.map(w => {
         const isHl = w.year === state.highlightedYear;
@@ -2684,46 +2886,218 @@
         const isPart = w.status === 'partial';
         const marks = `${isPart ? ' *' : ''}${isProxyMixed ? ' †' : ''}`;
         const label = `${w.label}${marks}`;
-        const borderColor = isHl
-          ? '#f59e0b'
-          : (isProxyMixed
-            ? 'rgba(147,51,234,0.40)'
-            : (isPart ? 'rgba(217,119,6,0.42)' : 'rgba(100,116,139,0.24)'));
-        const borderDash = isHl ? [] : (isProxyMixed ? [2, 3] : (isPart ? [4, 3] : []));
-        return { label, data: w.data.slice(sIdx, eIdx + 1), borderColor, borderWidth: isHl ? 3 : 1.1, borderDash, pointRadius: 0, spanGaps: false, tension: 0 };
+        const stProps = winterStyleFor(w, isHl);
+        return { label, winterYear: w.year, data: winterPtsByYear.get(w.year) || toWeeklyXY(w.data), ...stProps, pointRadius: 0, spanGaps: false, tension: 0 };
       });
-      datasets.push({ label: 'Mediaan', data: dynamicMedian.slice(sIdx, eIdx + 1), borderColor: state.darkMode?'#cbd5e1':'#334155', borderDash:[6,4], borderWidth:2.2, pointRadius:0, spanGaps:false, tension:0 });
+      historyHighlightContext = { st, visibleWinters, hasBothOwnAndProxy, recWinterYear, recDayOff, winterStyleFor };
+      datasets.push({ label: 'Mediaan', order: 1, data: toWeeklyXY(dynamicMedian), borderColor: state.darkMode?'#cbd5e1':'#334155', borderDash:[6,4], borderWidth:2.2, pointRadius:0, spanGaps:false, tension:0 });
       if (!isArch) {
         const curLbl = hist.currentSeasonLabel || state.currentSeasonLabel;
-        datasets.push({ label: curLbl, data:(hist.current||[]).slice(sIdx,eIdx+1), borderColor:'#0284c7', borderWidth:3, pointRadius:2.5, pointBackgroundColor:'#0284c7', pointBorderColor:'#0284c7', spanGaps:false, tension:0 });
+        datasets.push({
+          label: curLbl,
+          order: 0,
+          data: currentLinePts,
+          borderColor: '#0284c7',
+          borderWidth: 2.4,
+          pointRadius: 0,
+          pointHitRadius: 10,
+          pointHoverRadius: 4.5,
+          pointHoverBackgroundColor: '#0284c7',
+          pointHoverBorderColor: state.darkMode ? '#0f172a' : '#ffffff',
+          pointHoverBorderWidth: 2,
+          spanGaps: false,
+          tension: 0.12,
+          cubicInterpolationMode: 'monotone',
+        });
       }
 
       const gridColor = state.darkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(226, 232, 240, 0.8)';
       const tickColor = state.darkMode ? '#94a3b8' : '#64748b';
+      const peakForHeadroom = Math.max(overallBest ? overallBest.val : 0, recordMarker ? recordMarker.val : 0);
+      const ySuggestedMax = peakForHeadroom > 0 ? Math.ceil((peakForHeadroom * 1.16) / 10) * 10 : undefined;
+
+      const drawCalloutPill = (ctx, chartArea, px, py, txt, style, avoidBox = null) => {
+        ctx.save();
+        ctx.font = '600 11px Inter, system-ui, -apple-system, sans-serif';
+        const padX = 8;
+        const boxH = 22;
+        const boxW = Math.ceil(ctx.measureText(txt).width) + padX * 2;
+        const preferLeft = px > (chartArea.left + chartArea.right) * 0.56;
+        const clampBox = (bx, by) => ({
+          x: Math.max(chartArea.left + 6, Math.min(chartArea.right - boxW - 6, bx)),
+          y: Math.max(chartArea.top + 4, Math.min(chartArea.bottom - boxH - 4, by)),
+          w: boxW,
+          h: boxH,
+        });
+        const overlaps = (a, b) => b && !(a.x + a.w + 4 < b.x || b.x + b.w + 4 < a.x || a.y + a.h + 4 < b.y || b.y + b.h + 4 < a.y);
+
+        const candidates = [
+          clampBox(preferLeft ? (px - boxW - 10) : (px + 10), py - boxH - 8),
+          clampBox(preferLeft ? (px + 10) : (px - boxW - 10), py - boxH - 8),
+          clampBox(preferLeft ? (px - boxW - 10) : (px + 10), py + 10),
+          clampBox(preferLeft ? (px + 10) : (px - boxW - 10), py + 10),
+        ];
+        const box = candidates.find(c => !overlaps(c, avoidBox)) || candidates[0];
+
+        const anchorX = (box.x + box.w < px) ? (box.x + box.w) : (box.x > px ? box.x : Math.max(box.x + 6, Math.min(box.x + box.w - 6, px)));
+        const anchorY = (box.y + box.h < py) ? (box.y + box.h) : (box.y > py ? box.y : (box.y + box.h / 2));
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(anchorX, anchorY);
+        ctx.strokeStyle = style.pillBorder;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        const r = 6;
+        ctx.beginPath();
+        ctx.moveTo(box.x + r, box.y);
+        ctx.lineTo(box.x + box.w - r, box.y);
+        ctx.quadraticCurveTo(box.x + box.w, box.y, box.x + box.w, box.y + r);
+        ctx.lineTo(box.x + box.w, box.y + box.h - r);
+        ctx.quadraticCurveTo(box.x + box.w, box.y + box.h, box.x + box.w - r, box.y + box.h);
+        ctx.lineTo(box.x + r, box.y + box.h);
+        ctx.quadraticCurveTo(box.x, box.y + box.h, box.x, box.y + box.h - r);
+        ctx.lineTo(box.x, box.y + r);
+        ctx.quadraticCurveTo(box.x, box.y, box.x + r, box.y);
+        ctx.closePath();
+        ctx.fillStyle = style.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = style.pillBorder;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = style.textColor;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(txt, box.x + padX, box.y + box.h / 2 + 0.5);
+
+        ctx.beginPath();
+        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = style.accent;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = style.dotBorder;
+        ctx.stroke();
+        ctx.restore();
+        return box;
+      };
+
+      const recordCalloutPlugin = {
+        id: 'recordCalloutPlugin',
+        afterDatasetsDraw(chart) {
+          const { ctx, chartArea, scales } = chart;
+          if (!chartArea || !scales?.x || !scales?.y) return;
+          const dark = state.darkMode;
+          const neutralStyle = {
+            accent: dark ? '#cbd5e1' : '#64748b',
+            pillBg: dark ? 'rgba(15, 23, 42, 0.90)' : 'rgba(255, 255, 255, 0.94)',
+            pillBorder: dark ? 'rgba(100, 116, 139, 0.50)' : 'rgba(203, 213, 225, 0.95)',
+            textColor: dark ? '#e2e8f0' : '#475569',
+            dotBorder: dark ? '#0f172a' : '#ffffff',
+          };
+          const hlStyle = {
+            accent: dark ? 'rgba(245, 185, 86, 0.92)' : 'rgba(180, 108, 42, 0.92)',
+            pillBg: dark ? 'rgba(30, 27, 22, 0.94)' : 'rgba(255, 253, 247, 0.96)',
+            pillBorder: dark ? 'rgba(245, 185, 86, 0.52)' : 'rgba(194, 120, 48, 0.45)',
+            textColor: dark ? '#fde68a' : '#78350f',
+            dotBorder: dark ? '#0f172a' : '#ffffff',
+          };
+
+          const hlWinterObj = state.highlightedYear !== null ? visibleWinters.find(w => w.year === state.highlightedYear) : null;
+          const isHlSameAsRecord = Boolean(hlWinterObj && recordMarker && hlWinterObj.year === recordMarker.winterYear);
+
+          let recBox = null;
+          if (recordMarker && !isHlSameAsRecord) {
+            const px = scales.x.getPixelForValue(recordMarker.xDay);
+            const py = scales.y.getPixelForValue(recordMarker.val);
+            if (Number.isFinite(px) && Number.isFinite(py)) {
+              recBox = drawCalloutPill(ctx, chartArea, px, py, recordMarker.text, neutralStyle, null);
+            }
+          }
+
+          chart._hlLabelBox = null;
+          if (hlWinterObj) {
+            let bestPt = null;
+            (winterPtsByYear.get(hlWinterObj.year) || []).forEach(pt => {
+              if (pt.y === null || pt.y === undefined || Number.isNaN(Number(pt.y))) return;
+              const nv = Number(pt.y);
+              if (!bestPt || nv > bestPt.y) bestPt = { x: pt.x, y: nv };
+            });
+            if (bestPt) {
+              const px = scales.x.getPixelForValue(bestPt.x);
+              const py = scales.y.getPixelForValue(bestPt.y);
+              if (Number.isFinite(px) && Number.isFinite(py)) {
+                const labelTxt = isHlSameAsRecord
+                  ? `${hlWinterObj.label} · ${recordMarker.text}  ✕`
+                  : `${hlWinterObj.label} · piek ${Math.round(bestPt.y)} cm (${dayOffsetToDateNl(bestPt.x)})  ✕`;
+                chart._hlLabelBox = drawCalloutPill(ctx, chartArea, px, py, labelTxt, hlStyle, recBox);
+              }
+            }
+          }
+        }
+      };
+
+      const isInsideBox = (evt, box) => {
+        if (!box || !evt) return false;
+        return evt.x >= box.x && evt.x <= box.x + box.w && evt.y >= box.y && evt.y <= box.y + box.h;
+      };
 
       if (historyChartInstance) historyChartInstance.destroy();
       historyChartInstance = new Chart(historyChart.getContext('2d'), {
-        type: 'line', data: { labels: axisLabels, datasets },
+        type: 'line', data: { datasets },
+        plugins: [recordCalloutPlugin],
         options: {
           responsive:true, maintainAspectRatio:false, interaction:{mode:'nearest',intersect:false},
+          onHover:(evt, elements, chart)=>{
+            if (isInsideBox(evt, chart._hlLabelBox)) {
+              chart.canvas.style.cursor = 'pointer';
+              return;
+            }
+            const hit = (elements && elements.length) ? elements[0] : (chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true)[0] || null);
+            const ds = hit ? chart.data.datasets[hit.datasetIndex] : null;
+            chart.canvas.style.cursor = (ds && ds.winterYear !== undefined) ? 'pointer' : 'default';
+          },
+          onClick:(evt, elements, chart)=>{
+            if (isInsideBox(evt, chart._hlLabelBox)) {
+              state.highlightedYear = null;
+              updateHistoryHighlightInPlace();
+              return;
+            }
+            const hit = (elements && elements.length) ? elements[0] : (chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true)[0] || null);
+            const ds = hit ? chart.data.datasets[hit.datasetIndex] : null;
+            if (ds && ds.winterYear !== undefined) {
+              window.toggleHighlightWinter(ds.winterYear);
+            }
+          },
           plugins:{
             legend:{display:false},
             tooltip:{
               displayColors:false,
+              caretPadding:14,
               padding:{top:5,bottom:5,left:8,right:8},
               titleMarginBottom:0,
               bodyFont:{size:12,weight:'600'},
               callbacks:{
                 title:()=>'',
                 label:c=>{
-                  const dateTxt = rawLabels[c.dataIndex] || '';
+                  const dateTxt = dayOffsetToDateNl(c.parsed.x);
                   const valTxt = c.parsed.y !== null ? `${Math.round(c.parsed.y)} cm` : 'geen data';
                   return dateTxt ? `${c.dataset.label}: ${valTxt} (${dateTxt})` : `${c.dataset.label}: ${valTxt}`;
                 }
               }
             }
           },
-          scales:{x:{grid:{color:gridColor},ticks:{color:tickColor,autoSkip:false,maxRotation:0,minRotation:0,padding:6,font:{size:11},callback:(_,idx)=>axisLabels[idx]||null}},y:{beginAtZero:true,grid:{color:gridColor},ticks:{color:tickColor,callback:v=>`${v} cm`}}}
+          scales:{
+            x:{
+              type:'linear',
+              min:minDay,
+              max:maxDay,
+              afterBuildTicks:scale=>{ scale.ticks = visibleMonthTicks.map(t => ({ value: t.value })); },
+              grid:{color:gridColor},
+              ticks:{color:tickColor,autoSkip:false,maxRotation:0,minRotation:0,padding:6,font:{size:11},callback:v=>monthLabelByDay.get(Math.round(Number(v)))||''}
+            },
+            y:{beginAtZero:true,suggestedMax:ySuggestedMax,grid:{color:gridColor},ticks:{color:tickColor,callback:v=>`${v} cm`}}
+          }
         }
       });
 
@@ -2755,7 +3129,7 @@
               ? 'bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/70 hover:border-amber-500'
               : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'));
         const marks = `${isPart ? ' *' : ''}${isProxyMixed ? ' †' : ''}`;
-        return `<button type="button" title="${escapeHtml(tipParts.join(' · '))}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${marks}</button>`;
+        return `<button type="button" data-winter-year="${w.year}" title="${escapeHtml(tipParts.join(' · '))}" onclick="window.toggleHighlightWinter(${w.year})" class="px-2 py-1 rounded-lg text-[11px] border ${cls}">${w.shortLabel}${marks}</button>`;
       }).join('');
 
       // Rustige verwijzing onder de grafiek naar een naburig historisch archief (bij actief station)
@@ -2852,7 +3226,49 @@
     window.toggleResortFavorite = id => { state.resortFavorites.has(id)?state.resortFavorites.delete(id):state.resortFavorites.add(id); try{localStorage.setItem('snowdata_resort_favs',JSON.stringify([...state.resortFavorites]));}catch(_){} renderResortsSection(); };
     window.setResortDepthSort = col => { state.resortViewMode='depth'; state.resortDepthSort=col; renderResortsSection(); };
     window.setResortPeriod = p => { state.resortViewMode='new'; state.resortPeriod=p; renderResortsSection(); };
-    window.toggleHighlightWinter = y => { state.highlightedYear=state.highlightedYear===y?null:y; renderHistorySection(); };
+    function updateHistoryHighlightInPlace() {
+      if (!historyChartInstance || !historyHighlightContext) {
+        renderHistorySection();
+        return;
+      }
+      const { st, visibleWinters, hasBothOwnAndProxy, recWinterYear, recDayOff, winterStyleFor } = historyHighlightContext;
+      const byYear = new Map(visibleWinters.map(w => [w.year, w]));
+
+      // Update alleen de lijnstijlen + in-grafiek label in-place op het bestaande canvas (0 animatie, 0 verschuiving)
+      historyChartInstance.data.datasets.forEach(ds => {
+        if (ds.winterYear === undefined) return;
+        const w = byYear.get(ds.winterYear);
+        if (!w) return;
+        const stProps = winterStyleFor(w, w.year === state.highlightedYear);
+        ds.borderColor = stProps.borderColor;
+        ds.borderWidth = stProps.borderWidth;
+        ds.borderDash = stProps.borderDash;
+        ds.order = stProps.order;
+      });
+      highlightedWinterPill.classList.add('hidden');
+      highlightedWinterPill.classList.remove('flex');
+      historyChartInstance.update('none');
+
+      // Update actieve staat van de winter-tegeltjes
+      winterTilesGrid.querySelectorAll('button[data-winter-year]').forEach(btn => {
+        const yr = Number(btn.dataset.winterYear);
+        const w = byYear.get(yr);
+        if (!w) return;
+        const isHl = yr === state.highlightedYear;
+        const isPart = w.status === 'partial';
+        const isProxyMixed = hasBothOwnAndProxy && w.sourceType === 'proxy';
+        const cls = isHl
+          ? 'bg-amber-500 text-white border-amber-500'
+          : (isProxyMixed
+            ? 'bg-purple-50/80 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 border-purple-300/80 dark:border-purple-700/70 hover:border-purple-500'
+            : (isPart
+              ? 'bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-300/80 dark:border-amber-700/70 hover:border-amber-500'
+              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-sky-400'));
+        btn.className = `px-2 py-1 rounded-lg text-[11px] border ${cls}`;
+      });
+    }
+
+    window.toggleHighlightWinter = y => { state.highlightedYear=state.highlightedYear===y?null:y; updateHistoryHighlightInPlace(); };
 
     document.addEventListener('DOMContentLoaded', async () => {
       document.documentElement.classList.toggle('dark', state.darkMode);
@@ -3034,7 +3450,7 @@
       document.querySelectorAll('.time-window-btn').forEach(b => b.onclick = () => { if(b.dataset.window==='year'){state.periodStartMonth=0;state.periodEndMonth=11;}else{state.periodStartMonth=0;state.periodEndMonth=7;} renderHistorySection(); });
       periodStartMonth.onchange = e => { state.periodStartMonth=parseInt(e.target.value,10); if(state.periodStartMonth>state.periodEndMonth)state.periodEndMonth=state.periodStartMonth; renderHistorySection(); };
       periodEndMonth.onchange = e => { state.periodEndMonth=parseInt(e.target.value,10); if(state.periodEndMonth<state.periodStartMonth)state.periodStartMonth=state.periodEndMonth; renderHistorySection(); };
-      clearHighlightBtn.onclick = () => { state.highlightedYear=null; renderHistorySection(); };
+      clearHighlightBtn.onclick = () => { state.highlightedYear=null; updateHistoryHighlightInPlace(); };
 
       function openProxyStationModal() {
         const ctx = activeProxyModalContext;

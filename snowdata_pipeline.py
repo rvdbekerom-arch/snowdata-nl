@@ -7283,9 +7283,27 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
 
     by_date: Dict[str, int] = {}
     origin_by_date: Dict[str, str] = {}
+    ref_start = datetime(2026, 10, 1)
+    nl_months_short = ("jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec")
+    season_days_by_year: Dict[int, List[Tuple[int, int, str, str]]] = {}
     for d_str, cm_v, orig in rows:
-        by_date[d_str] = int(round(cm_v))
-        origin_by_date[d_str] = str(orig or "own_archive")
+        cm_i = int(round(cm_v))
+        orig_s = str(orig or "own_archive")
+        by_date[d_str] = cm_i
+        origin_by_date[d_str] = orig_s
+        try:
+            yr_i = int(d_str[:4])
+            m_i = int(d_str[5:7])
+            d_i = int(d_str[8:10])
+            w_yr = yr_i if m_i >= 10 else yr_i - 1
+            ref_d = 28 if (m_i == 2 and d_i == 29) else d_i
+            ref_yr = 2026 if m_i >= 10 else 2027
+            day_off = (datetime(ref_yr, m_i, ref_d) - ref_start).days
+            if 0 <= day_off <= 364:
+                lbl_d = f"{d_i} {nl_months_short[m_i - 1]}"
+                season_days_by_year.setdefault(w_yr, []).append((day_off, cm_i, lbl_d, orig_s))
+        except (ValueError, IndexError):
+            continue
 
     first_year = int(rows[0][0][:4])
     winters_payload = []
@@ -7330,7 +7348,7 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
         short_label = f"'{str(y)[-2:]}/{str(y + 1)[-2:]}"
         if valid_points == 0:
             missing_years.append(y)
-            winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "sourceType": "none", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-"})
+            winters_payload.append({"year": y, "label": label, "shortLabel": short_label, "status": "missing", "sourceType": "none", "missingInfo": "Geen data beschikbaar", "data": None, "peak": 0, "peakDate": "-", "peakDay": None})
         else:
             status, missing_info = classify_winter_completeness(series, SEASON_LABELS)
             src_type = "proxy" if proxy_points > own_points else "own"
@@ -7340,6 +7358,18 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
                 own_years.append(y)
             peak = max(v for v in series if v is not None)
             peak_idx = series.index(peak)
+            peak_day = peak_idx * 7
+            peak_date = SEASON_LABELS[peak_idx]
+            # Neem het exacte hoogste dagpunt van deze winter mee zodat geen enkele piek of record tussen twee weekpunten verdwijnt
+            day_entries = season_days_by_year.get(y, [])
+            if src_type == "own":
+                own_entries = [e for e in day_entries if e[3] != "proxy_archive"]
+                if own_entries:
+                    day_entries = own_entries
+            if day_entries:
+                best_day_entry = max(day_entries, key=lambda e: e[1])
+                if best_day_entry[1] > peak:
+                    peak_day, peak, peak_date = best_day_entry[0], best_day_entry[1], best_day_entry[2]
             winters_payload.append({
                 "year": y,
                 "label": label,
@@ -7349,16 +7379,38 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
                 "missingInfo": missing_info,
                 "data": series,
                 "peak": peak,
-                "peakDate": SEASON_LABELS[peak_idx],
+                "peakDate": peak_date,
+                "peakDay": peak_day,
             })
 
     if is_archive or station_id.startswith("archive-"):
         current_series = [None] * len(SEASON_WEEK_DATES)
+        current_daily: List[List[int]] = []
     else:
         current_series = [
             lookup_week_snow_cm(by_date, current_winter_start if m >= 10 else current_winter_start + 1, m, d)
             for m, d in SEASON_WEEK_DATES
         ]
+        # Dagelijkse waarden voor de lopende winter (dagnummer 0 = 1 okt t/m 364 = 30 sep)
+        season_start_str = f"{current_winter_start}-10-01"
+        season_end_str = min(now.strftime("%Y-%m-%d"), f"{current_winter_start + 1}-09-30")
+        ref_start = datetime(2026, 10, 1)
+        daily_by_off: Dict[int, int] = {}
+        for d_str in sorted(by_date.keys()):
+            if not (season_start_str <= d_str <= season_end_str):
+                continue
+            try:
+                m_i = int(d_str[5:7])
+                d_i = int(d_str[8:10])
+                if m_i == 2 and d_i == 29:
+                    d_i = 28
+                ref_yr = 2026 if m_i >= 10 else 2027
+                day_off = (datetime(ref_yr, m_i, d_i) - ref_start).days
+                if 0 <= day_off <= 364:
+                    daily_by_off[day_off] = int(by_date[d_str])
+            except ValueError:
+                continue
+        current_daily = [[off, daily_by_off[off]] for off in sorted(daily_by_off.keys())]
     own_count = len(own_years)
     proxy_count = len(proxy_years)
     default_mode = "own" if own_count >= 5 else ("proxy" if proxy_count > 0 else "own")
@@ -7448,6 +7500,7 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
                 "winters": winters_payload,
                 "median": median_series,
                 "current": current_series,
+                "currentDaily": current_daily,
             },
             ensure_ascii=False,
         ),
