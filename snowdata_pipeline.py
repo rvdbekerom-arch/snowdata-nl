@@ -66,6 +66,12 @@ HTTP_TIMEOUT = 25
 USER_AGENT = "snowdata.nl/3.4 (+https://snowdata.nl)"
 _THREAD_LOCAL = threading.local()
 
+# Stations die voorlopig verborgen zijn op snowdata.nl, maar wél gewoon in de SQLite-database
+# (snowdata.db) verzameld en bewaard blijven zodat ze later met één regel weer actief kunnen worden.
+HIDDEN_STATION_IDS: Set[str] = {
+    "lwd-pitztalergletscher_tiwag",  # Pitztaler Gletscher (TIWAG, 2.837 m) — wijkt sterk af t.o.v. GeoSphere (2.864 m)
+}
+
 
 def get_session() -> requests.Session:
     """Geeft een thread-safe requests.Session per worker-thread."""
@@ -7482,6 +7488,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
 
     for r in rows:
         sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, new_48h_reported, new_72h_reported, temp_c = r
+        if sid in HIDDEN_STATION_IDS:
+            continue
         ts = parse_iso_utc(measured_at_str)
         calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24)
         calc_new48, _, prev_48h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 48)
@@ -7597,7 +7605,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     archive_stations_out: List[Dict[str, Any]] = []
     for ar in archive_rows:
         asid, aname, aski, actry, areg, alat, alng, aalt, asrc, asrc_url, alic = ar
-        if asid in exported_active_ids:
+        if asid in exported_active_ids or asid in HIDDEN_STATION_IDS:
             continue
         alat_f, alng_f, aalt_i = float(alat), float(alng), int(aalt)
         # Sla over als dit archiefstation al direct gedekt is door een actief station met historie op dezelfde plek

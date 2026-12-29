@@ -796,6 +796,8 @@
 
     let STATIONS = [...DEMO_STATIONS];
     let ARCHIVE_STATIONS = [];
+    // Tijdelijk verborgen stations (blijven wel bewaard in de database van de pipeline)
+    const HIDDEN_STATION_IDS = new Set(['lwd-pitztalergletscher_tiwag']);
     let DATASET_UPDATED_AT_MS = Date.now();
     const STATION_RESORT_MAP = new Map();
     const HISTORY_CACHE = new Map();
@@ -1216,8 +1218,8 @@
         if (!r.ok) return;
         const p = await r.json();
         if (!p?.stations?.length) return;
-        STATIONS = p.stations;
-        ARCHIVE_STATIONS = Array.isArray(p.archiveStations) ? p.archiveStations : [];
+        STATIONS = p.stations.filter(s => !HIDDEN_STATION_IDS.has(s.id));
+        ARCHIVE_STATIONS = (Array.isArray(p.archiveStations) ? p.archiveStations : []).filter(s => !HIDDEN_STATION_IDS.has(s.id));
         if (p.updatedAt) {
           const parsedUpd = new Date(p.updatedAt).getTime();
           if (!Number.isNaN(parsedUpd)) DATASET_UPDATED_AT_MS = parsedUpd;
