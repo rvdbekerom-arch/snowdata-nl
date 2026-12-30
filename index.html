@@ -6,6 +6,8 @@
   <title>SnowData.nl — Live sneeuwdata &amp; historie Europa</title>
   <meta name="description" content="Actuele sneeuwhoogtes, nieuwe sneeuw (24u, 48u en 72u), interactieve kaart en sneeuwhistorie van officiële Europese bronnen." />
   <link rel="canonical" href="https://snowdata.nl/" />
+  <meta name="theme-color" content="#0284c7" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230ea5e9'/%3E%3Cstop offset='100%25' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23e0f2fe' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg id='a'%3E%3Cline x1='32' y1='12' x2='32' y2='52'/%3E%3Cpolyline points='26,18 32,23 38,18'/%3E%3Cpolyline points='26,46 32,41 38,46'/%3E%3C/g%3E%3Cg transform='rotate(60 32 32)'%3E%3Cline x1='32' y1='12' x2='32' y2='52'/%3E%3Cpolyline points='26,18 32,23 38,18'/%3E%3Cpolyline points='26,46 32,41 38,46'/%3E%3C/g%3E%3Cg transform='rotate(120 32 32)'%3E%3Cline x1='32' y1='12' x2='32' y2='52'/%3E%3Cpolyline points='26,18 32,23 38,18'/%3E%3Cpolyline points='26,46 32,41 38,46'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E" />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -57,11 +59,11 @@
   <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
-        <a href="#" onclick="event.preventDefault();window.showOverviewView()" class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0 text-sm" aria-label="snowdata.nl home">❄️</a>
+        <a href="#" onclick="event.preventDefault();window.showOverviewView()" class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0 text-sm" aria-label="SnowData.nl home">❄️</a>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-base font-extrabold tracking-tight truncate">
-              <a href="#" onclick="event.preventDefault();window.showOverviewView()" class="hover:text-sky-600 dark:hover:text-sky-400 transition">snowdata<span class="text-sky-600 dark:text-sky-400">.nl</span></a>
+              <a href="#" onclick="event.preventDefault();window.showOverviewView()" class="hover:text-sky-600 dark:hover:text-sky-400 transition">SnowData<span class="text-sky-600 dark:text-sky-400">.nl</span></a>
             </h1>
             <span id="dataModeBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
               Demo-data
@@ -93,7 +95,7 @@
 
     <!-- 3 COMPACTE HOOGTEPUNTEN (KPI's) -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
-      <div id="kpiMaxDepthCard" class="cursor-pointer rounded-2xl border border-sky-400/80 dark:border-sky-500/70 border-t-[3px] border-t-sky-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+      <div id="kpiMaxDepthCard" class="cursor-pointer rounded-2xl border border-sky-400/80 dark:border-sky-500/70 border-t-2 border-t-sky-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
         <div class="min-h-[26px] flex items-center justify-between gap-2">
           <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Hoogste sneeuwhoogte</span>
         </div>
@@ -109,7 +111,7 @@
         </div>
       </div>
 
-      <div id="kpiMaxNewCard" class="cursor-pointer rounded-2xl border border-cyan-400/80 dark:border-cyan-500/70 border-t-[3px] border-t-cyan-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+      <div id="kpiMaxNewCard" class="cursor-pointer rounded-2xl border border-cyan-400/80 dark:border-cyan-500/70 border-t-2 border-t-cyan-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
         <div class="min-h-[26px] flex items-center justify-between gap-2">
           <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Meeste nieuw</span>
           <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] font-bold" onclick="event.stopPropagation()">
@@ -131,7 +133,7 @@
         </div>
       </div>
 
-      <div id="kpiTopNormCard" class="cursor-pointer rounded-2xl border border-emerald-400/80 dark:border-emerald-500/70 border-t-[3px] border-t-emerald-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+      <div id="kpiTopNormCard" class="cursor-pointer rounded-2xl border border-emerald-400/80 dark:border-emerald-500/70 border-t-2 border-t-emerald-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
         <div class="min-h-[26px] flex items-center justify-between gap-2">
           <span id="kpiTopNormTitle" class="text-xs font-semibold text-slate-500 dark:text-slate-400">Sterkst boven normaal</span>
         </div>
@@ -155,7 +157,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-lg font-bold tracking-tight">Actuele sneeuwhoogtes Europa</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Actuele sneeuwhoogtes en nieuwe sneeuw per meetpunt.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Actuele sneeuwhoogtes en nieuwe sneeuw per station.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
@@ -169,12 +171,12 @@
               <button type="button" data-period="72h" class="map-period-btn px-2 py-1 rounded-lg transition">72u</button>
             </div>
 
-            <label id="mapShowMeltWrap" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-rose-300 dark:hover:border-rose-700 transition" title="Toon ook meetpunten met sneeuwafname (≥ 2 cm) op de kaart">
+            <label id="mapShowMeltWrap" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-rose-300 dark:hover:border-rose-700 transition" title="Toon ook stations met sneeuwafname (≥ 2 cm) op de kaart">
               <input id="mapShowMeltToggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-rose-600 cursor-pointer" />
               <span>Afname</span>
             </label>
 
-            <label id="mapHistoryOnlyWrap" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-emerald-300 dark:hover:border-emerald-700 transition" title="Toon alleen meetpunten met meerjarige sneeuwhistorie">
+            <label id="mapHistoryOnlyWrap" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-emerald-300 dark:hover:border-emerald-700 transition" title="Toon alleen stations met meerjarige sneeuwhistorie">
               <input id="mapHistoryOnlyToggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer" />
               <span>Alleen stations met historie</span>
             </label>
@@ -241,7 +243,7 @@
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="text-lg font-bold">Sneeuwhoogte ranglijst</h2>
             <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
-              <button type="button" data-rankingtab="stations" class="ranking-tab-btn px-3 py-1 rounded-lg transition">Meetpunten</button>
+              <button type="button" data-rankingtab="stations" class="ranking-tab-btn px-3 py-1 rounded-lg transition">Stations</button>
               <button type="button" data-rankingtab="resorts" class="ranking-tab-btn px-3 py-1 rounded-lg transition">Skigebieden</button>
             </div>
           </div>
@@ -251,7 +253,7 @@
         <!-- Filters voor tab Meetpunten (ultracompact: Gebied -> Land -> Regio) -->
         <div id="stationsFilterBar" class="flex flex-wrap items-center gap-1.5">
           <div class="relative flex-1 min-w-[140px] max-w-[210px]">
-            <input id="rankingSearchInput" type="text" autocomplete="off" placeholder="Zoek meetpunt of gebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <input id="rankingSearchInput" type="text" autocomplete="off" placeholder="Zoek station of gebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
             <button id="clearRankingSearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
           </div>
           <select id="rankingAreaSelect" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
@@ -322,7 +324,7 @@
         </div>
         <div class="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-slate-900/60 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span id="resortsFooterCount">--</span>
-          <span>Klik op een skigebied om de bijbehorende meetpunten te bekijken</span>
+          <span>Klik op een skigebied om de bijbehorende stations te bekijken</span>
         </div>
       </div>
     </section>
@@ -393,7 +395,7 @@
         <!-- Klein interactief plaatsbepalingskaartje -->
         <div id="histStationMiniMapWrap" class="relative w-full md:w-72 lg:w-80 h-36 md:h-auto md:min-h-[132px] shrink-0 rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-900">
           <div id="histStationMiniMap" class="w-full h-full"></div>
-          <button id="histMiniMapFocusBtn" type="button" title="Bekijk dit meetpunt op de grote sneeuwkaart" class="hidden absolute bottom-1.5 right-1.5 z-[400] px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-300 shadow-xs transition">
+          <button id="histMiniMapFocusBtn" type="button" title="Bekijk dit station op de grote sneeuwkaart" class="hidden absolute bottom-1.5 right-1.5 z-[400] px-2 py-0.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-300 shadow-xs transition">
             Grote kaart ↗
           </button>
         </div>
@@ -532,7 +534,7 @@
             <div class="space-y-1 max-w-md">
               <div class="text-sm font-bold text-slate-800 dark:text-slate-100">Geen sneeuwhistorie beschikbaar</div>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Voor dit meetpunt is geen openbare meerjarige sneeuwhistorie beschikbaar. Hierboven zie je wel de actuele metingen en via de periodekeuze <strong>Deze winter</strong> het sneeuwverloop van deze winter.
+                Voor dit station is geen openbare meerjarige sneeuwhistorie beschikbaar. Hierboven zie je wel de actuele metingen en via de periodekeuze <strong>Deze winter</strong> het sneeuwverloop van deze winter.
               </p>
             </div>
             <div id="histNearbyAlternatives" class="w-full max-w-md pt-2 space-y-1.5"></div>
@@ -561,8 +563,8 @@
                 <option value="24h">24 uur</option>
                 <option value="48h">48 uur</option>
                 <option value="72h">72 uur</option>
-                <option value="7d" selected>7 dagen</option>
-                <option value="winter">Deze winter</option>
+                <option value="7d">7 dagen</option>
+                <option value="winter" selected>Deze winter</option>
               </select>
 
               <button id="downloadLiveJpgBtn" type="button" title="Download actuele grafiek als JPG" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap">
@@ -598,7 +600,7 @@
     </section>
 
     <footer class="px-2 py-3 text-xs text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <p>snowdata.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, Meteo Andorra, ČHMÚ, SHMÚ) · Skigebieden: OpenSkiMap / © OpenStreetMap contributors (ODbL).</p>
+      <p>SnowData.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, Meteo Andorra, ČHMÚ, SHMÚ) · Skigebieden: OpenSkiMap / © OpenStreetMap contributors (ODbL).</p>
       <span id="footerStationSummary" class="shrink-0">--</span>
     </footer>
   </main>
@@ -620,7 +622,7 @@
           <div class="rounded-xl border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/60 dark:bg-sky-950/30 p-3 space-y-1">
             <div class="flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300">
               <span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>
-              <span>Huidig meetpunt</span>
+              <span>Huidig station</span>
             </div>
             <div id="proxyModalCurName" class="font-bold text-slate-900 dark:text-slate-100">--</div>
             <div id="proxyModalCurMeta" class="text-slate-600 dark:text-slate-300">--</div>
@@ -789,7 +791,7 @@
       historyStationId: 'at-sonnblick',
       activeView: 'overview',
       liveSubTab: 'line',
-      seriesRange: '7d',
+      seriesRange: 'winter',
       yearRange: 'all',
       periodStartMonth: 0,
       periodEndMonth: 11,
@@ -1124,7 +1126,7 @@
     }
 
     function formatStationDisplay(st) {
-      return st.name || 'Onbekend meetpunt';
+      return st.name || 'Onbekend station';
     }
 
     function formatSubtitleLocation(st) {
@@ -1248,7 +1250,7 @@
         dataModeBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live';
         if (p.updatedAt) {
           const dt = new Date(p.updatedAt);
-          lastUpdatedText.textContent = `Bijgewerkt ${dt.toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })} · ${STATIONS.length} meetpunten`;
+          lastUpdatedText.textContent = `Bijgewerkt ${dt.toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })} · ${STATIONS.length} stations`;
         }
         const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
         state.historyStationId = (withHist[0] || STATIONS[0]).id;
@@ -1439,7 +1441,7 @@
       return matches.map(item => {
         if (item.kind === 'resort') {
           const r = item.resort;
-          const cntTxt = item.stations.length === 1 ? '1 meetpunt' : `${item.stations.length} meetpunten`;
+          const cntTxt = item.stations.length === 1 ? '1 station' : `${item.stations.length} stations`;
           const depthTxt = item.maxDepth !== null ? ` · tot ${item.maxDepth} cm` : '';
           return `<button type="button" onclick="window.${handlerName}('resort','${r.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-xs font-bold truncate">${r.flag} ${escapeHtml(r.name)}</div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(r.region)}, ${escapeHtml(r.country)} · ${cntTxt}${depthTxt}</div></div><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 shrink-0">Skigebied</span></button>`;
         }
@@ -1653,7 +1655,7 @@
       periodStartMonth.innerHTML = mOpts; periodEndMonth.innerHTML = mOpts;
       periodStartMonth.value = String(state.periodStartMonth); periodEndMonth.value = String(state.periodEndMonth);
       const totalCountries = new Set(STATIONS.map(s => s.country)).size;
-      footerStationSummary.textContent = `${STATIONS.length} meetpunten · ${totalCountries} landen`;
+      footerStationSummary.textContent = `${STATIONS.length} stations · ${totalCountries} landen`;
       updateMapResetButton();
     }
 
@@ -1987,7 +1989,7 @@
           : '';
         mapLegendBar.innerHTML = `
           <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} meetpunten met ${state.showMeltOnMap ? 'nieuwe sneeuw of afname' : 'nieuwe sneeuw'} (${pLbl})</span>
+            <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} stations met ${state.showMeltOnMap ? 'nieuwe sneeuw of afname' : 'nieuwe sneeuw'} (${pLbl})</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#0891b2"></span> +1–9 cm</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#0284c7"></span> +10–24</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#1d4ed8"></span> +25–49</span>
@@ -2000,7 +2002,7 @@
 
       mapLegendBar.innerHTML = `
         <div class="flex flex-wrap items-center gap-3">
-          <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} meetpunten</span>
+          <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} stations</span>
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> &lt;30 cm</span>
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span> 30–99</span>
           <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 100–199</span>
@@ -2275,7 +2277,7 @@
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 min-w-0">
                       <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[10px] sm:text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
-                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en meetpunten op de kaart">Kaart</button>
+                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en stations op de kaart">Kaart</button>
                     </div>
                     <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate sm:hidden">${escapeHtml(res.region)}</div>
                   </div>
@@ -2299,7 +2301,7 @@
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
                       <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[10px] sm:text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
-                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 hidden sm:inline px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en meetpunten op de kaart">Kaart</button>
+                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 hidden sm:inline px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en stations op de kaart">Kaart</button>
                     </div>
                     <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate md:hidden">${escapeHtml(res.region)}</div>
                   </div>
@@ -2332,7 +2334,7 @@
                   <td class="py-2 px-2 sm:px-3 text-right text-[11px] text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m' : '—'}</td>
                   <td class="py-2 px-1 sm:px-3 text-right text-xs text-slate-400 whitespace-nowrap">${role === 'dal' ? `<span class="font-semibold text-slate-700 dark:text-slate-200">${st.snowDepth} cm</span>` : ''}</td>
                   <td class="py-2 pl-1 pr-2.5 sm:px-3 text-right text-xs whitespace-nowrap">${role !== 'dal' ? `<span class="font-bold text-slate-800 dark:text-slate-100">${st.snowDepth} cm</span>` : ''}</td>
-                  <td class="py-2 pl-2 pr-4 text-right text-[11px] text-slate-400 hidden sm:table-cell truncate" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
+                  <td class="py-2 pl-2 pr-4 text-right text-[11px] text-slate-400 hidden sm:table-cell truncate" title="Afstand van dit station tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                 </tr>
               `;
             }
@@ -2350,7 +2352,7 @@
                 <td class="py-2 px-1 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new24h, rp==='24h')}</td>
                 <td class="py-2 px-1 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new48h, rp==='48h')}</td>
                 <td class="py-2 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new72h, rp==='72h')}</td>
-                <td class="py-2 pl-2 pr-4 text-right text-[11px] text-slate-400 hidden md:table-cell truncate" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
+                <td class="py-2 pl-2 pr-4 text-right text-[11px] text-slate-400 hidden md:table-cell truncate" title="Afstand van dit station tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
               </tr>
             `;
           }).join('');
@@ -2417,15 +2419,15 @@
       const locLabel = state.rankingCountry === 'all'
         ? areaLbl
         : `${state.rankingArea !== 'europe' ? areaLbl + ' · ' : ''}${state.rankingCountry}${state.rankingRegion !== 'all' ? ' · ' + state.rankingRegion : ''}`;
-      const cntTxt = list.length === 1 ? '1 meetpunt' : `${list.length.toLocaleString('nl-NL')} meetpunten`;
+      const cntTxt = list.length === 1 ? '1 station' : `${list.length.toLocaleString('nl-NL')} stations`;
       rankingSummaryText.textContent = state.rankingViewMode === 'new'
-        ? `${locLabel}: ${list.length.toLocaleString('nl-NL')} actuele meetpunten (${pLbl})`
+        ? `${locLabel}: ${list.length.toLocaleString('nl-NL')} actuele stations (${pLbl})`
         : `${locLabel}: ${cntTxt}`;
 
       const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400';
 
       if (state.rankingViewMode === 'depth') {
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-2.5 sm:pl-4 pr-1 w-6 sm:w-10">#</th><th class="py-2.5 px-1.5 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden sm:table-cell">Hoogte</th><th class="py-2.5 px-1.5 sm:px-3 text-right text-sky-600 dark:text-sky-400 whitespace-nowrap">Sneeuw ↓</th><th class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right whitespace-nowrap">24u</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Historie</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
+        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-2.5 sm:pl-4 pr-1 w-6 sm:w-10">#</th><th class="py-2.5 px-1.5 sm:px-3">Station</th><th class="py-2.5 px-2 sm:px-3 text-right hidden sm:table-cell">Hoogte</th><th class="py-2.5 px-1.5 sm:px-3 text-right text-sky-600 dark:text-sky-400 whitespace-nowrap">Sneeuw ↓</th><th class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right whitespace-nowrap">24u</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Historie</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const pct = maxD > 0 ? Math.max(2, Math.round((st.snowDepth / maxD) * 100)) : 0;
           const measTxt = formatMeasuredAt(st.measuredAt);
@@ -2444,7 +2446,7 @@
         const vis24 = p === '24h' ? '' : 'hidden sm:table-cell';
         const vis48 = p === '48h' ? '' : 'hidden sm:table-cell';
         const vis72 = p === '72h' ? '' : 'hidden sm:table-cell';
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-2 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Historie</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
+        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-2 sm:px-3">Station</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Historie</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const measTxt = formatMeasuredAt(st.measuredAt);
           const skiSuffix = st.skiArea
@@ -2456,7 +2458,7 @@
         }).join('');
       }
 
-      rankingCount.textContent = list.length ? `Toont ${start+1}–${start+pageList.length} van ${list.length}` : '0 meetpunten';
+      rankingCount.textContent = list.length ? `Toont ${start+1}–${start+pageList.length} van ${list.length}` : '0 stations';
       rankingPaginationControls.innerHTML = totalPages<=1 ? '' : `<button type="button" ${state.rankingPage<=1?'disabled':`onclick="window.setRankingPage(${state.rankingPage-1})"`} class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">← Vorige</button><span class="px-2 font-semibold">${state.rankingPage} / ${totalPages}</span><button type="button" ${state.rankingPage>=totalPages?'disabled':`onclick="window.setRankingPage(${state.rankingPage+1})"`} class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800">Volgende →</button>`;
     }
 
@@ -2871,7 +2873,7 @@
       histMiniMapFocusBtn.classList.remove('hidden');
       histMiniMapFocusBtn.title = isArch
         ? `Bekijk archiefstation ${formatStationDisplay(st)} op de grote sneeuwkaart`
-        : 'Bekijk dit meetpunt op de grote sneeuwkaart';
+        : 'Bekijk dit station op de grote sneeuwkaart';
       histMiniMapFocusBtn.onclick = () => focusStationOnBigMap(st);
 
       if (!histMiniMapInstance) {
@@ -3929,7 +3931,7 @@
       const dateStamp = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
       ctx.fillStyle = subCol;
       ctx.textAlign = 'right';
-      ctx.fillText(`snowdata.nl · ${dateStamp}`, totalW - padX, footMidY);
+      ctx.fillText(`SnowData.nl · ${dateStamp}`, totalW - padX, footMidY);
 
       const dataUrl = out.toDataURL('image/jpeg', 0.94);
       const a = document.createElement('a');
@@ -4217,10 +4219,10 @@
         proxyModalTitle.textContent = `${otherRoleTitle} · ${formatStationDisplay(st)}`;
         proxyModalSub.textContent = `${ctx.proxyCount} winters (${ctx.proxySpan})`;
         proxyModalExplanation.textContent = ctx.isMixed
-          ? `De paars gestippelde winters (${ctx.proxySpan}) zijn gemeten bij een ${isActiveStation ? 'naburig station' : 'ouder archiefstation'} op een andere locatie en hoogte. Omdat wind, ligging en hoogte kunnen verschillen, worden deze apart getoond en blijft de mediaan zuiver berekend op het eigen meetpunt.`
+          ? `De paars gestippelde winters (${ctx.proxySpan}) zijn gemeten bij een ${isActiveStation ? 'naburig station' : 'ouder archiefstation'} op een andere locatie en hoogte. Omdat wind, ligging en hoogte kunnen verschillen, worden deze apart getoond en blijft de mediaan zuiver berekend op het eigen station.`
           : (isActiveStation
-            ? `De meerjarige sneeuwhistorie (${ctx.proxySpan}) komt van een naburig station dat nog steeds actief is, omdat dit huidige live-meetpunt zelf geen langjarige openbare sneeuwhistorie heeft. De blauwe lijn van het lopende seizoen is wél gemeten door dit eigen meetpunt.`
-            : `De meerjarige sneeuwhistorie (${ctx.proxySpan}) is afkomstig van een ouder, inmiddels gestopt archiefstation in de buurt. De blauwe lijn van het lopende seizoen is gemeten door dit huidige meetpunt zelf.`);
+            ? `De meerjarige sneeuwhistorie (${ctx.proxySpan}) komt van een naburig station dat nog steeds actief is, omdat dit huidige live-station zelf geen langjarige openbare sneeuwhistorie heeft. De blauwe lijn van het lopende seizoen is wél gemeten door dit eigen station.`
+            : `De meerjarige sneeuwhistorie (${ctx.proxySpan}) is afkomstig van een ouder, inmiddels gestopt archiefstation in de buurt. De blauwe lijn van het lopende seizoen is gemeten door dit huidige station zelf.`);
 
         proxyModalOtherHeading.textContent = otherRoleTitle;
         proxyModalCurName.textContent = `${st.flag} ${formatStationDisplay(st)}`;
