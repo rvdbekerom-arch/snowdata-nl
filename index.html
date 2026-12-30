@@ -798,7 +798,7 @@
     let SKI_AREA_POLYS=null, SKI_AREA_POLYS_PROMISE=null;
     let SKI_LIFTS=null, SKI_LIFTS_PROMISE=null;
     const SKI_AREA_MIN_ZOOM = 10;
-    const SKI_LIFTS_MIN_ZOOM = 11;
+    const SKI_LIFTS_MIN_ZOOM = 10;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let historyHighlightContext=null;
     let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
@@ -1625,62 +1625,7 @@
     }
 
     function renderMapSkiAreaPolygons() {
-      if (!mapInstance || !skiAreasLayer) return;
-      skiAreasLayer.clearLayers();
-      if (!SKI_AREA_POLYS) return;
-      const zoom = mapInstance.getZoom();
-      const selectedId = state.selectedResortId;
-      if (zoom < SKI_AREA_MIN_ZOOM && !selectedId) return;
-
-      const viewBounds = mapInstance.getBounds().pad(0.15);
-      const dark = state.darkMode;
-
-      for (const [areaId, entry] of Object.entries(SKI_AREA_POLYS)) {
-        const isSelected = Boolean(selectedId && areaId === selectedId);
-        if (!isSelected) {
-          if (zoom < SKI_AREA_MIN_ZOOM) continue;
-          const bb = entry.bbox;
-          if (bb && bb.length === 4) {
-            if (bb[1] < viewBounds.getSouth() || bb[0] > viewBounds.getNorth() || bb[3] < viewBounds.getWest() || bb[2] > viewBounds.getEast()) {
-              continue;
-            }
-          }
-        }
-        const style = isSelected
-          ? {
-              pane: 'skiAreaPane',
-              color: dark ? '#f8fafc' : '#0f172a',
-              weight: 1.25,
-              opacity: 0.85,
-              fillColor: dark ? '#cbd5e1' : '#334155',
-              fillOpacity: dark ? 0.13 : 0.08,
-              lineJoin: 'round',
-              lineCap: 'round',
-            }
-          : {
-              pane: 'skiAreaPane',
-              color: dark ? '#e2e8f0' : '#0f172a',
-              weight: 0.9,
-              opacity: dark ? 0.34 : 0.30,
-              fillColor: dark ? '#94a3b8' : '#334155',
-              fillOpacity: dark ? 0.08 : 0.05,
-              lineJoin: 'round',
-              lineCap: 'round',
-            };
-        for (const ring of (entry.polys || [])) {
-          if (!Array.isArray(ring) || ring.length < 3) continue;
-          const poly = L.polygon(smoothPolygonRing(ring), style);
-          poly.bindTooltip(`⛷️ ${escapeHtml(entry.name)}`, { sticky: true, direction: 'top', className: 'snow-map-tooltip' });
-          poly.on('click', () => {
-            if (isSelected) {
-              deselectSkiAreaKeepZoom();
-            } else {
-              window.pickSearchSuggestion('resort', areaId);
-            }
-          });
-          poly.addTo(skiAreasLayer);
-        }
-      }
+      if (skiAreasLayer) skiAreasLayer.clearLayers();
     }
 
     function ensureSkiLiftsLoaded(onReady) {
@@ -1711,8 +1656,8 @@
       const dark = state.darkMode;
       const liftColor = dark ? '#0b0f19' : '#334155';
       const dotFill = dark ? '#475569' : '#ffffff';
-      const weight = z >= 13 ? 1.3 : 1.05;
-      const opacity = dark ? 0.65 : 0.52;
+      const weight = z >= 13 ? 1.3 : (z >= 11 ? 1.05 : 0.85);
+      const opacity = dark ? (z >= 11 ? 0.65 : 0.50) : (z >= 11 ? 0.52 : 0.42);
 
       for (const pts of SKI_LIFTS) {
         if (!Array.isArray(pts) || pts.length < 2) continue;
@@ -2730,31 +2675,8 @@
       return best;
     }
 
-    function renderMiniMapSkiAreaPolygon(st) {
-      if (!histMiniMapInstance || !histMiniMapSkiLayer) return;
-      histMiniMapSkiLayer.clearLayers();
-      if (!st || !SKI_AREA_POLYS) return;
-      if (histMiniMapInstance.getZoom() < SKI_AREA_MIN_ZOOM) return;
-      const areaId = st.skiAreaId || STATION_RESORT_MAP.get(st.id)?.resort?.id;
-      const entry = areaId ? SKI_AREA_POLYS[areaId] : null;
-      if (!entry) return;
-      const dark = state.darkMode;
-      const style = {
-        pane: 'miniSkiAreaPane',
-        color: dark ? '#f8fafc' : '#0f172a',
-        weight: 1.15,
-        opacity: dark ? 0.72 : 0.65,
-        fillColor: dark ? '#cbd5e1' : '#334155',
-        fillOpacity: dark ? 0.12 : 0.07,
-        lineJoin: 'round',
-        lineCap: 'round',
-      };
-      for (const ring of (entry.polys || [])) {
-        if (!Array.isArray(ring) || ring.length < 3) continue;
-        L.polygon(smoothPolygonRing(ring), style)
-          .bindTooltip(`⛷️ ${escapeHtml(entry.name)}`, { sticky: true, direction: 'top', className: 'snow-map-tooltip' })
-          .addTo(histMiniMapSkiLayer);
-      }
+    function renderMiniMapSkiAreaPolygon() {
+      if (histMiniMapSkiLayer) histMiniMapSkiLayer.clearLayers();
     }
 
     function renderHistoryMiniMap(st, nearActive = null, nearArchive = null) {
