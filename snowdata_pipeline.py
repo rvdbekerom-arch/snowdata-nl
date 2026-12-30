@@ -107,6 +107,7 @@ COUNTRY_FLAGS = {
     "Andorra": "🇦🇩",
     "Roemenië": "🇷🇴",
     "Bulgarije": "🇧🇬",
+    "België": "🇧🇪",
 }
 
 ACRONYM_MAP = {
@@ -125,6 +126,9 @@ ACRONYM_MAP = {
     "smhi": "SMHI",
     "fmi": "FMI",
     "ehyd": "eHYD",
+    "kmi": "KMI",
+    "saih": "SAIH",
+    "che": "CHE",
 }
 
 SMALL_WORDS_NL = {
@@ -813,6 +817,10 @@ def normalize_region(
             return "Rijnland-Palts"
         if "niedersachsen" in low:
             return "Nedersaksen"
+        if "schleswig" in low:
+            return "Sleeswijk-Holstein"
+        if "berlin" in low:
+            return "Berlijn"
         if raw and raw.lower() != "duitsland":
             return format_station_name(raw)
         return "Beieren" if lat < 49.8 and lng > 9.5 else "Baden-Württemberg"
@@ -1171,7 +1179,7 @@ def _load_noaa_isd_catalog(country_fips: Set[str]) -> Dict[str, Tuple[str, float
                 reader = csv.DictReader(io.StringIO(resp.text))
                 for row in reader:
                     ctry = (row.get("CTRY") or "").strip().upper()
-                    if ctry not in {"NO", "LO", "EZ", "SP", "PL"}:
+                    if ctry not in {"NO", "LO", "EZ", "SP", "PL", "BE"}:
                         continue
                     usaf = (row.get("USAF") or "").strip()
                     wban = (row.get("WBAN") or "").strip().zfill(5)
@@ -2139,6 +2147,8 @@ def _station_source_group(sid: str, source: str) -> str:
         return "arso-ams"
     if sid.startswith("dwd-cdc-"):
         return "dwd-cdc"
+    if sid.startswith("dwd-rr-"):
+        return "dwd-rr"
     if sid.startswith("dwd-"):
         return "dwd"
     if sid.startswith("mf-"):
@@ -2154,8 +2164,12 @@ def _station_source_group(sid: str, source: str) -> str:
         return "no-synop"
     if sid.startswith("es-xema-"):
         return "es-xema"
+    if sid.startswith("es-ebro-"):
+        return "es-ebro"
     if sid.startswith("es-wmo-"):
         return "es-wmo"
+    if sid.startswith("be-wmo-"):
+        return "be-wmo"
     if sid.startswith("ad-"):
         return "ad-meteo"
     if sid.startswith("cz-"):
@@ -2175,7 +2189,7 @@ def _station_source_priority(sid: str, name: str, altitude: int) -> int:
         return 100
     if sid.startswith("meteoswiss-"):
         return 100
-    if sid.startswith("dwd-") and not sid.startswith("dwd-cdc-"):
+    if sid.startswith("dwd-") and not sid.startswith(("dwd-cdc-", "dwd-rr-")):
         return 100
     if sid.startswith("smhi-"):
         return 100
@@ -2183,13 +2197,15 @@ def _station_source_priority(sid: str, name: str, altitude: int) -> int:
         return 100
     if sid.startswith(("no-", "es-xema-", "ad-", "cz-", "sk-")):
         return 98
+    if sid.startswith("es-ebro-"):
+        return 97
     if sid.startswith("slf-imis-"):
         return 98
     if sid.startswith(("it-bz-", "it-tn-", "it-lomb-")):
         return 96
     if sid.startswith("arso-meteo-"):
         return 96
-    if sid.startswith("es-wmo-"):
+    if sid.startswith(("es-wmo-", "be-wmo-")):
         return 94
     if sid.startswith("mf-"):
         raw = sid[3:]
@@ -2202,6 +2218,8 @@ def _station_source_priority(sid: str, name: str, altitude: int) -> int:
         return 90
     if sid.startswith("dwd-cdc-"):
         return 90
+    if sid.startswith("dwd-rr-"):
+        return 88
     if sid.startswith("slf-sp-"):
         return 85
     if sid.startswith("lwd-"):
@@ -2911,6 +2929,71 @@ def _fetch_dwd_cdc_reading(dwd5: str, now: datetime) -> Optional[Tuple[float, Op
     return None
 
 
+def _load_dwd_cdc_rr_stations(min_alt: int = 450) -> List[Tuple[str, str, str, float, float, int]]:
+    url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/more_precip/recent/RR_Tageswerte_Beschreibung_Stationen.txt"
+    result: List[Tuple[str, str, str, float, float, int]] = []
+    cutoff_ymd = (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y%m%d")
+    try:
+        r = get_session().get(url, timeout=25)
+        if r.status_code != 200:
+            return result
+        text = r.content.decode("latin-1", errors="replace")
+        for line in text.splitlines()[2:]:
+            m = re.match(r"^\s*(\d{5})\s+(\d{8})\s+(\d{8})\s+(-?\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(.+)$", line)
+            if not m:
+                continue
+            dwd5, _, bis_d, alt_s, lat_s, lng_s, tail = m.groups()
+            if bis_d < cutoff_ymd:
+                continue
+            alt = int(alt_s)
+            if alt < min_alt:
+                continue
+            tail_clean = re.sub(r"\s+(Frei|Abgabe)\s*$", "", tail.strip(), flags=re.I).strip()
+            bundesland = "Duitsland"
+            name = tail_clean
+            for bl in DWD_BUNDESLAENDER:
+                if tail_clean.endswith(bl):
+                    bundesland = bl
+                    name = tail_clean[: -len(bl)].strip()
+                    break
+            result.append((dwd5, name, bundesland, float(lat_s), float(lng_s), alt))
+    except Exception as exc:
+        log.debug("DWD RR stationslijst fout: %s", exc)
+    return result
+
+
+def _fetch_dwd_rr_reading(dwd5: str, now: datetime) -> Optional[Tuple[float, Optional[float], datetime]]:
+    recent_url = f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/more_precip/recent/tageswerte_RR_{dwd5}_akt.zip"
+    try:
+        zresp = get_session().get(recent_url, timeout=12)
+        if zresp.status_code != 200:
+            return None
+        with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
+            prod_files = [n for n in zf.namelist() if n.startswith("produkt_nieder_") and n.endswith(".txt")]
+            if not prod_files:
+                return None
+            with zf.open(prod_files[0]) as f:
+                rows = list(csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"))
+        for row in reversed(rows[-10:]):
+            row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
+            snow_cm = safe_float(row_u.get("SH_TAG"))
+            d_raw = row_u.get("MESS_DATUM", "")
+            if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 700):
+                continue
+            try:
+                obs_dt = datetime.strptime(d_raw, "%Y%m%d").replace(hour=6, tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if (now - obs_dt).days > 4:
+                continue
+            nsh = safe_float(row_u.get("NSH_TAG"))
+            new24 = sanitize_reported_new24(nsh, snow_cm) if nsh is not None else None
+            return (snow_cm, new24, obs_dt)
+    except Exception:
+        return None
+    return None
+
+
 def fetch_dwd_germany() -> List[SnowObservation]:
     obs_list: List[SnowObservation] = []
     now = datetime.now(timezone.utc)
@@ -2976,8 +3059,8 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                 )
             )
 
-    # Extra Duitse bergstations >= 550 m parallel ophalen
-    extra_dwd = [s for s in _load_dwd_cdc_mountain_stations(min_alt=550) if s[0] not in seen_dwd5]
+    # Alle actieve DWD KL-klimaatstations in heel Duitsland (alle hoogtes, met kwalitatieve SHK_TAG sneeuwhoogte + historie)
+    extra_dwd = [s for s in _load_dwd_cdc_mountain_stations(min_alt=0) if s[0] not in seen_dwd5]
     extra_dwd.sort(key=lambda x: x[5], reverse=True)
 
     def _fetch_extra(entry: Tuple[str, str, str, float, float, int]) -> Optional[SnowObservation]:
@@ -3001,17 +3084,69 @@ def fetch_dwd_germany() -> List[SnowObservation]:
             license="CC BY 4.0",
         )
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futs = [pool.submit(_fetch_extra, e) for e in extra_dwd[:45]]
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        futs = [pool.submit(_fetch_extra, e) for e in extra_dwd]
         for fut in as_completed(futs):
             try:
                 obs = fut.result()
                 if obs is not None:
+                    seen_dwd5.add(obs.station_id.replace("dwd-cdc-", ""))
                     obs_list.append(obs)
             except Exception:
                 continue
 
-    log.info("DWD Duitsland: %d stations opgehaald", len(obs_list))
+    # Extra DWD neerslag-/sneeuwstations (more_precip / RR >= 450 m, o.a. Willingen, Eifel/Weißer Stein, Allgäu, Schwarzwald)
+    # Sla stations over die al in KL zitten of op vrijwel dezelfde plek liggen (< 1.5 km en < 80 m hoogteverschil)
+    kl_coords = [(o.lat, o.lng, o.altitude) for o in obs_list]
+    rr_candidates: List[Tuple[str, str, str, float, float, int]] = []
+    for entry in _load_dwd_cdc_rr_stations(min_alt=450):
+        dwd5, name, bundesland, lat, lng, alt = entry
+        if dwd5 in seen_dwd5:
+            continue
+        if any(
+            abs(lat - kl_lat) < 0.02 and abs(lng - kl_lng) < 0.03
+            and haversine_km(lat, lng, kl_lat, kl_lng) < 1.5
+            and abs(alt - kl_alt) < 80
+            for kl_lat, kl_lng, kl_alt in kl_coords
+        ):
+            continue
+        rr_candidates.append(entry)
+
+    def _fetch_extra_rr(entry: Tuple[str, str, str, float, float, int]) -> Optional[SnowObservation]:
+        dwd5, name, bundesland, lat, lng, alt = entry
+        rr = _fetch_dwd_rr_reading(dwd5, now)
+        if rr is None:
+            return None
+        return SnowObservation(
+            station_id=f"dwd-rr-{dwd5}",
+            name=name,
+            country="Duitsland",
+            region=normalize_region(bundesland, "Duitsland", lat, lng),
+            lat=lat,
+            lng=lng,
+            altitude=alt,
+            snow_depth_cm=rr[0],
+            new_24h_cm=rr[1],
+            measured_at=rr[2],
+            source="Deutscher Wetterdienst (DWD CDC)",
+            source_url="https://opendata.dwd.de",
+            license="CC BY 4.0",
+        )
+
+    rr_added = 0
+    if rr_candidates:
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            futs = [pool.submit(_fetch_extra_rr, e) for e in rr_candidates]
+            for fut in as_completed(futs):
+                try:
+                    obs = fut.result()
+                    if obs is not None:
+                        obs_list.append(obs)
+                        rr_added += 1
+                except Exception:
+                    continue
+
+    log.info("DWD Duitsland: %d stations opgehaald (waarvan %d extra RR-sneeuwstations)", len(obs_list), rr_added)
     return obs_list
 
 
@@ -4152,6 +4287,213 @@ def fetch_spain_snow() -> List[SnowObservation]:
     except Exception as exc:
         log.warning("Spanje WMO SYNOP fout: %s", exc)
 
+    # 3. SAIH Ebro Telenivómetros (officiële Spaanse overheids-sneeuwsensoren: Pyreneeën o.a. Astún/Canal Roya,
+    #    Cerler/Eriste & La Besurta, Formigal/Izas, Panticosa/Bachimaña, Ordesa + Cordillera Cantábrica & Sistema Ibérico)
+    saih_ebro_meta: Dict[str, Tuple[str, str, float, float, int]] = {
+        "N001": ("Quimboa", "Pyreneeën", 42.8647, -0.7641, 1810),
+        "N002": ("Izas", "Pyreneeën", 42.7471, -0.4312, 2080),
+        "N003": ("Canal Roya", "Pyreneeën", 42.7890, -0.4488, 1971),
+        "N004": ("Bachimaña", "Pyreneeën", 42.7909, -0.2210, 2220),
+        "N005": ("Lapazosa", "Pyreneeën", 42.7084, -0.0769, 2140),
+        "N006": ("Ordiceto", "Pyreneeën", 42.6685, 0.2768, 2380),
+        "N008": ("Salenques", "Pyreneeën", 42.6057, 0.6972, 2600),
+        "N009": ("Eriste", "Pyreneeën", 42.6245, 0.4515, 2350),
+        "N010": ("Airoto", "Pyreneeën", 42.7032, 1.0255, 2380),
+        "N011": ("Aixeus", "Pyreneeën", 42.6100, 1.3676, 2400),
+        "N012": ("Valdecebollas", "Cordillera Cantábrica", 42.9724, -4.3590, 1910),
+        "N014": ("Sarrios - Formigal", "Pyreneeën", 42.7615, -0.3922, 1800),
+        "N015": ("La Besurta", "Pyreneeën", 42.6767, 0.6542, 1930),
+        "N016": ("Laguna Neila", "Sistema Ibérico", 42.0463, -3.0589, 1900),
+    }
+    try:
+        ebro_seen: Set[str] = set()
+        ebro_cnt = 0
+        ebro_headers = {"User-Agent": "Mozilla/5.0 (compatible; snowdata.nl/1.0)"}
+        for slug in (
+            "mapa-telenivometros-TN1-pirineos",
+            "mapa-telenivometros-TN2-cordillera-cantabrica",
+            "mapa-telenivometros-TN3-sistema-iberico",
+        ):
+            try:
+                er = sess.get(
+                    "https://www.saihebro.com/api/mapa/getDatosMapa",
+                    params={"slug": slug},
+                    headers=ebro_headers,
+                    timeout=20,
+                )
+                if er.status_code != 200:
+                    continue
+                payload = er.json()
+                for row in payload.get("DATOS") or []:
+                    code = str(row.get("CW_REMOTA_TXT") or "").strip().upper()
+                    if not code or code in ebro_seen or code not in saih_ebro_meta:
+                        continue
+                    nieve_tag = next(
+                        (t for t in (row.get("TAGS") or []) if str(t.get("LS_TIPO_SENAL") or "").upper() == "NIEVE"),
+                        None,
+                    )
+                    if not nieve_tag:
+                        continue
+                    raw_val = str(nieve_tag.get("VALOR") or "").strip().replace(",", ".")
+                    snow_cm = safe_float(raw_val)
+                    ts_raw = str(nieve_tag.get("ULTIMA_FECHA") or "").strip()
+                    if snow_cm is None or not (0.0 <= snow_cm <= 600.0) or not ts_raw:
+                        continue
+                    try:
+                        # SAIH Ebro levert Spaanse lokale tijd (CET = UTC+1 in winter, CEST = UTC+2 in zomer)
+                        dt_naive = datetime.strptime(ts_raw[:19], "%Y-%m-%d %H:%M:%S")
+                        utc_offset_h = 2 if (4 <= dt_naive.month <= 9) else 1
+                        ts = (dt_naive - timedelta(hours=utc_offset_h)).replace(tzinfo=timezone.utc)
+                    except ValueError:
+                        continue
+                    if (now - ts).days > 14 or ts > now + timedelta(hours=3):
+                        continue
+                    ebro_seen.add(code)
+                    st_name, st_reg, lat, lng, alt = saih_ebro_meta[code]
+                    obs_list.append(
+                        SnowObservation(
+                            station_id=f"es-ebro-{code.lower()}",
+                            name=st_name,
+                            country="Spanje",
+                            region=st_reg,
+                            lat=lat,
+                            lng=lng,
+                            altitude=alt,
+                            snow_depth_cm=round(snow_cm, 1),
+                            measured_at=ts,
+                            source="SAIH Ebro (CHE)",
+                            source_url="https://www.saihebro.com/tiempo-real/mapa-telenivometros-TNG-telenivometros-general",
+                            license="Open Data",
+                        )
+                    )
+                    ebro_cnt += 1
+            except Exception as exc:
+                log.debug("SAIH Ebro %s fout: %s", slug, exc)
+        if ebro_cnt:
+            log.info("Spanje (SAIH Ebro telenivómetros): %d stations opgehaald", ebro_cnt)
+    except Exception as exc:
+        log.warning("Spanje SAIH Ebro fout: %s", exc)
+
+    return obs_list
+
+
+def fetch_belgium_snow() -> List[SnowObservation]:
+    """
+    Haalt actuele sneeuwhoogtes (WMO SYNOP 4E'sss) voor Belgische KMI-stations (blok 064xx) op,
+    verrijkt met exacte stationsnamen, coördinaten en hoogtes uit de officiële KMI WFS open data.
+    """
+    obs_list: List[SnowObservation] = []
+    sess = get_session()
+    be_fallback: Dict[str, Tuple[str, str, float, float, int]] = {
+        "06494": ("Mont Rigi", "Hoge Venen", 50.5108, 6.0734, 673),
+        "06496": ("Elsenborn", "Hoge Venen", 50.4824, 6.1813, 565),
+        "06476": ("Saint-Hubert", "Ardennen", 50.0389, 5.4038, 557),
+        "06490": ("Spa", "Ardennen", 50.4786, 5.9099, 482),
+        "06484": ("Buzenol", "Luxemburg", 49.6204, 5.5872, 324),
+        "06472": ("Humain", "Ardennen", 50.1937, 5.2552, 295),
+        "06456": ("Florennes", "Namen", 50.2346, 4.6530, 288),
+        "06455": ("Dourbes", "Namen", 50.0954, 4.5946, 235),
+        "06449": ("Gosselies", "Henegouwen", 50.4544, 4.4421, 192),
+        "06478": ("Bierset", "Luik", 50.6453, 5.4587, 178),
+        "06459": ("Ernage", "Namen", 50.5819, 4.6892, 159),
+        "06458": ("Beauvechain", "Waals-Brabant", 50.7457, 4.7633, 121),
+        "06447": ("Ukkel", "Brussel", 50.7969, 4.3579, 101),
+        "06432": ("Chièvres", "Henegouwen", 50.5722, 3.8314, 61),
+        "06451": ("Zaventem", "Vlaams-Brabant", 50.8964, 4.5268, 58),
+        "06479": ("Kleine-Brogel", "Limburg", 51.1688, 5.4627, 55),
+        "06465": ("Schaffen", "Vlaams-Brabant", 50.9970, 5.0620, 52),
+        "06477": ("Diepenbeek", "Limburg", 50.9155, 5.4503, 39),
+        "06428": ("Semmerzake", "Oost-Vlaanderen", 50.9406, 3.6697, 36),
+        "06414": ("Beitem", "West-Vlaanderen", 50.9040, 3.1217, 25),
+        "06464": ("Retie", "Antwerpen", 51.2214, 5.0272, 22),
+        "06434": ("Melle", "Oost-Vlaanderen", 50.9803, 3.8160, 15),
+        "06450": ("Deurne", "Antwerpen", 51.1914, 4.4518, 14),
+        "06418": ("Zeebrugge", "West-Vlaanderen", 51.3474, 3.2018, 12),
+        "06439": ("Sint-Katelijne-Waver", "Antwerpen", 51.0751, 4.5246, 8),
+        "06400": ("Koksijde", "West-Vlaanderen", 51.0881, 2.6524, 5),
+        "06438": ("Stabroek", "Antwerpen", 51.3248, 4.3638, 4),
+        "06407": ("Middelkerke", "West-Vlaanderen", 51.2003, 2.8873, 4),
+    }
+
+    def _be_region(wmo: str, lat: float, lng: float, alt: int) -> str:
+        if wmo in be_fallback:
+            return be_fallback[wmo][1]
+        if alt >= 500 and lng >= 5.8:
+            return "Hoge Venen"
+        if lat < 50.55 and lng >= 4.9:
+            return "Ardennen"
+        return "Wallonië" if lat < 50.72 else "Vlaanderen"
+
+    kmi_meta: Dict[str, Tuple[str, str, float, float, int]] = dict(be_fallback)
+    try:
+        r = sess.get(
+            "https://opendata.meteo.be/service/wfs",
+            params={
+                "service": "WFS",
+                "version": "2.0.0",
+                "request": "GetFeature",
+                "typeNames": "synop:synop_station",
+                "outputFormat": "application/json",
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            for feat in (r.json().get("features") or []):
+                props = feat.get("properties") or {}
+                if props.get("date_end") is not None:
+                    continue
+                code_raw = str(props.get("code") or "").strip()
+                if not code_raw.isdigit():
+                    continue
+                wmo = code_raw.zfill(5)
+                if not wmo.startswith("064"):
+                    continue
+                coords = (feat.get("geometry") or {}).get("coordinates") or []
+                if len(coords) < 2:
+                    continue
+                lng_v, lat_v = float(coords[0]), float(coords[1])
+                alt_v = int(round(safe_float(props.get("altitude")) or 0))
+                raw_nm = str(props.get("name") or wmo).strip()
+                if wmo in be_fallback:
+                    clean_nm = be_fallback[wmo][0]
+                else:
+                    clean_nm = format_station_name(re.sub(r"\s*\([^)]*\)\s*$", "", raw_nm))
+                kmi_meta[wmo] = (clean_nm, _be_region(wmo, lat_v, lng_v, alt_v), lat_v, lng_v, alt_v)
+    except Exception as exc:
+        log.debug("KMI WFS stationslijst fallback gebruikt: %s", exc)
+
+    try:
+        block_data = _fetch_ogimet_block_snow("06", hours_back=168)
+        be_cnt = 0
+        for wmo, series in sorted(block_data.items()):
+            if not wmo.startswith("064"):
+                continue
+            meta = kmi_meta.get(wmo)
+            if not meta:
+                continue
+            st_name, st_reg, lat, lng, alt = meta
+            be_cnt += 1
+            for snow_cm, temp_c, ts in series:
+                obs_list.append(
+                    SnowObservation(
+                        station_id=f"be-wmo-{wmo}",
+                        name=st_name,
+                        country="België",
+                        region=st_reg,
+                        lat=lat,
+                        lng=lng,
+                        altitude=alt,
+                        snow_depth_cm=snow_cm,
+                        temp_c=temp_c,
+                        measured_at=ts,
+                        source="KMI / WMO SYNOP",
+                        source_url="https://opendata.meteo.be",
+                        license="WMO Open SYNOP",
+                    )
+                )
+        log.info("België (KMI / WMO SYNOP): %d stations met sneeuwmeting opgehaald", be_cnt)
+    except Exception as exc:
+        log.warning("België WMO SYNOP fout: %s", exc)
     return obs_list
 
 
@@ -5014,70 +5356,125 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     return total_rows
 
 
-def backfill_dwd_history(conn: sqlite3.Connection) -> int:
+def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False) -> int:
     total_rows = 0
     sess = get_session()
-    hist_index_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
+    kl_hist_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
+    rr_hist_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/more_precip/historical/"
     proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     live_de = conn.execute(
-        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Duitsland' AND station_id NOT LIKE 'archive-%'"
+        "SELECT station_id, name, lat, lng, altitude FROM stations WHERE country = 'Duitsland' AND station_id NOT LIKE 'archive-%'"
     ).fetchall()
 
-    dwd_targets: Dict[str, Tuple[str, str, float, float, int]] = {}
+    existing_hist_counts: Dict[str, int] = {}
+    if only_missing:
+        for sid_r, cnt_r in conn.execute(
+            """
+            SELECT d.station_id, COUNT(*)
+            FROM daily_history d
+            JOIN stations s ON s.station_id = d.station_id
+            WHERE s.country = 'Duitsland' AND d.origin = 'own_archive'
+            GROUP BY d.station_id
+            """
+        ).fetchall():
+            existing_hist_counts[str(sid_r)] = int(cnt_r or 0)
+
+    # kind: 'kl' of 'rr' -> (own_sid, st_nm, lat, lng, alt)
+    dwd_targets: Dict[Tuple[str, str], Tuple[str, str, float, float, int]] = {}
     dwd_successor_cdc: Dict[str, str] = {"05792": "20278"}
     for wmo, dwd5, st_nm, _, lat, lng, alt in KEY_DWD_STATIONS:
-        dwd_targets[dwd5] = (f"dwd-{wmo}", st_nm, lat, lng, alt)
-    for l_sid, l_lat, l_lng, l_alt in live_de:
+        own_sid = f"dwd-{wmo}"
+        if only_missing and existing_hist_counts.get(own_sid, 0) >= 365:
+            continue
+        dwd_targets[("kl", dwd5)] = (own_sid, st_nm, lat, lng, alt)
+    for l_sid, l_name, l_lat, l_lng, l_alt in live_de:
+        if only_missing and existing_hist_counts.get(l_sid, 0) >= 365:
+            continue
         if l_sid.startswith("dwd-cdc-"):
             dwd5 = l_sid.replace("dwd-cdc-", "").zfill(5)
             if dwd5 in dwd_successor_cdc.values():
                 continue
-            dwd_targets[dwd5] = (l_sid, dwd5, float(l_lat), float(l_lng), int(l_alt))
+            dwd_targets[("kl", dwd5)] = (l_sid, str(l_name or dwd5), float(l_lat), float(l_lng), int(l_alt))
+        elif l_sid.startswith("dwd-rr-"):
+            dwd5 = l_sid.replace("dwd-rr-", "").zfill(5)
+            dwd_targets[("rr", dwd5)] = (l_sid, str(l_name or dwd5), float(l_lat), float(l_lng), int(l_alt))
+
+    if not dwd_targets:
+        return 0
 
     try:
-        idx_resp = sess.get(hist_index_url, timeout=HTTP_TIMEOUT)
-        idx_resp.raise_for_status()
-        idx_html = idx_resp.text
+        kl_hist_map: Dict[str, str] = {}
+        rr_hist_map: Dict[str, str] = {}
+        if any(k == "kl" for k, _ in dwd_targets):
+            idx_resp = sess.get(kl_hist_url, timeout=HTTP_TIMEOUT)
+            idx_resp.raise_for_status()
+            for fname in re.findall(r'href="(tageswerte_KL_\d{5}_[^"]+_hist\.zip)"', idx_resp.text):
+                kl_hist_map[fname[14:19]] = fname
+        if any(k == "rr" for k, _ in dwd_targets):
+            rr_resp = sess.get(rr_hist_url, timeout=HTTP_TIMEOUT)
+            if rr_resp.status_code == 200:
+                for fname in re.findall(r'href="(tageswerte_RR_\d{5}_[^"]+_hist\.zip)"', rr_resp.text):
+                    rr_hist_map[fname[14:19]] = fname
 
         proxy_links_to_save: List[Tuple[str, str, float, float, int, float]] = []
 
-        def _download_dwd(dwd5: str, meta: Tuple[str, str, float, float, int]) -> List[Tuple[str, str, float, str]]:
+        def _download_dwd(
+            key: Tuple[str, str], meta: Tuple[str, str, float, float, int]
+        ) -> Tuple[List[Tuple[str, str, float, str]], List[Tuple[str, str, float, float, int, float]]]:
+            kind, dwd5 = key
             own_sid, st_nm, lat, lng, alt = meta
-            urls_to_fetch: List[str] = []
-            match = re.search(rf'href="(tageswerte_KL_{dwd5}_[^"]+_hist\.zip)"', idx_html)
-            if match:
-                urls_to_fetch.append(hist_index_url + match.group(1))
-            # Neem ook het lopende/recente jaar mee zodat de huidige winter vanaf 1 okt volledig in de grafiek staat
-            urls_to_fetch.append(
-                f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{dwd5}_akt.zip"
-            )
-            succ = dwd_successor_cdc.get(dwd5)
-            if succ:
-                urls_to_fetch.append(
-                    f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{succ}_akt.zip"
-                )
+            urls_to_fetch: List[Tuple[str, str, str]] = []  # (url, file_prefix, snow_col)
+            if kind == "kl":
+                hist_fname = kl_hist_map.get(dwd5)
+                if hist_fname:
+                    urls_to_fetch.append((kl_hist_url + hist_fname, "produkt_klima_", "SHK_TAG"))
+                urls_to_fetch.append((
+                    f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{dwd5}_akt.zip",
+                    "produkt_klima_",
+                    "SHK_TAG",
+                ))
+                succ = dwd_successor_cdc.get(dwd5)
+                if succ:
+                    urls_to_fetch.append((
+                        f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{succ}_akt.zip",
+                        "produkt_klima_",
+                        "SHK_TAG",
+                    ))
+            else:
+                hist_fname = rr_hist_map.get(dwd5)
+                if hist_fname:
+                    urls_to_fetch.append((rr_hist_url + hist_fname, "produkt_nieder_", "SH_TAG"))
+                urls_to_fetch.append((
+                    f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/more_precip/recent/tageswerte_RR_{dwd5}_akt.zip",
+                    "produkt_nieder_",
+                    "SH_TAG",
+                ))
+
             target_entries: Dict[str, bool] = {own_sid: True}
-            for l_sid, l_lat, l_lng, l_alt in live_de:
-                if l_sid != own_sid:
-                    d_km = haversine_km(lat, lng, float(l_lat), float(l_lng))
-                    if d_km <= MAX_PROXY_DIST_KM and abs(int(l_alt) - alt) <= MAX_PROXY_ALT_DIFF_M:
-                        target_entries[l_sid] = False
-                        proxy_links_to_save.append((l_sid, st_nm, lat, lng, alt, d_km))
+            local_proxies: List[Tuple[str, str, float, float, int, float]] = []
+            if kind == "kl":
+                for l_sid, _, l_lat, l_lng, l_alt in live_de:
+                    if l_sid != own_sid:
+                        d_km = haversine_km(lat, lng, float(l_lat), float(l_lng))
+                        if d_km <= MAX_PROXY_DIST_KM and abs(int(l_alt) - alt) <= MAX_PROXY_ALT_DIFF_M:
+                            target_entries[l_sid] = False
+                            local_proxies.append((l_sid, st_nm, lat, lng, alt, d_km))
+
             rows_out: List[Tuple[str, str, float, str]] = []
-            for z_url in urls_to_fetch:
+            for z_url, f_prefix, snow_col in urls_to_fetch:
                 try:
                     zresp = get_session().get(z_url, timeout=30)
                     if zresp.status_code != 200:
                         continue
                     with zipfile.ZipFile(io.BytesIO(zresp.content)) as zf:
-                        prod_files = [n for n in zf.namelist() if n.startswith("produkt_klima_") and n.endswith(".txt")]
+                        prod_files = [n for n in zf.namelist() if n.startswith(f_prefix) and n.endswith(".txt")]
                         if not prod_files:
                             continue
                         with zf.open(prod_files[0]) as f:
                             for row in csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"):
                                 row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                                 d_raw = row_u.get("MESS_DATUM", "")
-                                cm = safe_float(row_u.get("SHK_TAG"))
+                                cm = safe_float(row_u.get(snow_col))
                                 if len(d_raw) == 8 and cm is not None and 0 <= cm <= 700:
                                     iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
                                     cm_r = round(cm, 1)
@@ -5087,15 +5484,17 @@ def backfill_dwd_history(conn: sqlite3.Connection) -> int:
                                         rows_out.append((t_sid, iso_d, cm_r, "own_archive" if is_own else "proxy_archive"))
                 except Exception:
                     continue
-            return rows_out
+            return rows_out, local_proxies
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            futs = [pool.submit(_download_dwd, dwd5, meta) for dwd5, meta in dwd_targets.items()]
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            futs = [pool.submit(_download_dwd, key, meta) for key, meta in dwd_targets.items()]
             for fut in as_completed(futs):
                 try:
-                    batch = fut.result()
+                    batch, local_proxies = fut.result()
                     if batch:
                         total_rows += insert_daily_history_batch(conn, batch)
+                    if local_proxies:
+                        proxy_links_to_save.extend(local_proxies)
                 except Exception:
                     continue
 
@@ -6306,6 +6705,7 @@ def backfill_noaa_gsod_history(conn: sqlite3.Connection) -> int:
         "Slowakije": "LO",
         "Spanje": "SP",
         "Tsjechië": "EZ",
+        "België": "BE",
     }
     try:
         rows = conn.execute(
@@ -6315,7 +6715,7 @@ def backfill_noaa_gsod_history(conn: sqlite3.Connection) -> int:
                    COUNT(DISTINCT CASE WHEN d.origin IN ('own_archive', 'proxy_archive') THEN substr(d.obs_date,1,4) END) AS any_yrs
             FROM stations s
             LEFT JOIN daily_history d ON d.station_id = s.station_id
-            WHERE s.country IN ('Noorwegen', 'Slowakije', 'Spanje', 'Tsjechië')
+            WHERE s.country IN ('Noorwegen', 'Slowakije', 'Spanje', 'Tsjechië', 'België')
             GROUP BY s.station_id
             """
         ).fetchall()
@@ -6651,34 +7051,41 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                     if batch:
                         total_rows += insert_daily_history_batch(conn, batch)
 
-        # 2. DWD _akt.zip (alleen recent jaar)
+        # 2. DWD _akt.zip (alleen recent jaar, KL én RR)
         dwd_map: Dict[str, str] = {f"dwd-{wmo}": dwd5 for wmo, dwd5, *_ in KEY_DWD_STATIONS}
-        dwd_need = []
+        dwd_need: List[Tuple[str, str, str]] = []
         for sid in need_sids:
             if sid in dwd_map:
-                dwd_need.append((sid, dwd_map[sid]))
+                dwd_need.append((sid, dwd_map[sid], "kl"))
                 if dwd_map[sid] == "05792":
-                    dwd_need.append((sid, "20278"))
+                    dwd_need.append((sid, "20278", "kl"))
             elif sid.startswith("dwd-cdc-"):
-                dwd_need.append((sid, sid.replace("dwd-cdc-", "").zfill(5)))
+                dwd_need.append((sid, sid.replace("dwd-cdc-", "").zfill(5), "kl"))
+            elif sid.startswith("dwd-rr-"):
+                dwd_need.append((sid, sid.replace("dwd-rr-", "").zfill(5), "rr"))
         if dwd_need:
-            def _dl_dwd_recent(item: Tuple[str, str]) -> List[Tuple[str, str, float, str]]:
-                sid, dwd5 = item
-                url = f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{dwd5}_akt.zip"
+            def _dl_dwd_recent(item: Tuple[str, str, str]) -> List[Tuple[str, str, float, str]]:
+                sid, dwd5, kind = item
+                if kind == "kl":
+                    url = f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/recent/tageswerte_KL_{dwd5}_akt.zip"
+                    prefix, col = "produkt_klima_", "SHK_TAG"
+                else:
+                    url = f"https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/more_precip/recent/tageswerte_RR_{dwd5}_akt.zip"
+                    prefix, col = "produkt_nieder_", "SH_TAG"
                 try:
                     r = get_session().get(url, timeout=20)
                     if r.status_code != 200:
                         return []
                     out: List[Tuple[str, str, float, str]] = []
                     with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
-                        pf = [n for n in zf.namelist() if n.startswith("produkt_klima_") and n.endswith(".txt")]
+                        pf = [n for n in zf.namelist() if n.startswith(prefix) and n.endswith(".txt")]
                         if not pf:
                             return []
                         with zf.open(pf[0]) as f:
                             for row in csv.DictReader(io.TextIOWrapper(f, encoding="latin-1"), delimiter=";"):
                                 ru = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                                 d_raw = ru.get("MESS_DATUM", "")
-                                cm = safe_float(ru.get("SHK_TAG"))
+                                cm = safe_float(ru.get(col))
                                 if len(d_raw) == 8 and cm is not None and 0 <= cm <= 700:
                                     iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
                                     if iso_d >= season_start_str:
@@ -6687,7 +7094,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                 except Exception:
                     return []
 
-            with ThreadPoolExecutor(max_workers=10) as pool:
+            with ThreadPoolExecutor(max_workers=16) as pool:
                 for batch in pool.map(_dl_dwd_recent, dwd_need):
                     if batch:
                         total_rows += insert_daily_history_batch(conn, batch)
@@ -6773,10 +7180,10 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                     if batch:
                         total_rows += insert_daily_history_batch(conn, batch)
 
-        # 5. NOAA GSOD lopend jaar voor Noorwegen / Slowakije / Tsjechië / Spanje WMO-stations
-        wmo_need = [sid for sid in need_sids if sid.startswith(("no-", "sk-", "cz-", "es-wmo-"))]
+        # 5. NOAA GSOD lopend jaar voor Noorwegen / Slowakije / Tsjechië / Spanje / België WMO-stations
+        wmo_need = [sid for sid in need_sids if sid.startswith(("no-", "sk-", "cz-", "es-wmo-", "be-wmo-"))]
         if wmo_need:
-            isd = _load_noaa_isd_catalog({"NO", "LO", "EZ", "SP"})
+            isd = _load_noaa_isd_catalog({"NO", "LO", "EZ", "SP", "BE"})
             gsod_tasks = []
             for sid in wmo_need:
                 m = re.search(r"(\d{5})$", sid)
@@ -8413,6 +8820,7 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
         fetch_fmi_finland,
         fetch_norway_synop,
         fetch_spain_snow,
+        fetch_belgium_snow,
         fetch_andorra_meteo,
         fetch_czechia_chmi,
         fetch_slovakia_shmu,
@@ -8508,9 +8916,9 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
                     except Exception as exc:
                         log.warning("Fout tijdens %s: %s", bfn.__name__, exc)
 
-        # Controleer GHCN-Daily & GSOD voor Noorwegen, Slowakije, Spanje en Tsjechië indien nog leeg
+        # Controleer GHCN-Daily & GSOD voor Noorwegen, Slowakije, Spanje, Tsjechië en België indien nog leeg
         need_global_archive = False
-        for ctry_name in ("Noorwegen", "Slowakije", "Spanje", "Tsjechië"):
+        for ctry_name in ("Noorwegen", "Slowakije", "Spanje", "Tsjechië", "België"):
             cnt = conn.execute(
                 """
                 SELECT COUNT(*) FROM daily_history d
@@ -8556,6 +8964,20 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             (arch_fix_mig, datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()
+
+    # Eenmalige snelle archief-backfill voor nieuw toegevoegde Duitse DWD KL/RR-stations (alleen stations zonder archief)
+    dwd_exp_mig = "dwd_expanded_history_v1"
+    if not backfill_history and conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (dwd_exp_mig,)).fetchone() is None:
+        log.info("Start eenmalige DWD archief-aanvulling voor uitgebreide Duitse stations (%s)...", dwd_exp_mig)
+        try:
+            backfill_dwd_history(conn, only_missing=True)
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (dwd_exp_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens %s: %s", dwd_exp_mig, exc)
 
     # Vul lopende winter (vanaf 1 okt) automatisch aan voor stations met archief die < 12 dagen in dit seizoen hebben
     try:
