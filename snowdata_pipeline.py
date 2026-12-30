@@ -8075,8 +8075,13 @@ def assign_ski_areas_from_catalog(
         poly_tmp = OUT_DIR / "ski_areas_polys.json.tmp"
         poly_tmp.write_text(json.dumps(polys_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         poly_tmp.replace(poly_file)
+        lifts_src = Path(__file__).resolve().parent / "ski_lifts.json"
+        if lifts_src.exists():
+            lifts_dst = OUT_DIR / "ski_lifts.json"
+            if lifts_src.resolve() != lifts_dst.resolve():
+                lifts_dst.write_bytes(lifts_src.read_bytes())
     except Exception as exc:
-        log.warning("Kon ski_areas_polys.json niet schrijven: %s", exc)
+        log.warning("Kon ski_areas_polys.json / ski_lifts.json niet schrijven: %s", exc)
 
     return exported_areas
 

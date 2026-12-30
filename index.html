@@ -44,6 +44,11 @@
     #histStationMiniMap .leaflet-control-zoom { margin: 6px; border: 1px solid rgba(148, 163, 184, 0.45); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14); }
     #histStationMiniMap .leaflet-control-zoom a { width: 22px; height: 22px; line-height: 20px; font-size: 13px; }
     .leaflet-interactive:focus, .leaflet-container path:focus { outline: none !important; }
+    .snowdata-dark-hillshade { mix-blend-mode: screen; opacity: 0.46; pointer-events: none; }
+    html:not(.dark) #snowMap .leaflet-tile-pane,
+    html:not(.dark) #histStationMiniMap .leaflet-tile-pane {
+      filter: hue-rotate(24deg) saturate(1.65);
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased transition-colors duration-200">
@@ -788,10 +793,12 @@
       currentSeasonLabel: nowSeason.label,
     };
 
-    let mapInstance=null, mapTileLayer=null, markersLayer=null, archiveFocusLayer=null, skiAreasLayer=null;
-    let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapMarkerLayer=null, histMiniMapSkiLayer=null, histMiniMapTileTheme=null, activeMiniMapStation=null;
+    let mapInstance=null, mapTileLayer=null, mapTileLayers=[], markersLayer=null, archiveFocusLayer=null, skiAreasLayer=null, skiLiftsLayer=null;
+    let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapTileLayers=[], histMiniMapMarkerLayer=null, histMiniMapSkiLayer=null, histMiniMapLiftsLayer=null, histMiniMapTileTheme=null, activeMiniMapStation=null;
     let SKI_AREA_POLYS=null, SKI_AREA_POLYS_PROMISE=null;
+    let SKI_LIFTS=null, SKI_LIFTS_PROMISE=null;
     const SKI_AREA_MIN_ZOOM = 10;
+    const SKI_LIFTS_MIN_ZOOM = 11;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let historyHighlightContext=null;
     let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
@@ -1570,10 +1577,16 @@
       mapInstance = L.map('snowMap', { center:[47.4,10.8], zoom:5, maxZoom:18 });
       const skiPane = mapInstance.createPane('skiAreaPane');
       skiPane.style.zIndex = 350;
+      const liftsPane = mapInstance.createPane('skiLiftsPane');
+      liftsPane.style.zIndex = 410;
       skiAreasLayer = L.layerGroup().addTo(mapInstance);
+      skiLiftsLayer = L.layerGroup().addTo(mapInstance);
       markersLayer = L.layerGroup().addTo(mapInstance);
       archiveFocusLayer = L.layerGroup().addTo(mapInstance);
-      mapInstance.on('zoomend moveend', renderMapSkiAreaPolygons);
+      mapInstance.on('zoomend moveend', () => {
+        renderMapSkiAreaPolygons();
+        renderSkiLiftsOnMap(mapInstance, skiLiftsLayer, 'skiLiftsPane');
+      });
       mapInstance.on('popupclose', () => { if (archiveFocusLayer) archiveFocusLayer.clearLayers(); });
       updateMapTiles();
     }
@@ -1670,13 +1683,100 @@
       }
     }
 
+    function ensureSkiLiftsLoaded(onReady) {
+      if (SKI_LIFTS) { if (onReady) onReady(); return Promise.resolve(SKI_LIFTS); }
+      if (!SKI_LIFTS_PROMISE) {
+        SKI_LIFTS_PROMISE = fetch('data/ski_lifts.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => {
+            if (Array.isArray(d)) SKI_LIFTS = d;
+            return SKI_LIFTS;
+          })
+          .catch(() => null);
+      }
+      return SKI_LIFTS_PROMISE.then(() => { if (SKI_LIFTS && onReady) onReady(); });
+    }
+
+    function renderSkiLiftsOnMap(m, targetLayer, paneName) {
+      if (!m || !targetLayer) return;
+      targetLayer.clearLayers();
+      const z = m.getZoom();
+      if (z < SKI_LIFTS_MIN_ZOOM) return;
+      if (!SKI_LIFTS) {
+        ensureSkiLiftsLoaded(() => renderSkiLiftsOnMap(m, targetLayer, paneName));
+        return;
+      }
+      const b = m.getBounds().pad(0.15);
+      const minLat = b.getSouth(), maxLat = b.getNorth(), minLng = b.getWest(), maxLng = b.getEast();
+      const dark = state.darkMode;
+      const liftColor = dark ? '#0b0f19' : '#334155';
+      const dotFill = dark ? '#475569' : '#ffffff';
+      const weight = z >= 13 ? 1.3 : 1.05;
+      const opacity = dark ? 0.65 : 0.52;
+
+      for (const pts of SKI_LIFTS) {
+        if (!Array.isArray(pts) || pts.length < 2) continue;
+        const p0 = pts[0], p1 = pts[pts.length - 1];
+        if ((p0[0] < minLat && p1[0] < minLat) || (p0[0] > maxLat && p1[0] > maxLat) ||
+            (p0[1] < minLng && p1[1] < minLng) || (p0[1] > maxLng && p1[1] > maxLng)) {
+          continue;
+        }
+        L.polyline(pts, {
+          pane: paneName,
+          color: liftColor,
+          weight,
+          opacity,
+          interactive: false,
+        }).addTo(targetLayer);
+        if (z >= 12) {
+          for (const endPt of [p0, p1]) {
+            L.circleMarker(endPt, {
+              pane: paneName,
+              radius: z >= 13 ? 1.8 : 1.4,
+              color: liftColor,
+              weight: 1.0,
+              opacity: dark ? 0.72 : 0.62,
+              fillColor: dotFill,
+              fillOpacity: 0.9,
+              interactive: false,
+            }).addTo(targetLayer);
+          }
+        }
+      }
+    }
+
+    function applyThemeBaseLayers(m, oldLayers, maxZoom) {
+      if (Array.isArray(oldLayers)) {
+        oldLayers.forEach(l => { if (l && m.hasLayer(l)) m.removeLayer(l); });
+      }
+      if (!state.darkMode) {
+        const topo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom }).addTo(m);
+        return [topo];
+      }
+      let hillPane = m.getPane('darkHillPane');
+      if (!hillPane) {
+        hillPane = m.createPane('darkHillPane');
+        hillPane.style.zIndex = 250;
+        hillPane.classList.add('snowdata-dark-hillshade');
+      }
+      let labelPane = m.getPane('darkLabelPane');
+      if (!labelPane) {
+        labelPane = m.createPane('darkLabelPane');
+        labelPane.style.zIndex = 430;
+        labelPane.style.pointerEvents = 'none';
+      }
+      const darkMax = Math.min(maxZoom, 16);
+      const base = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: darkMax }).addTo(m);
+      const hill = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', { pane: 'darkHillPane', maxZoom: darkMax }).addTo(m);
+      const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'darkLabelPane', maxZoom: darkMax }).addTo(m);
+      return [base, hill, labels];
+    }
+
     function updateMapTiles() {
       if (!mapInstance) return;
-      if (mapTileLayer) mapInstance.removeLayer(mapTileLayer);
-      const url = state.darkMode
-        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
-      mapTileLayer = L.tileLayer(url, { maxZoom:17 }).addTo(mapInstance);
+      mapTileLayers = applyThemeBaseLayers(mapInstance, mapTileLayers, 17);
+      mapTileLayer = mapTileLayers[0] || null;
+      renderSkiLiftsOnMap(mapInstance, skiLiftsLayer, 'skiLiftsPane');
     }
 
     function fitMapToFilteredStations(fallbackCenter = null) {
@@ -2680,19 +2780,22 @@
         });
         const miniSkiPane = histMiniMapInstance.createPane('miniSkiAreaPane');
         miniSkiPane.style.zIndex = 350;
+        const miniLiftsPane = histMiniMapInstance.createPane('miniSkiLiftsPane');
+        miniLiftsPane.style.zIndex = 410;
         histMiniMapSkiLayer = L.layerGroup().addTo(histMiniMapInstance);
+        histMiniMapLiftsLayer = L.layerGroup().addTo(histMiniMapInstance);
         histMiniMapMarkerLayer = L.layerGroup().addTo(histMiniMapInstance);
-        histMiniMapInstance.on('zoomend', () => renderMiniMapSkiAreaPolygon(activeMiniMapStation));
+        histMiniMapInstance.on('zoomend moveend', () => {
+          renderMiniMapSkiAreaPolygon(activeMiniMapStation);
+          renderSkiLiftsOnMap(histMiniMapInstance, histMiniMapLiftsLayer, 'miniSkiLiftsPane');
+        });
       }
       activeMiniMapStation = st;
 
       const targetTheme = state.darkMode ? 'dark' : 'light';
       if (histMiniMapTileTheme !== targetTheme) {
-        if (histMiniMapTileLayer) histMiniMapInstance.removeLayer(histMiniMapTileLayer);
-        const url = state.darkMode
-          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-          : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
-        histMiniMapTileLayer = L.tileLayer(url, { maxZoom: 16 }).addTo(histMiniMapInstance);
+        histMiniMapTileLayers = applyThemeBaseLayers(histMiniMapInstance, histMiniMapTileLayers, 16);
+        histMiniMapTileLayer = histMiniMapTileLayers[0] || null;
         histMiniMapTileTheme = targetTheme;
       }
 
@@ -2759,6 +2862,7 @@
         histMiniMapInstance.setView([st.lat, st.lng], 11, { animate: false });
       }
       renderMiniMapSkiAreaPolygon(st);
+      renderSkiLiftsOnMap(histMiniMapInstance, histMiniMapLiftsLayer, 'miniSkiLiftsPane');
       ensureSkiAreaPolysLoaded();
       setTimeout(() => { if (histMiniMapInstance) histMiniMapInstance.invalidateSize(); }, 60);
     }
