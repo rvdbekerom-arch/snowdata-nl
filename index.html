@@ -2073,19 +2073,19 @@
         const arrow = state.resortDepthDir === 'asc' ? ' ↑' : ' ↓';
         resortsHead.innerHTML = `<tr class="${thBase}">
           <th class="py-2.5 pl-2.5 sm:pl-4 pr-1.5 sm:pr-2">Gebied</th>
-          <th class="py-2.5 px-2 hidden sm:table-cell">Regio</th>
           <th class="py-2.5 px-2 text-right hidden md:table-cell">Hoogte</th>
           <th onclick="window.setResortDepthSort('dal')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${dalActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Dal${dalActive ? arrow : ''}</th>
-          <th onclick="window.setResortDepthSort('berg')" class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${bergActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Berg${bergActive ? arrow : ''}</th>
+          <th onclick="window.setResortDepthSort('berg')" class="py-2.5 pl-2 pr-3 sm:px-3 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${bergActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Berg${bergActive ? arrow : ''}</th>
+          <th class="py-2.5 pl-3 pr-4 text-right hidden sm:table-cell">Regio</th>
         </tr>`;
       } else {
         resortsHead.innerHTML = `<tr class="${thBase}">
           <th class="py-2.5 pl-3 sm:pl-4 pr-2">Gebied</th>
-          <th class="py-2.5 px-2 hidden md:table-cell">Regio</th>
           <th class="py-2.5 px-2 text-right hidden lg:table-cell">Hoogte</th>
           <th onclick="window.setResortPeriod('24h')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${rp==='24h'?' ↓':''}</th>
           <th onclick="window.setResortPeriod('48h')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${rp==='48h'?' ↓':''}</th>
-          <th onclick="window.setResortPeriod('72h')" class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${rp==='72h'?' ↓':''}</th>
+          <th onclick="window.setResortPeriod('72h')" class="py-2.5 pl-2 pr-3 sm:px-3 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${rp==='72h'?' ↓':''}</th>
+          <th class="py-2.5 pl-3 pr-4 text-right hidden md:table-cell">Regio</th>
         </tr>`;
       }
 
@@ -2118,10 +2118,10 @@
                   </div>
                 </div>
               </td>
-              <td class="py-2.5 px-2 text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">${escapeHtml(res.region)}</td>
               <td class="py-2.5 px-2 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${res.minAlt.toLocaleString('nl-NL')}–${res.maxAlt.toLocaleString('nl-NL')} m</td>
               <td class="py-2.5 px-2 sm:px-3 text-right text-xs sm:text-sm whitespace-nowrap">${dalTxt}</td>
-              <td class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs sm:text-sm whitespace-nowrap">${bergTxt}</td>
+              <td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs sm:text-sm whitespace-nowrap">${bergTxt}</td>
+              <td class="py-2.5 pl-3 pr-4 text-right text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">${escapeHtml(res.region)}</td>
             </tr>
           `;
         } else {
@@ -2142,11 +2142,11 @@
                   </div>
                 </div>
               </td>
-              <td class="py-2.5 px-2 text-xs text-slate-500 dark:text-slate-400 hidden md:table-cell">${escapeHtml(res.region)}</td>
               <td class="py-2.5 px-2 text-right text-xs text-slate-500 whitespace-nowrap hidden lg:table-cell">${res.minAlt.toLocaleString('nl-NL')}–${res.maxAlt.toLocaleString('nl-NL')} m</td>
               <td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${hi24}">${fmtNew(r.new24, rp==='24h')}</td>
               <td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${hi48}">${fmtNew(r.new48, rp==='48h')}</td>
-              <td class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs whitespace-nowrap ${hi72}">${fmtNew(r.new72, rp==='72h')}</td>
+              <td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs whitespace-nowrap ${hi72}">${fmtNew(r.new72, rp==='72h')}</td>
+              <td class="py-2.5 pl-3 pr-4 text-right text-xs text-slate-500 dark:text-slate-400 hidden md:table-cell">${escapeHtml(res.region)}</td>
             </tr>
           `;
         }
@@ -2165,10 +2165,10 @@
                     </div>
                     <div class="text-[10px] text-slate-400 mt-0.5 truncate"><span class="md:hidden">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}</span>Laatste meting: ${escapeHtml(measTxt)}</div>
                   </td>
-                  <td class="py-2 px-2 text-[11px] text-slate-400 hidden sm:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                   <td class="py-2 px-2 text-right text-[11px] text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m' : '—'}</td>
                   <td class="py-2 px-2 sm:px-3 text-right text-xs text-slate-400 whitespace-nowrap">${role === 'dal' ? `<span class="font-semibold text-slate-700 dark:text-slate-200">${st.snowDepth} cm</span>` : ''}</td>
-                  <td class="py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs whitespace-nowrap">${role !== 'dal' ? `<span class="font-bold text-slate-800 dark:text-slate-100">${st.snowDepth} cm</span>` : ''}</td>
+                  <td class="py-2 pl-2 pr-3 sm:px-3 text-right text-xs whitespace-nowrap">${role !== 'dal' ? `<span class="font-bold text-slate-800 dark:text-slate-100">${st.snowDepth} cm</span>` : ''}</td>
+                  <td class="py-2 pl-3 pr-4 text-right text-[11px] text-slate-400 hidden sm:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                 </tr>
               `;
             }
@@ -2181,11 +2181,11 @@
                   </div>
                   <div class="text-[10px] text-slate-400 mt-0.5"><span class="lg:hidden">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}</span>Laatste meting: ${escapeHtml(measTxt)}</div>
                 </td>
-                <td class="py-2 px-2 text-[11px] text-slate-400 hidden md:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                 <td class="py-2 px-2 text-right text-[11px] text-slate-500 whitespace-nowrap hidden lg:table-cell">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m' : '—'}</td>
                 <td class="py-2 px-2 sm:px-3 text-right whitespace-nowrap">${fmtNew(st.new24h, rp==='24h')}</td>
                 <td class="py-2 px-2 sm:px-3 text-right whitespace-nowrap">${fmtNew(st.new48h, rp==='48h')}</td>
-                <td class="py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right whitespace-nowrap">${fmtNew(st.new72h, rp==='72h')}</td>
+                <td class="py-2 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">${fmtNew(st.new72h, rp==='72h')}</td>
+                <td class="py-2 pl-3 pr-4 text-right text-[11px] text-slate-400 hidden md:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
               </tr>
             `;
           }).join('');
@@ -3014,7 +3014,7 @@
         if (medToday !== null && medToday !== undefined && !Number.isNaN(medToday)) {
           const diffNorm = Math.round(st.snowDepth) - Math.round(medToday);
           const pctTxt = medToday > 0 ? ` (${Math.round((st.snowDepth / medToday) * 100)}%)` : '';
-          stKpi1Label.textContent = 'Sneeuwhoogte t.o.v. normaal:';
+          stKpi1Label.textContent = 'Afwijking t.o.v. normaal';
           stKpi1Val.className = 'mt-0.5 text-xl font-extrabold ' + (diffNorm > 0 ? 'text-emerald-600 dark:text-emerald-400' : (diffNorm < 0 ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400'));
           stKpi1Val.textContent = diffNorm === 0 ? '0 cm' : `${diffNorm > 0 ? '+' : ''}${diffNorm} cm`;
           stKpi1Sub.textContent = `Mediaan nu: ${Math.round(medToday)} cm${pctTxt}`;
