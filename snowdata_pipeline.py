@@ -3090,13 +3090,17 @@ def fetch_dwd_germany() -> List[SnowObservation]:
             except Exception:
                 continue
 
-    # Extra DWD neerslag-/sneeuwstations (more_precip / RR >= 450 m, o.a. Willingen, Eifel/Weißer Stein, Allgäu, Schwarzwald)
+    # Extra DWD neerslag-/sneeuwstations (more_precip / RR):
+    # - In Beieren en Baden-Württemberg vanaf 600 m (voorkomt brei aan vlakke voorland-dorpen op 450-599 m)
+    # - In overige Duitse middelgebergten (o.a. Sauerland, Eifel, Harz, Thüringen, Ertsgebergte) vanaf 450 m
     # Sla stations over die al in KL zitten of op vrijwel dezelfde plek liggen (< 1.5 km en < 80 m hoogteverschil)
     kl_coords = [(o.lat, o.lng, o.altitude) for o in obs_list]
     rr_candidates: List[Tuple[str, str, str, float, float, int]] = []
     for entry in _load_dwd_cdc_rr_stations(min_alt=450):
         dwd5, name, bundesland, lat, lng, alt = entry
         if dwd5 in seen_dwd5:
+            continue
+        if bundesland in ("Bayern", "Baden-Württemberg") and alt < 600:
             continue
         if any(
             abs(lat - kl_lat) < 0.02 and abs(lng - kl_lng) < 0.03
@@ -8957,6 +8961,39 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             conn.commit()
         except Exception as exc:
             log.warning("Fout tijdens %s: %s", fr_it_mig, exc)
+
+    # Eenmalige opschoning van Zuid-Duitse DWD RR-dorpsposten (< 600 m in Beieren en Baden-Württemberg)
+    south_rr_mig = "de_south_rr_min600_v1"
+    if not backfill_history and conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (south_rr_mig,)).fetchone() is None:
+        try:
+            low_south_rr = [
+                str(r[0])
+                for r in conn.execute(
+                    """
+                    SELECT station_id FROM stations
+                    WHERE country = 'Duitsland'
+                      AND station_id LIKE 'dwd-rr-%'
+                      AND region IN ('Beieren', 'Baden-Württemberg')
+                      AND COALESCE(altitude, 0) < 600
+                    """
+                ).fetchall()
+            ]
+            if low_south_rr:
+                for i in range(0, len(low_south_rr), 200):
+                    chunk = low_south_rr[i : i + 200]
+                    ph = ",".join("?" for _ in chunk)
+                    conn.execute(f"DELETE FROM measurements WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM daily_history WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM proxy_links WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM stations WHERE station_id IN ({ph})", chunk)
+                log.info("Zuid-Duitsland RR <600 m opgeschoond: %d dorpsposten verwijderd", len(low_south_rr))
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (south_rr_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens %s: %s", south_rr_mig, exc)
 
     # Vul lopende winter (vanaf 1 okt) automatisch aan voor stations met archief die < 12 dagen in dit seizoen hebben
     try:
