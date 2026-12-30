@@ -139,7 +139,7 @@
       <div class="p-3.5 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-lg font-bold tracking-tight">Interactieve sneeuwkaart Europa</h2>
+            <h2 class="text-lg font-bold tracking-tight">Actuele sneeuwhoogtes Europa</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Actuele sneeuwhoogtes en nieuwe sneeuw per meetpunt.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -224,7 +224,7 @@
       <div class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-3">
-            <h2 class="text-lg font-bold">Ranglijst</h2>
+            <h2 class="text-lg font-bold">Sneeuwhoogte ranglijst</h2>
             <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
               <button type="button" data-rankingtab="stations" class="ranking-tab-btn px-3 py-1 rounded-lg transition">Meetpunten</button>
               <button type="button" data-rankingtab="resorts" class="ranking-tab-btn px-3 py-1 rounded-lg transition">Skigebieden</button>
@@ -278,17 +278,6 @@
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
             <button type="button" data-resortmode="depth" class="resort-mode-btn px-2.5 py-1 rounded-lg transition">Sneeuwhoogte</button>
             <button type="button" data-resortmode="new" class="resort-mode-btn px-2.5 py-1 rounded-lg transition">Nieuwe sneeuw</button>
-          </div>
-
-          <div id="resortDepthSortWrap" class="inline-flex items-center gap-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold">
-            <button type="button" data-depthcol="berg" class="resort-depthcol-btn px-2.5 py-1 rounded-lg transition">Berg</button>
-            <button type="button" data-depthcol="dal" class="resort-depthcol-btn px-2.5 py-1 rounded-lg transition">Dal</button>
-          </div>
-
-          <div id="resortPeriodWrap" class="hidden inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
-            <button type="button" data-resperiod="24h" class="resort-period-btn px-2 py-1 rounded-lg transition">24u</button>
-            <button type="button" data-resperiod="48h" class="resort-period-btn px-2 py-1 rounded-lg transition">48u</button>
-            <button type="button" data-resperiod="72h" class="resort-period-btn px-2 py-1 rounded-lg transition">72u</button>
           </div>
         </div>
       </div>
@@ -757,15 +746,16 @@
 
       rankingTab: 'stations',
       resortSearch: '',
-      resortArea: 'europe',
+      resortArea: 'alps',
       resortCountry: 'all',
       resortRegion: 'all',
       resortViewMode: 'depth',
       resortDepthSort: 'berg',
+      resortDepthDir: 'desc',
       resortPeriod: '24h',
 
       rankingSearch: '',
-      rankingArea: 'europe',
+      rankingArea: 'alps',
       rankingCountry: 'all',
       rankingRegion: 'all',
       rankingViewMode: 'depth',
@@ -1065,7 +1055,7 @@
       const chipBase = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] border border-slate-200/90 dark:border-slate-700/80 bg-white/90 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300';
       const chips = [];
       if (!isArchiveStation(st)) {
-        chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Meting</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(formatMeasuredAt(st.measuredAt))}</strong></span>`);
+        chips.push(`<span class="${chipBase}"><span class="text-slate-400 dark:text-slate-500">Laatste meting:</span><strong class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(formatMeasuredAt(st.measuredAt))}</strong></span>`);
       }
       const srcInfo = formatSourceDisplay(st.source);
       if (st.sourceUrl) {
@@ -1484,20 +1474,20 @@
       searchSuggestions.classList.add('hidden');
 
       state.rankingSearch = '';
-      state.rankingArea = 'europe';
+      state.rankingArea = 'alps';
       state.rankingCountry = 'all';
       state.rankingRegion = 'all';
       state.rankingPage = 1;
       rankingSearchInput.value = '';
-      rankingAreaSelect.value = 'europe';
+      rankingAreaSelect.value = 'alps';
       clearRankingSearchBtn.classList.add('hidden');
 
       state.resortSearch = '';
-      state.resortArea = 'europe';
+      state.resortArea = 'alps';
       state.resortCountry = 'all';
       state.resortRegion = 'all';
       resortSearchInput.value = '';
-      resortAreaSelect.value = 'europe';
+      resortAreaSelect.value = 'alps';
       clearResortSearchBtn.classList.add('hidden');
 
       populateFilterDropdowns();
@@ -2002,10 +1992,6 @@
 
     function renderResortsSection() {
       document.querySelectorAll('.resort-mode-btn').forEach(b => setBlue(b, b.dataset.resortmode === state.resortViewMode));
-      document.querySelectorAll('.resort-depthcol-btn').forEach(b => setBlue(b, b.dataset.depthcol === state.resortDepthSort));
-      document.querySelectorAll('.resort-period-btn').forEach(b => setBlue(b, b.dataset.resperiod === state.resortPeriod));
-      resortDepthSortWrap.classList.toggle('hidden', state.resortViewMode !== 'depth');
-      resortPeriodWrap.classList.toggle('hidden', state.resortViewMode !== 'new');
 
       const allRows = computeResortRows(state.resortViewMode === 'new' ? state.resortPeriod : null);
       resortAreaSelect.value = state.resortArea;
@@ -2050,23 +2036,32 @@
 
       const rp = state.resortPeriod;
       const getResortNew = r => rp === '48h' ? r.new48 : (rp === '72h' ? r.new72 : r.new24);
+      const cmpDepth = (av, bv, dir) => {
+        const aMissing = av === null || av === undefined;
+        const bMissing = bv === null || bv === undefined;
+        if (aMissing && bMissing) return 0;
+        if (aMissing) return 1;
+        if (bMissing) return -1;
+        return dir === 'asc' ? (av - bv) : (bv - av);
+      };
 
       filtered.sort((a, b) => {
-        if (a.isFav !== b.isFav) return a.isFav ? -1 : 1;
         if (state.resortViewMode === 'new') {
           return getResortNew(b) - getResortNew(a) || (b.bergCm ?? -1) - (a.bergCm ?? -1);
         }
+        const dir = state.resortDepthDir || 'desc';
         if (state.resortDepthSort === 'dal') {
-          return (b.dalCm ?? -1) - (a.dalCm ?? -1) || (b.bergCm ?? -1) - (a.bergCm ?? -1);
+          return cmpDepth(a.dalCm, b.dalCm, dir) || cmpDepth(a.bergCm, b.bergCm, dir);
         }
-        return (b.bergCm ?? -1) - (a.bergCm ?? -1) || (b.dalCm ?? -1) - (a.dalCm ?? -1);
+        return cmpDepth(a.bergCm, b.bergCm, dir) || cmpDepth(a.dalCm, b.dalCm, dir);
       });
 
       const pLbl = periodLabelNl(rp);
       const countLbl = filtered.length === 1 ? '1 skigebied' : `${filtered.length} skigebieden`;
+      const dirLbl = state.resortDepthDir === 'asc' ? 'oplopend' : 'aflopend';
       const sortDesc = state.resortViewMode === 'new'
         ? `actuele metingen · nieuwe sneeuw (${pLbl})`
-        : `gesorteerd op sneeuwhoogte (${state.resortDepthSort === 'dal' ? 'dal' : 'berg'})`;
+        : `gesorteerd op sneeuwhoogte (${state.resortDepthSort === 'dal' ? 'dal' : 'berg'}, ${dirLbl})`;
       rankingSummaryText.textContent = `${countLbl} · ${sortDesc}`;
       resortsFooterCount.textContent = `${countLbl} (indeling wintersport.nl / OpenSkiMap · max. 5 km)`;
 
@@ -2075,31 +2070,26 @@
       if (state.resortViewMode === 'depth') {
         const dalActive = state.resortDepthSort === 'dal';
         const bergActive = state.resortDepthSort === 'berg';
+        const arrow = state.resortDepthDir === 'asc' ? ' ↑' : ' ↓';
         resortsHead.innerHTML = `<tr class="${thBase}">
           <th class="py-2.5 pl-2.5 sm:pl-4 pr-1.5 sm:pr-2">Gebied</th>
           <th class="py-2.5 px-2 hidden sm:table-cell">Regio</th>
           <th class="py-2.5 px-2 text-right hidden md:table-cell">Hoogte</th>
-          <th onclick="window.setResortDepthSort('dal')" class="py-2.5 px-1.5 sm:px-2 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${dalActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Dal${dalActive ? ' ↓' : ''}</th>
-          <th onclick="window.setResortDepthSort('berg')" class="py-2.5 px-1.5 sm:px-2 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${bergActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Berg${bergActive ? ' ↓' : ''}</th>
-          <th class="py-2.5 pl-1 pr-2.5 sm:pl-2 sm:pr-4 text-right whitespace-nowrap">24u</th>
+          <th onclick="window.setResortDepthSort('dal')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${dalActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Dal${dalActive ? arrow : ''}</th>
+          <th onclick="window.setResortDepthSort('berg')" class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right cursor-pointer select-none hover:text-sky-600 whitespace-nowrap ${bergActive ? 'text-sky-600 dark:text-sky-400 font-bold' : ''}">Berg${bergActive ? arrow : ''}</th>
         </tr>`;
       } else {
-        const vis24 = rp === '24h' ? '' : 'hidden sm:table-cell';
-        const vis48 = rp === '48h' ? '' : 'hidden sm:table-cell';
-        const vis72 = rp === '72h' ? '' : 'hidden sm:table-cell';
         resortsHead.innerHTML = `<tr class="${thBase}">
           <th class="py-2.5 pl-3 sm:pl-4 pr-2">Gebied</th>
           <th class="py-2.5 px-2 hidden md:table-cell">Regio</th>
           <th class="py-2.5 px-2 text-right hidden lg:table-cell">Hoogte</th>
-          <th onclick="window.setResortPeriod('24h')" class="py-2.5 px-2 text-right cursor-pointer select-none whitespace-nowrap ${vis24} ${rp==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${rp==='24h'?' ↓':''}</th>
-          <th onclick="window.setResortPeriod('48h')" class="py-2.5 px-2 text-right cursor-pointer select-none whitespace-nowrap ${vis48} ${rp==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${rp==='48h'?' ↓':''}</th>
-          <th onclick="window.setResortPeriod('72h')" class="py-2.5 px-2 text-right cursor-pointer select-none whitespace-nowrap ${vis72} ${rp==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${rp==='72h'?' ↓':''}</th>
-          <th class="py-2.5 px-2 text-right hidden sm:table-cell whitespace-nowrap">Dal</th>
-          <th class="py-2.5 pl-2 pr-3 sm:pr-4 text-right whitespace-nowrap">Berg</th>
+          <th onclick="window.setResortPeriod('24h')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${rp==='24h'?' ↓':''}</th>
+          <th onclick="window.setResortPeriod('48h')" class="py-2.5 px-2 sm:px-3 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${rp==='48h'?' ↓':''}</th>
+          <th onclick="window.setResortPeriod('72h')" class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right cursor-pointer select-none hover:text-cyan-700 whitespace-nowrap ${rp==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${rp==='72h'?' ↓':''}</th>
         </tr>`;
       }
 
-      const colSpan = state.resortViewMode === 'depth' ? 6 : 8;
+      const colSpan = state.resortViewMode === 'depth' ? 5 : 6;
       if (!filtered.length) {
         resortsBody.innerHTML = `<tr><td colspan="${colSpan}" class="py-8 text-center text-xs text-slate-400">Geen skigebieden gevonden voor deze selectie.</td></tr>`;
         return;
@@ -2116,10 +2106,9 @@
         if (state.resortViewMode === 'depth') {
           html = `
             <tr onclick="window.toggleResortExpand('${res.id}')" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition ${expanded ? 'bg-sky-50/40 dark:bg-sky-950/20' : ''}">
-              <td class="py-2.5 pl-2.5 sm:pl-4 pr-1.5 sm:pr-2 max-w-[140px] sm:max-w-none">
-                <div class="flex items-start sm:items-center gap-1 sm:gap-2 min-w-0">
-                  <span class="text-slate-400 text-xs w-2.5 sm:w-3 shrink-0 mt-0.5 sm:mt-0">${chev}</span>
-                  <button type="button" onclick="event.stopPropagation();window.toggleResortFavorite('${res.id}')" class="${r.isFav ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} shrink-0 hidden sm:inline" title="Favoriet skigebied">★</button>
+              <td class="py-2.5 pl-2.5 sm:pl-4 pr-1.5 sm:pr-2 max-w-[165px] sm:max-w-none">
+                <div class="flex items-start sm:items-center gap-1.5 sm:gap-2 min-w-0">
+                  <span class="text-slate-500 dark:text-slate-400 text-base leading-none w-3.5 sm:w-4 shrink-0 mt-0.5 sm:mt-0 select-none">${chev}</span>
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 min-w-0">
                       <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[10px] sm:text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
@@ -2131,24 +2120,19 @@
               </td>
               <td class="py-2.5 px-2 text-xs text-slate-500 dark:text-slate-400 hidden sm:table-cell">${escapeHtml(res.region)}</td>
               <td class="py-2.5 px-2 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${res.minAlt.toLocaleString('nl-NL')}–${res.maxAlt.toLocaleString('nl-NL')} m</td>
-              <td class="py-2.5 px-1.5 sm:px-2 text-right text-[11px] sm:text-sm whitespace-nowrap">${dalTxt}</td>
-              <td class="py-2.5 px-1.5 sm:px-2 text-right text-[11px] sm:text-sm whitespace-nowrap">${bergTxt}</td>
-              <td class="py-2.5 pl-1 pr-2.5 sm:pl-2 sm:pr-4 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNet24(r.net24)}</td>
+              <td class="py-2.5 px-2 sm:px-3 text-right text-xs sm:text-sm whitespace-nowrap">${dalTxt}</td>
+              <td class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs sm:text-sm whitespace-nowrap">${bergTxt}</td>
             </tr>
           `;
         } else {
           const hi24 = rp==='24h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
           const hi48 = rp==='48h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
           const hi72 = rp==='72h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
-          const vis24 = rp === '24h' ? '' : 'hidden sm:table-cell';
-          const vis48 = rp === '48h' ? '' : 'hidden sm:table-cell';
-          const vis72 = rp === '72h' ? '' : 'hidden sm:table-cell';
           html = `
             <tr onclick="window.toggleResortExpand('${res.id}')" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition ${expanded ? 'bg-sky-50/40 dark:bg-sky-950/20' : ''}">
-              <td class="py-2.5 pl-3 sm:pl-4 pr-2 max-w-[200px] sm:max-w-none">
+              <td class="py-2.5 pl-3 sm:pl-4 pr-2 max-w-[175px] sm:max-w-none">
                 <div class="flex items-start sm:items-center gap-1.5 sm:gap-2 min-w-0">
-                  <span class="text-slate-400 text-xs w-3 shrink-0 mt-0.5 sm:mt-0">${chev}</span>
-                  <button type="button" onclick="event.stopPropagation();window.toggleResortFavorite('${res.id}')" class="${r.isFav ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} shrink-0 hidden sm:inline" title="Favoriet skigebied">★</button>
+                  <span class="text-slate-500 dark:text-slate-400 text-base leading-none w-3.5 sm:w-4 shrink-0 mt-0.5 sm:mt-0 select-none">${chev}</span>
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 min-w-0">
                       <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
@@ -2160,64 +2144,48 @@
               </td>
               <td class="py-2.5 px-2 text-xs text-slate-500 dark:text-slate-400 hidden md:table-cell">${escapeHtml(res.region)}</td>
               <td class="py-2.5 px-2 text-right text-xs text-slate-500 whitespace-nowrap hidden lg:table-cell">${res.minAlt.toLocaleString('nl-NL')}–${res.maxAlt.toLocaleString('nl-NL')} m</td>
-              <td class="py-2.5 px-2 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(r.new24, rp==='24h')}</td>
-              <td class="py-2.5 px-2 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(r.new48, rp==='48h')}</td>
-              <td class="py-2.5 px-2 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(r.new72, rp==='72h')}</td>
-              <td class="py-2.5 px-2 text-right text-xs whitespace-nowrap hidden sm:table-cell">${dalTxt}</td>
-              <td class="py-2.5 pl-2 pr-3 sm:pr-4 text-right text-xs whitespace-nowrap">${bergTxt}</td>
+              <td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${hi24}">${fmtNew(r.new24, rp==='24h')}</td>
+              <td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${hi48}">${fmtNew(r.new48, rp==='48h')}</td>
+              <td class="py-2.5 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs whitespace-nowrap ${hi72}">${fmtNew(r.new72, rp==='72h')}</td>
             </tr>
           `;
         }
 
         if (expanded) {
-          const vis24 = rp === '24h' ? '' : 'hidden sm:table-cell';
-          const vis48 = rp === '48h' ? '' : 'hidden sm:table-cell';
-          const vis72 = rp === '72h' ? '' : 'hidden sm:table-cell';
           html += r.stations.map(({ st, dist, role }) => {
-            const roleBadge = role === 'dal'
-              ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">dal</span>'
-              : (role === 'in gebied'
-                ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-100/80 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">in gebied</span>'
-                : '<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500">nabij</span>');
-            const distTxt = dist < 1.0 ? '< 1 km' : `${dist.toFixed(1).replace('.', ',')} km`;
+            const distTxt = dist < 1.0 ? '< 1 km van skigebied' : `${dist.toFixed(1).replace('.', ',')} km van skigebied`;
             const measTxt = formatMeasuredAt(st.measuredAt);
-            const stNet24 = getPeriodNetChange(st, '24h');
             if (state.resortViewMode === 'depth') {
               return `
                 <tr onclick="window.selectStationForHistory('${st.id}', true)" class="cursor-pointer bg-slate-50/70 dark:bg-slate-900/60 hover:bg-sky-50/70 dark:hover:bg-slate-800/80 transition text-xs">
-                  <td class="py-2 pl-5 sm:pl-11 pr-1.5 sm:pr-2 max-w-[140px] sm:max-w-none">
-                    <div class="flex flex-wrap items-center gap-1">
-                      <span class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[118px] sm:max-w-none">${escapeHtml(formatStationDisplay(st))}</span>
-                      ${roleBadge}
+                  <td class="py-2 pl-6 sm:pl-10 pr-1.5 sm:pr-2 max-w-[165px] sm:max-w-none">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[130px] sm:max-w-none">${escapeHtml(formatStationDisplay(st))}</span>
                       <span class="hidden sm:inline-flex">${renderHistoryBadgeInline(st)}</span>
                     </div>
-                    <div class="text-[10px] text-slate-400 mt-0.5 truncate">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}${escapeHtml(measTxt)}</div>
+                    <div class="text-[10px] text-slate-400 mt-0.5 truncate"><span class="md:hidden">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}</span>Laatste meting: ${escapeHtml(measTxt)}</div>
                   </td>
-                  <td class="py-2 px-2 text-[11px] text-slate-400 hidden sm:table-cell">${distTxt}</td>
+                  <td class="py-2 px-2 text-[11px] text-slate-400 hidden sm:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                   <td class="py-2 px-2 text-right text-[11px] text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m' : '—'}</td>
-                  <td class="py-2 px-1.5 sm:px-2 text-right text-[11px] sm:text-xs text-slate-400 whitespace-nowrap">${role === 'dal' ? `<span class="font-semibold text-slate-700 dark:text-slate-200">${st.snowDepth} cm</span>` : ''}</td>
-                  <td class="py-2 px-1.5 sm:px-2 text-right text-[11px] sm:text-xs whitespace-nowrap">${role !== 'dal' ? `<span class="font-bold text-slate-800 dark:text-slate-100">${st.snowDepth} cm</span>` : ''}</td>
-                  <td class="py-2 pl-1 pr-2.5 sm:pl-2 sm:pr-4 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNet24(stNet24)}</td>
+                  <td class="py-2 px-2 sm:px-3 text-right text-xs text-slate-400 whitespace-nowrap">${role === 'dal' ? `<span class="font-semibold text-slate-700 dark:text-slate-200">${st.snowDepth} cm</span>` : ''}</td>
+                  <td class="py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right text-xs whitespace-nowrap">${role !== 'dal' ? `<span class="font-bold text-slate-800 dark:text-slate-100">${st.snowDepth} cm</span>` : ''}</td>
                 </tr>
               `;
             }
             return `
               <tr onclick="window.selectStationForHistory('${st.id}', true)" class="cursor-pointer bg-slate-50/70 dark:bg-slate-900/60 hover:bg-sky-50/70 dark:hover:bg-slate-800/80 transition text-xs">
-                <td class="py-2 pl-7 sm:pl-11 pr-2">
+                <td class="py-2 pl-6 sm:pl-10 pr-2">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(formatStationDisplay(st))}</span>
-                    ${roleBadge}
                     <span class="hidden sm:inline-flex">${renderHistoryBadgeInline(st)}</span>
                   </div>
-                  <div class="text-[10px] text-slate-400 mt-0.5">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}${escapeHtml(measTxt)}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5"><span class="lg:hidden">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m · ' : ''}</span>Laatste meting: ${escapeHtml(measTxt)}</div>
                 </td>
-                <td class="py-2 px-2 text-[11px] text-slate-400 hidden md:table-cell">${distTxt}</td>
+                <td class="py-2 px-2 text-[11px] text-slate-400 hidden md:table-cell" title="Afstand van dit meetpunt tot de dichtstbijzijnde lift of piste van het skigebied">${distTxt}</td>
                 <td class="py-2 px-2 text-right text-[11px] text-slate-500 whitespace-nowrap hidden lg:table-cell">${st.altitude ? st.altitude.toLocaleString('nl-NL') + ' m' : '—'}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap ${vis24}">${fmtNew(st.new24h, rp==='24h')}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap ${vis48}">${fmtNew(st.new48h, rp==='48h')}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap ${vis72}">${fmtNew(st.new72h, rp==='72h')}</td>
-                <td class="py-2 px-2 text-right whitespace-nowrap hidden sm:table-cell">${role === 'dal' ? `${st.snowDepth} cm` : ''}</td>
-                <td class="py-2 pl-2 pr-3 sm:pr-4 text-right whitespace-nowrap">${role !== 'dal' ? `${st.snowDepth} cm` : `${st.snowDepth} cm`}</td>
+                <td class="py-2 px-2 sm:px-3 text-right whitespace-nowrap">${fmtNew(st.new24h, rp==='24h')}</td>
+                <td class="py-2 px-2 sm:px-3 text-right whitespace-nowrap">${fmtNew(st.new48h, rp==='48h')}</td>
+                <td class="py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right whitespace-nowrap">${fmtNew(st.new72h, rp==='72h')}</td>
               </tr>
             `;
           }).join('');
@@ -2292,7 +2260,7 @@
       const thBase = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400';
 
       if (state.rankingViewMode === 'depth') {
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-2.5 sm:pl-4 pr-1 w-6 sm:w-10">#</th><th class="py-2.5 px-1.5 w-7 hidden sm:table-cell"></th><th class="py-2.5 px-1.5 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden sm:table-cell">Hoogte</th><th class="py-2.5 px-1.5 sm:px-3 text-right text-sky-600 dark:text-sky-400 whitespace-nowrap">Sneeuw ↓</th><th class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right whitespace-nowrap">24u</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
+        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-2.5 sm:pl-4 pr-1 w-6 sm:w-10">#</th><th class="py-2.5 px-1.5 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden sm:table-cell">Hoogte</th><th class="py-2.5 px-1.5 sm:px-3 text-right text-sky-600 dark:text-sky-400 whitespace-nowrap">Sneeuw ↓</th><th class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right whitespace-nowrap">24u</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const pct = maxD > 0 ? Math.max(2, Math.round((st.snowDepth / maxD) * 100)) : 0;
           const measTxt = formatMeasuredAt(st.measuredAt);
@@ -2302,7 +2270,7 @@
               : ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>`)
             : '';
           const net24Val = getPeriodNetChange(st, '24h');
-          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Laatste meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNet24(net24Val)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
+          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Laatste meting: ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNet24(net24Val)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       } else {
         const hi24 = p==='24h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
@@ -2311,7 +2279,7 @@
         const vis24 = p === '24h' ? '' : 'hidden sm:table-cell';
         const vis48 = p === '48h' ? '' : 'hidden sm:table-cell';
         const vis72 = p === '72h' ? '' : 'hidden sm:table-cell';
-        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-1.5 w-7 hidden sm:table-cell"></th><th class="py-2.5 px-2 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
+        rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-2 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const measTxt = formatMeasuredAt(st.measuredAt);
           const skiSuffix = st.skiArea
@@ -2319,7 +2287,7 @@
               ? ` · <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${st.skiAreaId}')" class="text-indigo-600/85 dark:text-indigo-400/85 font-medium hover:underline" title="Bekijk skigebied op de kaart">${escapeHtml(st.skiArea)}</button>`
               : ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>`)
             : '';
-          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-3 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-2 sm:px-3 max-w-[185px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="md:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Laatste meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(st.new24h, p==='24h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(st.new48h, p==='48h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(st.new72h, p==='72h')}</td><td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
+          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-3 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-2 sm:px-3 max-w-[185px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="md:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Laatste meting: ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(st.new24h, p==='24h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(st.new48h, p==='48h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(st.new72h, p==='72h')}</td><td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       }
 
@@ -2824,6 +2792,7 @@
         stationKpiGrid.className = 'grid grid-cols-1 sm:grid-cols-3 gap-3';
         stKpiCard3.classList.add('hidden');
         stKpi1Label.textContent = 'Sneeuwrecord';
+        stKpi1Val.className = 'mt-0.5 text-xl font-extrabold text-sky-600 dark:text-sky-400';
         stKpi1Val.textContent = st.recordCm ? `${st.recordCm} cm` : '—';
         stKpi1Sub.textContent = st.recordDate ? formatRecordDateNl(st.recordDate) : 'Historisch maximum';
         stKpi2Label.textContent = 'Meetperiode';
@@ -2837,6 +2806,9 @@
         const n24 = Number(st.new24h || 0);
         const n48 = Number(st.new48h || 0);
         const n72 = Number(st.new72h || 0);
+        const dec24 = getPeriodDecrease(st, '24h');
+        const dec48 = getPeriodDecrease(st, '48h');
+        const dec72 = getPeriodDecrease(st, '72h');
         histNew24Pill.textContent = `+${n24} cm (24u)`;
         histNew24Pill.classList.toggle('hidden', n24 <= 0);
         const melt = isMeltActive(st);
@@ -2844,18 +2816,45 @@
         histMeltBadge.classList.toggle('hidden', !melt);
         stationKpiGrid.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
         stKpiCard3.classList.remove('hidden');
-        stKpi1Label.textContent = 'Actueel';
-        stKpi1Val.textContent = `${st.snowDepth} cm`;
-        stKpi1Sub.textContent = `Meting ${formatMeasuredAt(st.measuredAt)}`;
+
+        // Helper om de referentiewaarde aan het begin van het tijdvak op te halen (meerwaarde i.p.v. dubbele tekst)
+        const getWindowStartCm = (rangeKey, trendIdx) => {
+          const w = getStationSeriesWindow(st, rangeKey);
+          if (w && w.points && w.points.length >= 2) return Math.round(w.points[0].cm);
+          const t = Array.isArray(st.trend7d) && st.trend7d.length === 7 ? st.trend7d : null;
+          if (t && t[trendIdx] !== null && t[trendIdx] !== undefined) return Math.round(t[trendIdx]);
+          return null;
+        };
+        const formatDeltaSub = (decVal, prevCm) => {
+          if (decVal <= DECREASE_THRESHOLD_CM) return `Afname (${decVal} cm)${prevCm !== null ? ` · was ${prevCm} cm` : ''}`;
+          if (prevCm !== null) return prevCm === Math.round(st.snowDepth) ? `Stabiel (${prevCm} cm)` : `Was ${prevCm} cm`;
+          return 'Stabiel';
+        };
+
+        // Blok 1: 7d verloop (wordt bij stations met winterhistorie direct aangevuld met T.o.v. normaal)
+        const w7 = getStationSeriesWindow(st, '7d');
+        const pts7 = (w7 && w7.points && w7.points.length) ? w7.points.map(p => Math.round(p.cm)) : (Array.isArray(st.trend7d) ? st.trend7d.filter(v => v !== null && v !== undefined).map(v => Math.round(v)) : []);
+        const net7 = pts7.length >= 2 ? (pts7[pts7.length - 1] - pts7[0]) : 0;
+        const min7 = pts7.length ? Math.min(...pts7) : Math.round(st.snowDepth);
+        const max7 = pts7.length ? Math.max(...pts7) : Math.round(st.snowDepth);
+        stKpi1Label.textContent = 'Verloop 7 dagen';
+        stKpi1Val.className = 'mt-0.5 text-xl font-extrabold ' + (net7 > 0 ? 'text-emerald-600 dark:text-emerald-400' : (net7 <= DECREASE_THRESHOLD_CM ? 'text-rose-600 dark:text-rose-400' : 'text-sky-600 dark:text-sky-400'));
+        stKpi1Val.textContent = net7 > 0 ? `+${net7} cm` : `${net7} cm`;
+        stKpi1Sub.textContent = min7 === max7 ? `Stabiel op ${min7} cm` : `Min ${min7} cm · max ${max7} cm`;
+
+        const prev24 = getWindowStartCm('24h', 5);
+        const prev48 = getWindowStartCm('48h', 4);
+        const prev72 = getWindowStartCm('72h', 3);
+
         stKpi2Label.textContent = 'Nieuw 24u';
         stKpi2Val.textContent = `+${n24} cm`;
-        stKpi2Sub.textContent = melt ? `Afname (${st.melt24h || 0} cm)` : 'Afgelopen 24 uur';
+        stKpi2Sub.textContent = formatDeltaSub(dec24, prev24);
         stKpi3Label.textContent = 'Nieuw 48u';
         stKpi3Val.textContent = `+${n48} cm`;
-        stKpi3Sub.textContent = 'Afgelopen 48 uur';
+        stKpi3Sub.textContent = formatDeltaSub(dec48, prev48);
         stKpi4Label.textContent = 'Nieuw 72u';
         stKpi4Val.textContent = `+${n72} cm`;
-        stKpi4Sub.textContent = 'Afgelopen 3 dagen';
+        stKpi4Sub.textContent = formatDeltaSub(dec72, prev72);
       }
 
       const nearActive = isArch ? findNearestActiveStation(st, 50) : null;
@@ -3008,6 +3007,18 @@
       } else if (bestMed >= 0) {
         winterHistMedianPill.textContent = `Hoogste mediaan: ${bestMed} cm${bestMedDateTxt ? ' (rond ' + bestMedDateTxt + ')' : ''}`;
         winterHistMedianPill.classList.remove('hidden');
+        // Vul blok 1 met vergelijking t.o.v. de mediaan voor vandaag (echte meerwaarde t.o.v. dubbele actuele waarde)
+        const nowDayOff = dateToSeasonDayOffset(new Date().toISOString().slice(0, 10));
+        const curWeekIdx = nowDayOff !== null ? Math.min(dynamicMedian.length - 1, Math.floor(nowDayOff / 7)) : -1;
+        const medToday = curWeekIdx >= 0 ? dynamicMedian[curWeekIdx] : null;
+        if (medToday !== null && medToday !== undefined && !Number.isNaN(medToday)) {
+          const diffNorm = Math.round(st.snowDepth) - Math.round(medToday);
+          const pctTxt = medToday > 0 ? ` (${Math.round((st.snowDepth / medToday) * 100)}%)` : '';
+          stKpi1Label.textContent = 'Sneeuwhoogte t.o.v. normaal:';
+          stKpi1Val.className = 'mt-0.5 text-xl font-extrabold ' + (diffNorm > 0 ? 'text-emerald-600 dark:text-emerald-400' : (diffNorm < 0 ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400'));
+          stKpi1Val.textContent = diffNorm === 0 ? '0 cm' : `${diffNorm > 0 ? '+' : ''}${diffNorm} cm`;
+          stKpi1Sub.textContent = `Mediaan nu: ${Math.round(medToday)} cm${pctTxt}`;
+        }
       } else {
         winterHistMedianPill.classList.add('hidden');
       }
@@ -3554,7 +3565,16 @@
     window.toggleFavorite = id => { state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id); try{localStorage.setItem('snowdata_favs',JSON.stringify([...state.favorites]));}catch(_){} renderRankingSection(); };
     window.toggleResortExpand = id => { state.expandedResorts.has(id)?state.expandedResorts.delete(id):state.expandedResorts.add(id); renderResortsSection(); };
     window.toggleResortFavorite = id => { state.resortFavorites.has(id)?state.resortFavorites.delete(id):state.resortFavorites.add(id); try{localStorage.setItem('snowdata_resort_favs',JSON.stringify([...state.resortFavorites]));}catch(_){} renderResortsSection(); };
-    window.setResortDepthSort = col => { state.resortViewMode='depth'; state.resortDepthSort=col; renderResortsSection(); };
+    window.setResortDepthSort = col => {
+      if (state.resortViewMode === 'depth' && state.resortDepthSort === col) {
+        state.resortDepthDir = state.resortDepthDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.resortViewMode = 'depth';
+        state.resortDepthSort = col;
+        state.resortDepthDir = 'desc';
+      }
+      renderResortsSection();
+    };
     window.setResortPeriod = p => { state.resortViewMode='new'; state.resortPeriod=p; renderResortsSection(); };
     function updateHistoryHighlightInPlace() {
       if (!historyChartInstance || !historyHighlightContext) {
@@ -3844,8 +3864,6 @@
       resortCountrySelect.onchange = e => { state.resortCountry = e.target.value; state.resortRegion = 'all'; renderResortsSection(); };
       resortRegionSelect.onchange = e => { state.resortRegion = e.target.value; renderResortsSection(); };
       document.querySelectorAll('.resort-mode-btn').forEach(b => b.onclick = () => { state.resortViewMode = b.dataset.resortmode; renderResortsSection(); });
-      document.querySelectorAll('.resort-depthcol-btn').forEach(b => b.onclick = () => { state.resortDepthSort = b.dataset.depthcol; renderResortsSection(); });
-      document.querySelectorAll('.resort-period-btn').forEach(b => b.onclick = () => { state.resortPeriod = b.dataset.resperiod; renderResortsSection(); });
 
       mapAreaFilter.onchange = e => {
         state.mapArea = e.target.value;
