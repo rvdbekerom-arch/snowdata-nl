@@ -1931,7 +1931,7 @@ def fetch_meteoswiss() -> List[SnowObservation]:
         if s[0] not in seen_abbrs:
             seen_abbrs.add(s[0])
             tasks.append(("smn", "MeteoSwiss (OGD SMN)", s))
-    for s in nime_stations[:80]:
+    for s in nime_stations:
         if s[0] not in seen_abbrs:
             seen_abbrs.add(s[0])
             tasks.append(("nime", "MeteoSwiss (OGD NIME)", s))
@@ -3054,8 +3054,8 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                 )
             )
 
-    # Alle actieve DWD KL-klimaatstations in heel Duitsland (alle hoogtes, met kwalitatieve SHK_TAG sneeuwhoogte + historie)
-    extra_dwd = [s for s in _load_dwd_cdc_mountain_stations(min_alt=0) if s[0] not in seen_dwd5]
+    # Actieve DWD KL-klimaatstations in Duitsland vanaf 400 m (met kwalitatieve SHK_TAG sneeuwhoogte + historie)
+    extra_dwd = [s for s in _load_dwd_cdc_mountain_stations(min_alt=400) if s[0] not in seen_dwd5]
     extra_dwd.sort(key=lambda x: x[5], reverse=True)
 
     def _fetch_extra(entry: Tuple[str, str, str, float, float, int]) -> Optional[SnowObservation]:
@@ -4764,8 +4764,6 @@ def fetch_slovakia_shmu() -> List[SnowObservation]:
                             continue
                         snow_val = safe_float(rec.get("sneh_pokr"))
                         if snow_val is None or not (0.0 <= snow_val <= 400.0):
-                            continue
-                        if alt < 1400 and snow_val > 85.0:
                             continue
                         t_val = safe_float(rec.get("t"))
                         if t_val is not None and not (-45.0 <= t_val <= 45.0):
@@ -8909,6 +8907,56 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             conn.commit()
         except Exception as exc:
             log.warning("Fout tijdens %s: %s", deep_rec_mig, exc)
+
+    # Eenmalige update:
+    # 1. Verwijder Duitse DWD KL/RR laaglandstations (< 400 m) uit cache/export
+    # 2. Vul historie aan voor nieuw ontsloten Zwitserse MeteoSwiss NIME-stations (boven de oude limiet van 80)
+    # 3. Her-importeer officiële historische archieven van Frankrijk en Italië voor diepe sneeuwrecords > 700 cm
+    fr_it_mig = "fr_it_records_ch_nime_de400_v1"
+    if not backfill_history and conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (fr_it_mig,)).fetchone() is None:
+        log.info("Start eenmalige update (%s): DE <400m opschonen, CH NIME historie & FR/IT records >700 cm...", fr_it_mig)
+        try:
+            low_de_sids = [
+                str(r[0])
+                for r in conn.execute(
+                    """
+                    SELECT station_id FROM stations
+                    WHERE country = 'Duitsland'
+                      AND (station_id LIKE 'dwd-cdc-%' OR station_id LIKE 'dwd-rr-%')
+                      AND COALESCE(altitude, 0) < 400
+                    """
+                ).fetchall()
+            ]
+            if low_de_sids:
+                for i in range(0, len(low_de_sids), 200):
+                    chunk = low_de_sids[i : i + 200]
+                    ph = ",".join("?" for _ in chunk)
+                    conn.execute(f"DELETE FROM measurements WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM daily_history WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM proxy_links WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM stations WHERE station_id IN ({ph})", chunk)
+                conn.commit()
+                log.info("Duitsland <400 m opgeschoond: %d laaglandstations verwijderd uit actieve cache", len(low_de_sids))
+
+            for bfn in (
+                lambda c: backfill_meteoswiss_history(c, min_alt=700),
+                backfill_meteo_france_quot,
+                backfill_meteo_france_nivose,
+                backfill_southtyrol_history,
+                backfill_italy_zenodo_history,
+            ):
+                try:
+                    bfn(conn)
+                except Exception as exc:
+                    log.warning("Fout tijdens onderdeel van %s: %s", fr_it_mig, exc)
+
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (fr_it_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens %s: %s", fr_it_mig, exc)
 
     # Vul lopende winter (vanaf 1 okt) automatisch aan voor stations met archief die < 12 dagen in dit seizoen hebben
     try:
