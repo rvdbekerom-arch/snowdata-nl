@@ -7839,6 +7839,15 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
 
     active_years = [w["year"] for w in active_winters]
     end_year = (max(active_years) + 1) if active_years else current_winter_start
+    ref_now_yr = 2026 if now.month >= 10 else 2027
+    ref_now_d = 28 if (now.month == 2 and now.day == 29) else now.day
+    today_day_off = (datetime(ref_now_yr, now.month, ref_now_d) - datetime(2026, 10, 1)).days
+    cur_week_idx = min(len(median_series) - 1, max(0, today_day_off // 7)) if median_series else -1
+    median_now_cm = (
+        int(round(median_series[cur_week_idx]))
+        if (not is_archive and 0 <= cur_week_idx < len(median_series) and median_series[cur_week_idx] is not None)
+        else None
+    )
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     (HISTORY_DIR / f"{station_id}.json").write_text(
@@ -7876,6 +7885,7 @@ def export_station_history(conn: sqlite3.Connection, station_id: str, is_archive
         "ownWinterCount": own_count,
         "proxyWinterCount": proxy_count,
         "archiveMode": default_mode,
+        "medianNowCm": median_now_cm,
     }
 
 
@@ -8240,6 +8250,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         source_label = f"{source} ({lic})" if lic else source
         source_counts[source_label] = source_counts.get(source_label, 0) + 1
         country_counts[country] = country_counts.get(country, 0) + 1
+        median_now_cm = hist_meta.get("medianNowCm")
+        diff_normal_cm = (int(round(depth_cm)) - int(median_now_cm)) if median_now_cm is not None else None
         stations_out.append(
             {
                 "id": sid,
@@ -8265,6 +8277,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "melt72h": melt72,
                 "meltActive": melt_active,
                 "hasHistory": winter_count > 0,
+                "medianNowCm": median_now_cm,
+                "diffNormalCm": diff_normal_cm,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
                 "recordDate": rec_row[1] if rec_row else ts.strftime("%Y-%m-%d"),
                 "trend7d": trend7d,

@@ -93,44 +93,59 @@
 
     <!-- 3 COMPACTE HOOGTEPUNTEN (KPI's) -->
     <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
-      <div id="kpiMaxDepthCard" class="group cursor-pointer rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-sm hover:border-sky-400 transition">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Hoogste sneeuwhoogte</span>
-          <span id="kpiMaxDepthAlt" class="text-[11px] text-slate-400"></span>
+      <div id="kpiMaxDepthCard" class="cursor-pointer rounded-2xl border border-sky-400/80 dark:border-sky-500/70 border-t-[3px] border-t-sky-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+        <div class="min-h-[26px] flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Hoogste sneeuwhoogte</span>
         </div>
-        <div class="mt-1 flex items-baseline justify-between gap-2">
-          <span id="kpiMaxDepthVal" class="text-2xl font-extrabold text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0">-- cm</span>
-          <span id="kpiMaxDepthStation" class="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">--</span>
+        <div class="mt-1.5 flex items-baseline gap-2.5 min-w-0">
+          <span id="kpiMaxDepthVal" class="text-3xl font-extrabold tracking-tight leading-none text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0">-- cm</span>
         </div>
-        <p id="kpiMaxDepthMeta" class="mt-0.5 text-[11px] text-slate-400 truncate">--</p>
+        <div class="mt-2.5 flex items-end justify-between gap-2">
+          <div class="min-w-0">
+            <div id="kpiMaxDepthStation" class="text-base font-bold text-slate-900 dark:text-slate-100 truncate leading-snug">--</div>
+            <p id="kpiMaxDepthMeta" class="text-xs text-slate-500 dark:text-slate-400 truncate">--</p>
+          </div>
+          <span class="text-sky-500 text-base font-bold shrink-0 leading-none pb-0.5" aria-hidden="true">→</span>
+        </div>
       </div>
 
-      <div id="kpiMaxNewCard" class="group cursor-pointer rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-sm hover:border-cyan-400 transition">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Meeste nieuw</span>
+      <div id="kpiMaxNewCard" class="cursor-pointer rounded-2xl border border-cyan-400/80 dark:border-cyan-500/70 border-t-[3px] border-t-cyan-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+        <div class="min-h-[26px] flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Meeste nieuw</span>
           <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] font-bold" onclick="event.stopPropagation()">
             <button type="button" data-period="24h" class="kpi-period-btn px-1.5 py-0.5 rounded-md transition">24u</button>
             <button type="button" data-period="48h" class="kpi-period-btn px-1.5 py-0.5 rounded-md transition">48u</button>
             <button type="button" data-period="72h" class="kpi-period-btn px-1.5 py-0.5 rounded-md transition">72u</button>
           </div>
         </div>
-        <div class="mt-1 flex items-baseline justify-between gap-2">
-          <span id="kpiMaxNewVal" class="text-2xl font-extrabold text-cyan-600 dark:text-cyan-400 whitespace-nowrap shrink-0">+-- cm</span>
-          <span id="kpiMaxNewStation" class="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">--</span>
+        <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+          <span id="kpiMaxNewVal" class="text-3xl font-extrabold tracking-tight leading-none text-cyan-600 dark:text-cyan-400 whitespace-nowrap shrink-0">+-- cm</span>
+          <span id="kpiMaxNewContext" class="text-xs font-medium text-slate-400 dark:text-slate-400 whitespace-nowrap"></span>
         </div>
-        <p id="kpiMaxNewMeta" class="mt-0.5 text-[11px] text-slate-400 truncate">--</p>
+        <div class="mt-2.5 flex items-end justify-between gap-2">
+          <div class="min-w-0">
+            <div id="kpiMaxNewStation" class="text-base font-bold text-slate-900 dark:text-slate-100 truncate leading-snug">--</div>
+            <p id="kpiMaxNewMeta" class="text-xs text-slate-500 dark:text-slate-400 truncate">--</p>
+          </div>
+          <span class="text-cyan-500 text-base font-bold shrink-0 leading-none pb-0.5" aria-hidden="true">→</span>
+        </div>
       </div>
 
-      <div id="kpiTopSkiCard" class="group cursor-pointer rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-sm hover:border-indigo-400 transition">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Top skigebied</span>
-          <span id="kpiTopSkiNew" class="text-[11px] font-bold text-cyan-600 dark:text-cyan-400"></span>
+      <div id="kpiTopNormCard" class="cursor-pointer rounded-2xl border border-emerald-400/80 dark:border-emerald-500/70 border-t-[3px] border-t-emerald-500 bg-white dark:bg-slate-900 px-4 py-3.5 shadow-md flex flex-col justify-between">
+        <div class="min-h-[26px] flex items-center justify-between gap-2">
+          <span id="kpiTopNormTitle" class="text-xs font-semibold text-slate-500 dark:text-slate-400">Sterkst boven normaal</span>
         </div>
-        <div class="mt-1 flex items-baseline justify-between gap-2">
-          <span id="kpiTopSkiVal" class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 whitespace-nowrap shrink-0">-- cm</span>
-          <span id="kpiTopSkiName" class="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">--</span>
+        <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+          <span id="kpiTopNormVal" class="text-3xl font-extrabold tracking-tight leading-none text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">+-- cm</span>
+          <span id="kpiTopNormContext" class="text-xs font-medium text-slate-400 dark:text-slate-400 whitespace-nowrap"></span>
         </div>
-        <p id="kpiTopSkiMeta" class="mt-0.5 text-[11px] text-slate-400 truncate">--</p>
+        <div class="mt-2.5 flex items-end justify-between gap-2">
+          <div class="min-w-0">
+            <div id="kpiTopNormStation" class="text-base font-bold text-slate-900 dark:text-slate-100 truncate leading-snug">--</div>
+            <p id="kpiTopNormMeta" class="text-xs text-slate-500 dark:text-slate-400 truncate">--</p>
+          </div>
+          <span class="text-emerald-500 text-base font-bold shrink-0 leading-none pb-0.5" aria-hidden="true">→</span>
+        </div>
       </div>
     </section>
 
@@ -1658,26 +1673,54 @@
       const d = [...STATIONS].sort((a,b)=>b.snowDepth-a.snowDepth)[0];
       const freshNewPool = STATIONS.filter(s => isMeasurementFreshForNewSnow(s, state.period));
       const n = [...(freshNewPool.length ? freshNewPool : STATIONS)].sort((a,b)=>getPeriodNew(b,state.period)-getPeriodNew(a,state.period) || b.snowDepth-a.snowDepth)[0];
-      const skiPool = STATIONS.filter(s => s.skiArea);
-      const s = (skiPool.length ? skiPool : STATIONS).sort((a,b)=>(b.snowDepth+getPeriodNew(b,state.period)*1.5)-(a.snowDepth+getPeriodNew(a,state.period)*1.5))[0];
-      const pLbl = periodLabelNl(state.period);
 
+      // Blok 1: Hoogste sneeuwhoogte (meetpunt)
       kpiMaxDepthVal.textContent = `${d.snowDepth} cm`;
-      kpiMaxDepthAlt.textContent = `${d.altitude.toLocaleString('nl-NL')} m`;
       kpiMaxDepthStation.textContent = `${d.flag} ${formatStationDisplay(d)}`;
-      kpiMaxDepthMeta.textContent = `${d.skiArea || formatSubtitleLocation(d)} · ${getWinterCount(d) > 0 ? getWinterCount(d) + 'w historie' : 'geen historie'}`;
+      kpiMaxDepthMeta.textContent = `${formatSubtitleLocation(d)} · ${d.altitude.toLocaleString('nl-NL')} m`;
       kpiMaxDepthCard.onclick = () => window.selectStationForHistory(d.id, true);
 
+      // Blok 2: Meeste nieuwe sneeuw (meetpunt)
       kpiMaxNewVal.textContent = `+${getPeriodNew(n,state.period)} cm`;
+      kpiMaxNewContext.textContent = `totaal: ${n.snowDepth} cm`;
       kpiMaxNewStation.textContent = `${n.flag} ${formatStationDisplay(n)}`;
-      kpiMaxNewMeta.textContent = `Totaal ${n.snowDepth} cm · ${n.skiArea || formatSubtitleLocation(n)} · ${getWinterCount(n) > 0 ? getWinterCount(n) + 'w historie' : 'geen historie'}`;
+      kpiMaxNewMeta.textContent = `${formatSubtitleLocation(n)} · ${n.altitude.toLocaleString('nl-NL')} m`;
       kpiMaxNewCard.onclick = () => window.selectStationForHistory(n.id, true);
 
-      kpiTopSkiVal.textContent = `${s.snowDepth} cm`;
-      kpiTopSkiNew.textContent = getPeriodNew(s,state.period) > 0 ? `+${getPeriodNew(s,state.period)} cm (${pLbl})` : '';
-      kpiTopSkiName.textContent = `${s.flag} ${s.skiArea || s.name}`;
-      kpiTopSkiMeta.textContent = `${formatSubtitleLocation(s)} · ${s.altitude.toLocaleString('nl-NL')} m · ${getWinterCount(s) > 0 ? getWinterCount(s) + 'w historie' : 'geen historie'}`;
-      kpiTopSkiCard.onclick = () => window.selectStationForHistory(s.id, true);
+      // Blok 3: Sterkst boven normaal (meetpunt met >= 10 winters sneeuwhistorie en actuele meting <= 7 dagen)
+      const refNowMs = DATASET_UPDATED_AT_MS || Date.now();
+      const normPool = STATIONS.filter(st => {
+        if (getWinterCount(st) < 10) return false;
+        const diffVal = st.diffNormalCm;
+        if (diffVal === null || diffVal === undefined || Number.isNaN(Number(diffVal))) return false;
+        if (st.measuredAt) {
+          const ageDays = (refNowMs - new Date(st.measuredAt).getTime()) / 86400000;
+          if (Number.isFinite(ageDays) && ageDays > 7) return false;
+        }
+        return true;
+      });
+      if (normPool.length) {
+        const best = [...normPool].sort((a,b) => Number(b.diffNormalCm) - Number(a.diffNormalCm) || b.snowDepth - a.snowDepth)[0];
+        const diff = Math.round(Number(best.diffNormalCm));
+        const med = best.medianNowCm !== null && best.medianNowCm !== undefined ? Math.round(Number(best.medianNowCm)) : null;
+        kpiTopNormTitle.textContent = diff > 0 ? 'Sterkst boven normaal' : 'Dichtst bij normaal';
+        kpiTopNormVal.textContent = diff > 0 ? `+${diff} cm` : `${diff} cm`;
+        kpiTopNormVal.className = 'text-3xl font-extrabold tracking-tight leading-none whitespace-nowrap shrink-0 ' +
+          (diff > 0 ? 'text-emerald-600 dark:text-emerald-400' : (diff < 0 ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400'));
+        kpiTopNormContext.textContent = med !== null ? `normaal: ${med} cm` : `nu: ${best.snowDepth} cm`;
+        kpiTopNormStation.textContent = `${best.flag} ${formatStationDisplay(best)}`;
+        kpiTopNormMeta.textContent = `${formatSubtitleLocation(best)} · ${best.altitude.toLocaleString('nl-NL')} m`;
+        kpiTopNormCard.onclick = () => window.selectStationForHistory(best.id, true);
+      } else {
+        // Fallback zolang diffNormalCm nog niet in een oud lokaal JSON-bestand zit
+        const histTop = [...STATIONS].filter(st => getWinterCount(st) >= 10).sort((a,b) => b.snowDepth - a.snowDepth)[0] || d;
+        kpiTopNormTitle.textContent = 'Sterkst boven normaal';
+        kpiTopNormVal.textContent = `${histTop.snowDepth} cm`;
+        kpiTopNormContext.textContent = '';
+        kpiTopNormStation.textContent = `${histTop.flag} ${formatStationDisplay(histTop)}`;
+        kpiTopNormMeta.textContent = `${formatSubtitleLocation(histTop)} · ${histTop.altitude.toLocaleString('nl-NL')} m`;
+        kpiTopNormCard.onclick = () => window.selectStationForHistory(histTop.id, true);
+      }
 
       document.querySelectorAll('.kpi-period-btn,.map-period-btn').forEach(b => setBlue(b, b.dataset.period === state.period));
     }
