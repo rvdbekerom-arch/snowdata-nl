@@ -6580,8 +6580,9 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
     - SMHI latest-months
     - Andorra gruix_neu
     - NOAA GSOD lopend jaar (NO/SK/CZ/ES)
-    - avalanche.report / EAWS SMET seizoensfeeds (Oostenrijk LWD/ÖBB/Hydrographie, Zuid-Tirol smetyear, GeoSphere)
+    - avalanche.report / EAWS SMET seizoensfeeds (Oostenrijk LWD/ÖBB/Hydrographie, Beieren, Zuid-Tirol smetyear, GeoSphere — ook stations zonder meerjarig archief)
     - WSL/SLF IMIS 7-daagse reeks
+    - ARPA Lombardia seizoensreeks (Socrata SoQL vanaf 1 okt)
     """
     total_rows = 0
     now = datetime.now(timezone.utc)
@@ -6604,8 +6605,8 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
             """,
             (season_start_str, recent_21d_str, season_start_str),
         ).fetchall()
-        station_info: Dict[str, Tuple[str, float, float, int, int]] = {
-            r[0]: (str(r[1] or ""), float(r[2] or 0.0), float(r[3] or 0.0), int(r[4] or 0), int(r[7] or 0))
+        station_info: Dict[str, Tuple[str, float, float, int, int, int]] = {
+            r[0]: (str(r[1] or ""), float(r[2] or 0.0), float(r[3] or 0.0), int(r[4] or 0), int(r[7] or 0), int(r[5] or 0))
             for r in rows
         }
         need_sids = {
@@ -6810,11 +6811,11 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                     if batch:
                         total_rows += insert_daily_history_batch(conn, batch)
 
-        # 6. avalanche.report / EAWS SMET seizoensfeeds (LWD Oostenrijk, Zuid-Tirol smetyear, ÖBB, Hydrographie, GeoSphere)
+        # 6. avalanche.report / EAWS SMET seizoensfeeds (LWD Oostenrijk, Beieren, Zuid-Tirol smetyear, ÖBB, Hydrographie, GeoSphere)
+        # Ook voor stations zónder meerjarig archief, zodat de knop "Winter" deze hele winter vanaf 1 okt toont.
         smet_need = [
             sid for sid in need_sids
             if sid.startswith(("lwd-", "it-bz-", "geosphere-"))
-            and station_info.get(sid, ("", 0, 0, 0, 0))[4] > 0
         ]
         if smet_need:
             try:
@@ -6824,7 +6825,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                 )
                 if lr.status_code == 200:
                     gj = json.loads(decode_maybe_gzip(lr.content))
-                    smet_catalog: List[Tuple[str, float, float, int, List[str]]] = []
+                    smet_catalog: List[Tuple[str, float, float, int, List[str], List[str]]] = []
                     for feat in gj.get("features", []):
                         props = feat.get("properties") or {}
                         if props.get("HS") is None and props.get("hs") is None:
@@ -6835,30 +6836,32 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                         smet_urls = [u for u in (props.get("dataURLs") or []) if ".smet" in str(u).lower()]
                         if not smet_urls:
                             continue
-                        ordered_urls: List[str] = []
+                        seasonal_urls: List[str] = []
                         for kw in ("winter/", "jahr/", "smetyear/", "_12m.smet", "_6m.smet"):
                             for u in smet_urls:
-                                if kw in u.lower() and u not in ordered_urls:
-                                    ordered_urls.append(u)
+                                if kw in u.lower() and u not in seasonal_urls:
+                                    seasonal_urls.append(u)
+                        ordered_urls = list(seasonal_urls)
                         for u in smet_urls:
                             if u not in ordered_urls:
                                 ordered_urls.append(u)
                         raw_code = str(props.get("code") or props.get("id") or props.get("plot") or props.get("name", "")).strip()
                         code = re.sub(r"[^a-z0-9_-]+", "-", raw_code.lower()).strip("-")
                         alt_v = int(round(coords[2] if len(coords) > 2 else (safe_float(props.get("elevation")) or 0)))
-                        smet_catalog.append((code, float(coords[1]), float(coords[0]), alt_v, ordered_urls))
+                        smet_catalog.append((code, float(coords[1]), float(coords[0]), alt_v, seasonal_urls, ordered_urls))
 
                     smet_tasks: List[Tuple[str, List[str], int]] = []
                     for sid in smet_need:
-                        _, slat, slng, salt, _ = station_info[sid]
-                        found_urls: Optional[List[str]] = None
-                        for code, lat, lng, alt_v, urls in smet_catalog:
+                        _, slat, slng, salt, _, cur_days_cnt = station_info[sid]
+                        found_seasonal: Optional[List[str]] = None
+                        found_all: Optional[List[str]] = None
+                        for code, lat, lng, alt_v, s_urls, a_urls in smet_catalog:
                             if sid == f"lwd-{code}":
-                                found_urls = urls
+                                found_seasonal, found_all = s_urls, a_urls
                                 break
-                        if not found_urls:
+                        if not found_all:
                             best_score = 999.0
-                            for code, lat, lng, alt_v, urls in smet_catalog:
+                            for code, lat, lng, alt_v, s_urls, a_urls in smet_catalog:
                                 if abs(slat - lat) < 0.02 and abs(slng - lng) < 0.03:
                                     d_km = haversine_km(slat, slng, lat, lng)
                                     alt_diff = abs(salt - alt_v)
@@ -6866,15 +6869,17 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                                         sc = d_km + alt_diff / 300.0
                                         if sc < best_score:
                                             best_score = sc
-                                            found_urls = urls
-                        if found_urls:
-                            smet_tasks.append((sid, found_urls, salt))
+                                            found_seasonal, found_all = s_urls, a_urls
+                        # Als een station al >= 5 dagen heeft, probeer alleen echte seizoensfeeds (geen 7d-feed blijven herhalen)
+                        chosen_urls = found_seasonal if (cur_days_cnt >= 5) else found_all
+                        if chosen_urls:
+                            smet_tasks.append((sid, chosen_urls, salt))
 
                     def _dl_smet_season(item: Tuple[str, List[str], int]) -> List[Tuple[str, str, float, str]]:
                         sid, urls, alt_v = item
                         for url in urls:
                             try:
-                                r = get_session().get(url, timeout=25)
+                                r = get_session().get(url, timeout=20)
                                 if r.status_code != 200 or not r.content:
                                     continue
                                 cleaned = _parse_smet_daily_snow(r.content, season_start_str, alt_v)
@@ -6885,7 +6890,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                         return []
 
                     if smet_tasks:
-                        with ThreadPoolExecutor(max_workers=12) as pool:
+                        with ThreadPoolExecutor(max_workers=16) as pool:
                             for batch in pool.map(_dl_smet_season, smet_tasks):
                                 if batch:
                                     total_rows += insert_daily_history_batch(conn, batch)
@@ -6916,6 +6921,48 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                         total_rows += insert_daily_history_batch(conn, slf_batch)
             except Exception:
                 pass
+
+        # 8. ARPA Lombardia seizoensaanvulling vanaf 1 okt via Socrata SoQL GROUP BY (zeer snel, ~45 stations)
+        lomb_need = [sid for sid in need_sids if sid.startswith("it-lomb-")]
+        if lomb_need:
+            try:
+                lomb_url = "https://www.dati.lombardia.it/resource/647i-nhxk.json"
+                lomb_by_sid: Dict[str, Dict[str, float]] = {}
+                for i in range(0, len(lomb_need), 25):
+                    chunk = lomb_need[i : i + 25]
+                    id_clause = ",".join(f"'{sid[8:]}'" for sid in chunk)
+                    r = get_session().get(
+                        lomb_url,
+                        params={
+                            "$select": "idsensore,date_trunc_ymd(data) as obs_day,avg(valore) as avg_val",
+                            "$where": (
+                                f"idsensore in ({id_clause}) AND data >= '{season_start_str}T00:00:00' "
+                                "AND valore >= 0 AND valore <= 700 AND (stato IS NULL OR (stato != 'NA' AND stato != 'NC'))"
+                            ),
+                            "$group": "idsensore,date_trunc_ymd(data)",
+                            "$order": "idsensore ASC,obs_day ASC",
+                            "$limit": 10000,
+                        },
+                        timeout=30,
+                    )
+                    if r.status_code != 200:
+                        continue
+                    for row in r.json():
+                        raw_id = str(row.get("idsensore") or "").strip()
+                        day_s = str(row.get("obs_day") or "")[:10]
+                        val = safe_float(row.get("avg_val"))
+                        if raw_id and len(day_s) == 10 and day_s >= season_start_str and val is not None and 0 <= val <= 700:
+                            lomb_by_sid.setdefault(f"it-lomb-{raw_id}", {})[day_s] = round(val, 1)
+                lomb_batch: List[Tuple[str, str, float, str]] = []
+                for sid, day_map in lomb_by_sid.items():
+                    alt_v = station_info.get(sid, ("", 0.0, 0.0, 0, 0, 0))[3]
+                    cleaned = _clean_ultrasonic_daily_series(day_map, alt_v)
+                    for d_str, cm in cleaned.items():
+                        lomb_batch.append((sid, d_str, cm, "own_archive"))
+                if lomb_batch:
+                    total_rows += insert_daily_history_batch(conn, lomb_batch)
+            except Exception as exc:
+                log.debug("ARPA Lombardia seizoensaanvulling fout: %s", exc)
 
         log.info("Huidige winter aanvulling (%s+): %d dagwaarden verwerkt", season_start_str, total_rows)
     except Exception as exc:
