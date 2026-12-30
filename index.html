@@ -831,17 +831,28 @@
     }
 
     function getPeriodDecrease(st, p = state.period) {
-      const m24 = Number(st?.melt24h || 0);
-      let dec = m24 < 0 ? m24 : 0;
+      if (p === '24h') {
+        const m24 = Number(st?.melt24h || 0);
+        return m24 < 0 ? m24 : 0;
+      }
+      if (p === '48h' && st?.melt48h !== undefined && st?.melt48h !== null) {
+        const m48 = Number(st.melt48h || 0);
+        return m48 < 0 ? m48 : 0;
+      }
+      if (p === '72h' && st?.melt72h !== undefined && st?.melt72h !== null) {
+        const m72 = Number(st.melt72h || 0);
+        return m72 < 0 ? m72 : 0;
+      }
       const t = Array.isArray(st?.trend7d) && st.trend7d.length === 7 ? st.trend7d : null;
       if (t && t[6] !== null && t[6] !== undefined) {
-        const refIdx = p === '72h' ? 3 : (p === '48h' ? 4 : 5);
+        const refIdx = p === '72h' ? 3 : 4;
         if (t[refIdx] !== null && t[refIdx] !== undefined) {
           const diff = t[6] - t[refIdx];
-          if (diff < 0) dec = dec < 0 ? Math.min(dec, diff) : diff;
+          if (diff < 0) return diff;
         }
       }
-      return dec;
+      const m24 = Number(st?.melt24h || 0);
+      return m24 < 0 ? m24 : 0;
     }
 
     function getPeriodNetChange(st, p = state.period) {

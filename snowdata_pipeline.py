@@ -1508,7 +1508,8 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
             prev_cm = float(prev[1])
             dt_hours = abs((obs.measured_at.astimezone(timezone.utc) - prev_ts).total_seconds()) / 3600.0
             allowed_jump = _max_allowed_snow_jump(dt_hours, prev_cm, is_trusted_daily)
-            if abs(obs.snow_depth_cm - prev_cm) > allowed_jump:
+            is_zero_drop_glitch = (not is_trusted_daily) and dt_hours <= 2.0 and prev_cm >= 20.0 and obs.snow_depth_cm <= 1.0
+            if abs(obs.snow_depth_cm - prev_cm) > allowed_jump or is_zero_drop_glitch:
                 skipped_jump += 1
                 continue
 
@@ -6934,16 +6935,143 @@ def lookup_week_snow_cm(by_date: Dict[str, int], year: int, month: int, day: int
     return None
 
 
+def _clean_recent_points(
+    raw_pts: List[Tuple[str, datetime, float]],
+) -> Tuple[List[Tuple[str, datetime, float]], int]:
+    """
+    Filtert tijdelijke sensor-pieken/dalen ("heen-en-terug"-uitschieters) en plotse 0-dips uit een meetreeks:
+    - Blok van 1..3 opeenvolgende metingen binnen <= 24 uur dat >= 25 cm in dezelfde richting afwijkt
+      van zowel het punt ervoor als erna, terwijl ervoor en erna binnen <= 20 cm bij elkaar liggen.
+    - Plotse slot-daling van >= 20 cm naar <= 1 cm binnen <= 3 uur (zoals sensordip naar 0 cm).
+    """
+    if len(raw_pts) < 2:
+        return list(raw_pts), 0
+    arr = list(raw_pts)
+    removed = 0
+    changed = True
+    while changed and len(arr) >= 3:
+        changed = False
+        i = 1
+        while i < len(arr) - 1:
+            _, prev_dt, prev_v = arr[i - 1]
+            matched_k = 0
+            for k in (1, 2, 3):
+                if i + k >= len(arr):
+                    break
+                _, next_dt, next_v = arr[i + k]
+                span_h = (next_dt - prev_dt).total_seconds() / 3600.0
+                if span_h > 24.0 or abs(next_v - prev_v) > 20.0:
+                    continue
+                block = [arr[j][2] for j in range(i, i + k)]
+                if all(abs(v - prev_v) >= 25.0 and abs(v - next_v) >= 25.0 for v in block):
+                    if all(v > max(prev_v, next_v) for v in block) or all(v < min(prev_v, next_v) for v in block):
+                        matched_k = k
+                        break
+            if matched_k:
+                del arr[i : i + matched_k]
+                removed += matched_k
+                changed = True
+            else:
+                i += 1
+
+    # Verwijder plotse 0-dip helemaal aan het einde van de reeks (bijv. 39 cm -> 0 cm binnen <= 3 uur)
+    while len(arr) >= 2:
+        dt_h = (arr[-1][1] - arr[-2][1]).total_seconds() / 3600.0
+        if dt_h <= 3.0 and arr[-2][2] >= 20.0 and arr[-1][2] <= 1.0:
+            arr.pop()
+            removed += 1
+        else:
+            break
+    return arr, removed
+
+
+def _is_unstable_sawtooth_72h(raw_pts: List[Tuple[str, datetime, float]]) -> Tuple[bool, float]:
+    """
+    Detecteert structureel defecte / wild op-en-neer stuiterende sensoren (zaagtandpatroon)
+    op basis van een voortschrijdend 72-uursvenster (exclusief zuivere 0-dips die al worden opgeschoond).
+    Zodra een sensor weer 72 uur stabiel meet, zakt de score vanzelf onder de grens en komt hij automatisch terug.
+    """
+    if len(raw_pts) < 6:
+        return False, 0.0
+    latest_dt = raw_pts[-1][1]
+    cut = latest_dt - timedelta(hours=72)
+    win = [p for p in raw_pts if p[1] >= cut and p[2] > 1.0]
+    if len(win) < 5:
+        return False, 0.0
+    up_cnt = 0
+    dn_cnt = 0
+    up_sum = 0.0
+    dn_sum = 0.0
+    for i in range(1, len(win)):
+        d = win[i][2] - win[i - 1][2]
+        if d >= 25.0:
+            up_cnt += 1
+            up_sum += d
+        elif d <= -25.0:
+            dn_cnt += 1
+            dn_sum += -d
+    score = min(up_sum, dn_sum)
+    return (up_cnt >= 2 and dn_cnt >= 2 and score >= 90.0), score
+
+
+def _load_and_clean_recent_points(
+    conn: sqlite3.Connection,
+    station_id: str,
+    latest_ts: datetime,
+    latest_cm: float,
+    days: int = 7,
+) -> Tuple[List[Tuple[str, datetime, float]], List[Tuple[str, datetime, float]]]:
+    cutoff = (latest_ts - timedelta(days=days)).isoformat()
+    rows = conn.execute(
+        """
+        SELECT measured_at, snow_depth_cm
+        FROM measurements
+        WHERE station_id = ? AND measured_at >= ? AND measured_at <= ?
+        ORDER BY measured_at ASC
+        """,
+        (station_id, cutoff, latest_ts.isoformat()),
+    ).fetchall()
+
+    raw_pts: List[Tuple[str, datetime, float]] = []
+    prev_dt: Optional[datetime] = None
+    prev_cm: Optional[float] = None
+    for ts_str, depth_val in rows:
+        cm = round(float(depth_val), 1)
+        if not (0 <= cm <= 700):
+            continue
+        cur_dt = parse_iso_utc(ts_str)
+        if prev_dt is not None and prev_cm is not None:
+            dt_h = max(0.05, (cur_dt - prev_dt).total_seconds() / 3600.0)
+            if dt_h <= 3.0 and abs(cm - prev_cm) > _max_allowed_snow_jump(dt_h, prev_cm, False):
+                continue
+        raw_pts.append((ts_str, cur_dt, cm))
+        prev_dt = cur_dt
+        prev_cm = cm
+
+    latest_iso = latest_ts.astimezone(timezone.utc).isoformat()
+    if not raw_pts or raw_pts[-1][0] != latest_iso:
+        if prev_dt is None or prev_cm is None:
+            raw_pts.append((latest_iso, latest_ts, round(float(latest_cm), 1)))
+        else:
+            dt_l = max(0.05, (latest_ts - prev_dt).total_seconds() / 3600.0)
+            if dt_l > 3.0 or abs(float(latest_cm) - prev_cm) <= _max_allowed_snow_jump(dt_l, prev_cm, False):
+                raw_pts.append((latest_iso, latest_ts, round(float(latest_cm), 1)))
+
+    cleaned_pts, _ = _clean_recent_points(raw_pts)
+    return raw_pts, cleaned_pts
+
+
 def compute_delta_cm(
     conn: sqlite3.Connection,
     station_id: str,
     latest_ts: datetime,
     latest_cm: float,
     hours: int,
+    cleaned_pts: Optional[List[Tuple[str, datetime, float]]] = None,
 ) -> Tuple[int, int, Optional[float]]:
     """
     Berekent sneeuwhoogteverschil over `hours` uur:
-      1. Zoekt dichtstbijzijnde echte meting rond `latest_ts - hours` (met speling -18u .. +3u voor cron-drift).
+      1. Zoekt dichtstbijzijnde opgeschoonde meting rond `latest_ts - hours` (met speling -18u .. +3u voor cron-drift).
       2. Als een station minder dan `hours` uur in `measurements` staat (zoals recent toegevoegde stations),
          gebruikt de vroegste meting binnen het tijdvak (> target en minstens 1 uur geleden) — en voorkomt
          dat de late-avondpiek uit `daily_history` de nieuwe sneeuw op 0 zet.
@@ -6952,47 +7080,69 @@ def compute_delta_cm(
     """
     target_dt = latest_ts - timedelta(hours=hours)
     target_iso = target_dt.isoformat()
-    min_iso = (target_dt - timedelta(hours=18)).isoformat()
-    after_iso = (target_dt + timedelta(hours=3)).isoformat()
-    one_hour_ago_iso = (latest_ts - timedelta(hours=1)).isoformat()
-
-    row_before = conn.execute(
-        """
-        SELECT measured_at, snow_depth_cm FROM measurements
-        WHERE station_id = ? AND measured_at <= ? AND measured_at >= ?
-        ORDER BY measured_at DESC LIMIT 1
-        """,
-        (station_id, target_iso, min_iso),
-    ).fetchone()
-
-    row_after = conn.execute(
-        """
-        SELECT measured_at, snow_depth_cm FROM measurements
-        WHERE station_id = ? AND measured_at > ? AND measured_at <= ? AND measured_at <= ?
-        ORDER BY measured_at ASC LIMIT 1
-        """,
-        (station_id, target_iso, after_iso, one_hour_ago_iso),
-    ).fetchone()
+    min_dt = target_dt - timedelta(hours=18)
+    after_dt = target_dt + timedelta(hours=3)
+    one_hour_ago_dt = latest_ts - timedelta(hours=1)
+    min_iso = min_dt.isoformat()
+    after_iso = after_dt.isoformat()
+    one_hour_ago_iso = one_hour_ago_dt.isoformat()
 
     prev_cm: Optional[float] = None
-    if row_before is not None and row_after is not None:
-        dt_b = abs((target_dt - parse_iso_utc(row_before[0])).total_seconds())
-        dt_a = abs((parse_iso_utc(row_after[0]) - target_dt).total_seconds())
-        prev_cm = float(row_before[1]) if dt_b <= dt_a else float(row_after[1])
-    elif row_before is not None:
-        prev_cm = float(row_before[1])
-    elif row_after is not None:
-        prev_cm = float(row_after[1])
+    if cleaned_pts:
+        before_cands = [p for p in cleaned_pts if min_dt <= p[1] <= target_dt]
+        after_cands = [p for p in cleaned_pts if target_dt < p[1] <= after_dt and p[1] <= one_hour_ago_dt]
+        rb = before_cands[-1] if before_cands else None
+        ra = after_cands[0] if after_cands else None
+        if rb is not None and ra is not None:
+            dt_b = abs((target_dt - rb[1]).total_seconds())
+            dt_a = abs((ra[1] - target_dt).total_seconds())
+            prev_cm = rb[2] if dt_b <= dt_a else ra[2]
+        elif rb is not None:
+            prev_cm = rb[2]
+        elif ra is not None:
+            prev_cm = ra[2]
 
-    if prev_cm is None:
-        earliest_in_win = conn.execute(
+    if prev_cm is None and not cleaned_pts:
+        row_before = conn.execute(
             """
             SELECT measured_at, snow_depth_cm FROM measurements
-            WHERE station_id = ? AND measured_at > ? AND measured_at <= ?
+            WHERE station_id = ? AND measured_at <= ? AND measured_at >= ?
+            ORDER BY measured_at DESC LIMIT 1
+            """,
+            (station_id, target_iso, min_iso),
+        ).fetchone()
+
+        row_after = conn.execute(
+            """
+            SELECT measured_at, snow_depth_cm FROM measurements
+            WHERE station_id = ? AND measured_at > ? AND measured_at <= ? AND measured_at <= ?
             ORDER BY measured_at ASC LIMIT 1
             """,
-            (station_id, target_iso, one_hour_ago_iso),
+            (station_id, target_iso, after_iso, one_hour_ago_iso),
         ).fetchone()
+
+        if row_before is not None and row_after is not None:
+            dt_b = abs((target_dt - parse_iso_utc(row_before[0])).total_seconds())
+            dt_a = abs((parse_iso_utc(row_after[0]) - target_dt).total_seconds())
+            prev_cm = float(row_before[1]) if dt_b <= dt_a else float(row_after[1])
+        elif row_before is not None:
+            prev_cm = float(row_before[1])
+        elif row_after is not None:
+            prev_cm = float(row_after[1])
+
+    if prev_cm is None:
+        if cleaned_pts:
+            win_cands = [p for p in cleaned_pts if target_dt < p[1] <= one_hour_ago_dt]
+            earliest_in_win = (win_cands[0][0], win_cands[0][2]) if win_cands else None
+        else:
+            earliest_in_win = conn.execute(
+                """
+                SELECT measured_at, snow_depth_cm FROM measurements
+                WHERE station_id = ? AND measured_at > ? AND measured_at <= ?
+                ORDER BY measured_at ASC LIMIT 1
+                """,
+                (station_id, target_iso, one_hour_ago_iso),
+            ).fetchone()
 
         days_back = max(1, round(hours / 24))
         target_day = (latest_ts - timedelta(days=days_back)).strftime("%Y-%m-%d")
@@ -7027,10 +7177,26 @@ def compute_delta_cm(
     return (max(0, diff), min(0, diff), prev_cm)
 
 
-def compute_7d_trend(conn: sqlite3.Connection, station_id: str, latest_ts: datetime, latest_cm: float) -> List[Optional[int]]:
+def compute_7d_trend(
+    conn: sqlite3.Connection,
+    station_id: str,
+    latest_ts: datetime,
+    latest_cm: float,
+    cleaned_pts: Optional[List[Tuple[str, datetime, float]]] = None,
+) -> List[Optional[int]]:
+    cleaned_by_day: Dict[str, List[float]] = {}
+    if cleaned_pts:
+        for _, dt_p, cm_p in cleaned_pts:
+            cleaned_by_day.setdefault(dt_p.strftime("%Y-%m-%d"), []).append(cm_p)
+
     trend: List[Optional[int]] = []
     for days_ago in range(6, 0, -1):
         day_str = (latest_ts - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+        if day_str in cleaned_by_day:
+            # Gebruik de opgeschoonde dagmediaan uit live metingen (voorkomt dat een korte piek de 7d-trend vervuilt)
+            vals = sorted(cleaned_by_day[day_str])
+            trend.append(int(round(vals[len(vals) // 2])))
+            continue
         row = conn.execute(
             """
             SELECT snow_depth_cm FROM daily_history
@@ -7052,43 +7218,11 @@ def compute_recent_series(
     latest_cm: float,
     days: int = 7,
     max_points: int = 168,
+    cleaned_pts: Optional[List[Tuple[str, datetime, float]]] = None,
 ) -> List[Dict[str, Any]]:
-    cutoff = (latest_ts - timedelta(days=days)).isoformat()
-    rows = conn.execute(
-        """
-        SELECT measured_at, snow_depth_cm
-        FROM measurements
-        WHERE station_id = ? AND measured_at >= ? AND measured_at <= ?
-        ORDER BY measured_at ASC
-        """,
-        (station_id, cutoff, latest_ts.isoformat()),
-    ).fetchall()
-
-    points: List[Dict[str, Any]] = []
-    prev_ts_dt: Optional[datetime] = None
-    prev_cm_v: Optional[float] = None
-    for ts_str, depth_val in rows:
-        cm = round(float(depth_val), 1)
-        if not (0 <= cm <= 700):
-            continue
-        cur_dt = parse_iso_utc(ts_str)
-        if prev_ts_dt is not None and prev_cm_v is not None:
-            dt_h = max(0.05, (cur_dt - prev_ts_dt).total_seconds() / 3600.0)
-            if dt_h <= 3.0 and abs(cm - prev_cm_v) > _max_allowed_snow_jump(dt_h, prev_cm_v, False):
-                continue
-        points.append({"ts": ts_str, "cm": cm})
-        prev_ts_dt = cur_dt
-        prev_cm_v = cm
-
-    latest_iso = latest_ts.astimezone(timezone.utc).isoformat()
-    if not points or points[-1]["ts"] != latest_iso:
-        if prev_ts_dt is None or prev_cm_v is None:
-            points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
-        else:
-            dt_l = max(0.05, (latest_ts - prev_ts_dt).total_seconds() / 3600.0)
-            if dt_l > 3.0 or abs(float(latest_cm) - prev_cm_v) <= _max_allowed_snow_jump(dt_l, prev_cm_v, False):
-                points.append({"ts": latest_iso, "cm": round(float(latest_cm), 1)})
-
+    if cleaned_pts is None:
+        _, cleaned_pts = _load_and_clean_recent_points(conn, station_id, latest_ts, latest_cm, days=days)
+    points = [{"ts": ts_s, "cm": cm_v} for ts_s, _, cm_v in cleaned_pts]
     if len(points) > max_points:
         step = len(points) / max_points
         sampled = [points[int(i * step)] for i in range(max_points - 1)]
@@ -7986,15 +8120,24 @@ def export_current_json(conn: sqlite3.Connection) -> None:
     source_counts: Dict[str, int] = {}
     country_counts: Dict[str, int] = {}
     stations_with_winters = 0
+    hidden_unstable: List[str] = []
 
     for r in rows:
         sid, name, ski_area, country, region, lat, lng, alt, source, source_url, lic, measured_at_str, depth_cm, new_24h_reported, new_48h_reported, new_72h_reported, temp_c = r
         if sid in HIDDEN_STATION_IDS:
             continue
         ts = parse_iso_utc(measured_at_str)
-        calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24)
-        calc_new48, _, prev_48h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 48)
-        calc_new72, _, prev_72h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 72)
+        raw_pts, cleaned_pts = _load_and_clean_recent_points(conn, sid, ts, float(depth_cm), days=7)
+        is_sawtooth, saw_score = _is_unstable_sawtooth_72h(raw_pts)
+        if is_sawtooth:
+            hidden_unstable.append(f"{name} ({sid}, score={saw_score:.0f}cm)")
+            continue
+        if cleaned_pts:
+            measured_at_str, ts, depth_cm = cleaned_pts[-1]
+
+        calc_new24, melt24, prev_24h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 24, cleaned_pts=cleaned_pts)
+        calc_new48, melt48, prev_48h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 48, cleaned_pts=cleaned_pts)
+        calc_new72, melt72, prev_72h_cm = compute_delta_cm(conn, sid, ts, depth_cm, 72, cleaned_pts=cleaned_pts)
 
         valid_rep24 = sanitize_reported_new24(new_24h_reported, depth_cm, prev_24h_cm)
         valid_rep48 = sanitize_reported_new24(new_48h_reported, depth_cm, prev_48h_cm, max_cm=200.0)
@@ -8012,8 +8155,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
             raw_72 = max(0, rep72_i, calc_new72 if prev_72h_cm is not None else 0)
             new72 = max(new48, raw_72)
 
-        trend7d = compute_7d_trend(conn, sid, ts, depth_cm)
-        recent_series = compute_recent_series(conn, sid, ts, depth_cm, days=7, max_points=168)
+        trend7d = compute_7d_trend(conn, sid, ts, depth_cm, cleaned_pts=cleaned_pts)
+        recent_series = compute_recent_series(conn, sid, ts, depth_cm, days=7, max_points=168, cleaned_pts=cleaned_pts)
 
         tmax_row = conn.execute(
             "SELECT MAX(temp_c) FROM measurements WHERE station_id = ? AND measured_at >= ?",
@@ -8066,6 +8209,8 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "new72h": new72,
                 "temp24hMax": temp_24h_max,
                 "melt24h": melt24,
+                "melt48h": melt48,
+                "melt72h": melt72,
                 "meltActive": melt_active,
                 "hasHistory": winter_count > 0,
                 "recordCm": int(round(rec_row[0])) if rec_row else int(round(depth_cm)),
@@ -8075,6 +8220,13 @@ def export_current_json(conn: sqlite3.Connection) -> None:
                 "historyFile": f"data/history/{sid}.json",
                 "historyMeta": hist_meta,
             }
+        )
+
+    if hidden_unstable:
+        log.info(
+            "Tijdelijk verborgen onstabiele zaagtand-sensoren (72u-venster, automatisch herstel): %d -> %s",
+            len(hidden_unstable),
+            ", ".join(hidden_unstable),
         )
 
     disambiguate_station_names(stations_out, raw_name_by_id)
