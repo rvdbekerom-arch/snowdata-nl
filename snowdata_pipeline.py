@@ -72,6 +72,7 @@ _THREAD_LOCAL = threading.local()
 # (snowdata.db) verzameld en bewaard blijven zodat ze later met één regel weer actief kunnen worden.
 HIDDEN_STATION_IDS: Set[str] = {
     "lwd-pitztalergletscher_tiwag",  # Pitztaler Gletscher (TIWAG, 2.837 m) — wijkt sterk af t.o.v. GeoSphere (2.864 m)
+    "lwd-obergurgl",  # Obergurgl (GeoSphere via avalanche.report, 1.941 m) — defecte sneeuwsensor sinds 27 nov 2026 (GeoSphere TAWES/klima levert zelf null)
 }
 
 # Expliciete skigebied-toewijzingen voor stations op een bergkam/dalgrens tussen twee skigebieden
@@ -127,8 +128,6 @@ ACRONYM_MAP = {
     "fmi": "FMI",
     "ehyd": "eHYD",
     "kmi": "KMI",
-    "saih": "SAIH",
-    "che": "CHE",
 }
 
 SMALL_WORDS_NL = {
@@ -1132,7 +1131,7 @@ def _fetch_ogimet_block_snow(block: str, hours_back: int = 168) -> Dict[str, Lis
                     continue
                 msg = ",".join(parts[6:])
                 snow_cm = parse_synop_snow_cm(msg)
-                if snow_cm is None or not (0.0 <= snow_cm <= 700.0):
+                if snow_cm is None or not (0.0 <= snow_cm <= 1300.0):
                     continue
                 try:
                     ts = datetime(
@@ -1312,8 +1311,8 @@ def init_db(db_path: Path) -> sqlite3.Connection:
 
 def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
     now = datetime.now(timezone.utc)
-    del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
-    del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 700").rowcount
+    del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 1300").rowcount
+    del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 1300").rowcount
     fix_n = conn.execute(
         """
         UPDATE measurements
@@ -1500,7 +1499,7 @@ def store_observations(conn: sqlite3.Connection, observations: List[SnowObservat
     stored = 0
     skipped_jump = 0
     for obs in observations:
-        if not (0 <= obs.snow_depth_cm <= 700):
+        if not (0 <= obs.snow_depth_cm <= 1300):
             skipped_jump += 1
             continue
         if not (-90 <= obs.lat <= 90 and -180 <= obs.lng <= 180):
@@ -1657,7 +1656,7 @@ def fetch_slf_switzerland() -> List[SnowObservation]:
             for row in sess.get("https://measurement-api.slf.ch/public/api/imis/measurements", timeout=30).json():
                 code = row.get("station_code")
                 hs = safe_float(row.get("HS"))
-                if not code or hs is None or not (0.0 <= hs <= 700.0):
+                if not code or hs is None or not (0.0 <= hs <= 1300.0):
                     continue
                 ts = parse_iso_utc(row.get("measure_date"))
                 temp_v = safe_float(row.get("TA_30MIN_MEAN"))
@@ -1850,7 +1849,7 @@ def _fetch_one_meteoswiss(
                 rows = list(csv.DictReader(io.StringIO(decode_maybe_gzip(resp.content)), delimiter=";"))
                 for row in rows[-48:]:
                     cm = safe_float(row.get("htoauths"))
-                    if cm is None or not (0.0 <= cm <= 700.0):
+                    if cm is None or not (0.0 <= cm <= 1300.0):
                         continue
                     ts = parse_iso_utc(row.get("reference_timestamp"))
                     if ts < cutoff:
@@ -2164,8 +2163,6 @@ def _station_source_group(sid: str, source: str) -> str:
         return "no-synop"
     if sid.startswith("es-xema-"):
         return "es-xema"
-    if sid.startswith("es-ebro-"):
-        return "es-ebro"
     if sid.startswith("es-wmo-"):
         return "es-wmo"
     if sid.startswith("be-wmo-"):
@@ -2197,8 +2194,6 @@ def _station_source_priority(sid: str, name: str, altitude: int) -> int:
         return 100
     if sid.startswith(("no-", "es-xema-", "ad-", "cz-", "sk-")):
         return 98
-    if sid.startswith("es-ebro-"):
-        return 97
     if sid.startswith("slf-imis-"):
         return 98
     if sid.startswith(("it-bz-", "it-tn-", "it-lomb-")):
@@ -2419,7 +2414,7 @@ def fetch_avalanche_report() -> List[SnowObservation]:
                 hs, hsd24, hsd48, hsd72, lt = _normalize_si_snow_and_temp(
                     hs_r, d24_r, d48_r, d72_r, lt_r, exp_u, is_meters
                 )
-                if hs is None or not (0 <= hs <= 700):
+                if hs is None or not (0 <= hs <= 1300):
                     continue
                 lat = float(coords[1])
                 lng = float(coords[0])
@@ -2628,7 +2623,7 @@ def fetch_lombardia_italy() -> List[SnowObservation]:
                     if str(row.get("stato") or "").upper() in {"NA", "NC"}:
                         continue
                     val = safe_float(row.get("valore"))
-                    if val is None or not (0 <= val <= 700):
+                    if val is None or not (0 <= val <= 1300):
                         continue
                     latest_by_sensor[sid] = (parse_iso_utc(row.get("data")), val)
             except Exception:
@@ -2690,7 +2685,7 @@ def fetch_southtyrol_trentino_italy() -> List[SnowObservation]:
                 hs, hsd24, hsd48, hsd72, lt = _normalize_si_snow_and_temp(
                     hs_r, d24_r, d48_r, d72_r, lt_r, exp_u, is_meters
                 )
-                if hs is None or not (0 <= hs <= 700):
+                if hs is None or not (0 <= hs <= 1300):
                     continue
                 if hs > max_hs_bz:
                     max_hs_bz = hs
@@ -2884,7 +2879,7 @@ def _fetch_dwd_poi_reading(wmo: str, now: datetime) -> Optional[Tuple[float, Opt
             if raw_snow is None:
                 continue
             snow_cm = round(raw_snow * factor, 1)
-            if not (0 <= snow_cm <= 700):
+            if not (0 <= snow_cm <= 1300):
                 continue
             measured_at = now
             if len(values) >= 2:
@@ -2915,7 +2910,7 @@ def _fetch_dwd_cdc_reading(dwd5: str, now: datetime) -> Optional[Tuple[float, Op
             row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
             snow_cm = safe_float(row_u.get("SHK_TAG"))
             d_raw = row_u.get("MESS_DATUM", "")
-            if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 700):
+            if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 1300):
                 continue
             try:
                 obs_dt = datetime.strptime(d_raw, "%Y%m%d").replace(hour=6, tzinfo=timezone.utc)
@@ -2978,7 +2973,7 @@ def _fetch_dwd_rr_reading(dwd5: str, now: datetime) -> Optional[Tuple[float, Opt
             row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
             snow_cm = safe_float(row_u.get("SH_TAG"))
             d_raw = row_u.get("MESS_DATUM", "")
-            if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 700):
+            if snow_cm is None or len(d_raw) != 8 or not (0 <= snow_cm <= 1300):
                 continue
             try:
                 obs_dt = datetime.strptime(d_raw, "%Y%m%d").replace(hour=6, tzinfo=timezone.utc)
@@ -3028,7 +3023,7 @@ def fetch_dwd_germany() -> List[SnowObservation]:
         else:
             time.sleep(0.3)
             synop_cm = fetch_single_ogimet_snow_cm(wmo, hours_back=36)
-            if synop_cm is not None and 0 <= synop_cm <= 700:
+            if synop_cm is not None and 0 <= synop_cm <= 1300:
                 chosen = (synop_cm, None, now, "Deutscher Wetterdienst (DWD / SYNOP)")
 
         if wmo == "10961":
@@ -3419,7 +3414,7 @@ def _load_fr_quot_station_meta() -> Dict[str, Tuple[str, float, float, int]]:
                             d_ymd = (row.get("AAAAMMJJ") or "").strip()
                             if d_ymd >= cutoff_ymd and pid_norm in out:
                                 h_val = safe_float(row.get("NEIGETOTX") or row.get("NEIGETOT06"))
-                                if h_val is not None and 0.0 <= h_val <= 700.0:
+                                if h_val is not None and 0.0 <= h_val <= 1300.0:
                                     nom, lat, lng, alt = out[pid_norm]
                                     if alt >= 1000 or pid_norm in FR_KNOWN_STATIONS:
                                         prev = rec_out.get(pid_norm)
@@ -3697,7 +3692,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
                         continue
                     sid_raw = _extract_fr_station_id(row_l, sid_col)
                     hs_raw = safe_float(row_l.get(hs_col))
-                    if not sid_raw or hs_raw is None or hs_raw < 0 or hs_raw > 700:
+                    if not sid_raw or hs_raw is None or hs_raw < 0 or hs_raw > 1300:
                         continue
                     recent_rows += 1
                     prev = latest_per_sta.get(sid_raw)
@@ -3725,7 +3720,7 @@ def fetch_meteo_france() -> List[SnowObservation]:
             matched_here = 0
             for sid_raw, (ts, hs_raw, hn_raw, temp_c, inline_meta) in latest_per_sta.items():
                 cm = round(hs_raw * 100.0, 1) if hs_in_meters else round(hs_raw, 1)
-                if not (0 <= cm <= 700):
+                if not (0 <= cm <= 1300):
                     continue
                 new_cm: Optional[float] = None
                 if hn_raw is not None and hn_raw >= 0:
@@ -4286,93 +4281,6 @@ def fetch_spain_snow() -> List[SnowObservation]:
             log.info("Spanje (AEMET/WMO SYNOP): %d stations opgehaald", wmo_cnt)
     except Exception as exc:
         log.warning("Spanje WMO SYNOP fout: %s", exc)
-
-    # 3. SAIH Ebro Telenivómetros (officiële Spaanse overheids-sneeuwsensoren: Pyreneeën o.a. Astún/Canal Roya,
-    #    Cerler/Eriste & La Besurta, Formigal/Izas, Panticosa/Bachimaña, Ordesa + Cordillera Cantábrica & Sistema Ibérico)
-    saih_ebro_meta: Dict[str, Tuple[str, str, float, float, int]] = {
-        "N001": ("Quimboa", "Pyreneeën", 42.8647, -0.7641, 1810),
-        "N002": ("Izas", "Pyreneeën", 42.7471, -0.4312, 2080),
-        "N003": ("Canal Roya", "Pyreneeën", 42.7890, -0.4488, 1971),
-        "N004": ("Bachimaña", "Pyreneeën", 42.7909, -0.2210, 2220),
-        "N005": ("Lapazosa", "Pyreneeën", 42.7084, -0.0769, 2140),
-        "N006": ("Ordiceto", "Pyreneeën", 42.6685, 0.2768, 2380),
-        "N008": ("Salenques", "Pyreneeën", 42.6057, 0.6972, 2600),
-        "N009": ("Eriste", "Pyreneeën", 42.6245, 0.4515, 2350),
-        "N010": ("Airoto", "Pyreneeën", 42.7032, 1.0255, 2380),
-        "N011": ("Aixeus", "Pyreneeën", 42.6100, 1.3676, 2400),
-        "N012": ("Valdecebollas", "Cordillera Cantábrica", 42.9724, -4.3590, 1910),
-        "N014": ("Sarrios - Formigal", "Pyreneeën", 42.7615, -0.3922, 1800),
-        "N015": ("La Besurta", "Pyreneeën", 42.6767, 0.6542, 1930),
-        "N016": ("Laguna Neila", "Sistema Ibérico", 42.0463, -3.0589, 1900),
-    }
-    try:
-        ebro_seen: Set[str] = set()
-        ebro_cnt = 0
-        ebro_headers = {"User-Agent": "Mozilla/5.0 (compatible; snowdata.nl/1.0)"}
-        for slug in (
-            "mapa-telenivometros-TN1-pirineos",
-            "mapa-telenivometros-TN2-cordillera-cantabrica",
-            "mapa-telenivometros-TN3-sistema-iberico",
-        ):
-            try:
-                er = sess.get(
-                    "https://www.saihebro.com/api/mapa/getDatosMapa",
-                    params={"slug": slug},
-                    headers=ebro_headers,
-                    timeout=20,
-                )
-                if er.status_code != 200:
-                    continue
-                payload = er.json()
-                for row in payload.get("DATOS") or []:
-                    code = str(row.get("CW_REMOTA_TXT") or "").strip().upper()
-                    if not code or code in ebro_seen or code not in saih_ebro_meta:
-                        continue
-                    nieve_tag = next(
-                        (t for t in (row.get("TAGS") or []) if str(t.get("LS_TIPO_SENAL") or "").upper() == "NIEVE"),
-                        None,
-                    )
-                    if not nieve_tag:
-                        continue
-                    raw_val = str(nieve_tag.get("VALOR") or "").strip().replace(",", ".")
-                    snow_cm = safe_float(raw_val)
-                    ts_raw = str(nieve_tag.get("ULTIMA_FECHA") or "").strip()
-                    if snow_cm is None or not (0.0 <= snow_cm <= 600.0) or not ts_raw:
-                        continue
-                    try:
-                        # SAIH Ebro levert Spaanse lokale tijd (CET = UTC+1 in winter, CEST = UTC+2 in zomer)
-                        dt_naive = datetime.strptime(ts_raw[:19], "%Y-%m-%d %H:%M:%S")
-                        utc_offset_h = 2 if (4 <= dt_naive.month <= 9) else 1
-                        ts = (dt_naive - timedelta(hours=utc_offset_h)).replace(tzinfo=timezone.utc)
-                    except ValueError:
-                        continue
-                    if (now - ts).days > 14 or ts > now + timedelta(hours=3):
-                        continue
-                    ebro_seen.add(code)
-                    st_name, st_reg, lat, lng, alt = saih_ebro_meta[code]
-                    obs_list.append(
-                        SnowObservation(
-                            station_id=f"es-ebro-{code.lower()}",
-                            name=st_name,
-                            country="Spanje",
-                            region=st_reg,
-                            lat=lat,
-                            lng=lng,
-                            altitude=alt,
-                            snow_depth_cm=round(snow_cm, 1),
-                            measured_at=ts,
-                            source="SAIH Ebro (CHE)",
-                            source_url="https://www.saihebro.com/tiempo-real/mapa-telenivometros-TNG-telenivometros-general",
-                            license="Open Data",
-                        )
-                    )
-                    ebro_cnt += 1
-            except Exception as exc:
-                log.debug("SAIH Ebro %s fout: %s", slug, exc)
-        if ebro_cnt:
-            log.info("Spanje (SAIH Ebro telenivómetros): %d stations opgehaald", ebro_cnt)
-    except Exception as exc:
-        log.warning("Spanje SAIH Ebro fout: %s", exc)
 
     return obs_list
 
@@ -5242,7 +5150,7 @@ def prune_distant_proxy_archives(conn: sqlite3.Connection) -> Tuple[int, int]:
     return del_links, del_rows
 
 
-def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
+def backfill_geosphere_history(conn: sqlite3.Connection, min_alt: int = 0) -> int:
     total_rows = 0
     sess = get_session()
     meta_url = "https://dataset.api.hub.geosphere.at/v1/station/historical/klima-v2-1d/metadata"
@@ -5268,7 +5176,8 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
 
         klima_stations = meta_json.get("stations", [])
         live_austria = conn.execute(
-            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk' AND station_id NOT LIKE 'archive-%'"
+            "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Oostenrijk' AND station_id NOT LIKE 'archive-%' AND COALESCE(altitude, 0) >= ?",
+            (int(min_alt),),
         ).fetchall()
 
         klima_to_live: Dict[str, List[Tuple[str, bool]]] = {}
@@ -5337,7 +5246,7 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
                             if cm is None:
                                 continue
                             cm_val = round(cm * factor, 1)
-                            if 0 <= cm_val <= 700 and (d_str not in day_best or cm_val > day_best[d_str]):
+                            if 0 <= cm_val <= 1300 and (d_str not in day_best or cm_val > day_best[d_str]):
                                 day_best[d_str] = cm_val
                     for target_sid, is_own in target_entries:
                         origin = "own_archive" if is_own else "proxy_archive"
@@ -5356,7 +5265,7 @@ def backfill_geosphere_history(conn: sqlite3.Connection) -> int:
     return total_rows
 
 
-def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False) -> int:
+def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False, min_alt: int = 0) -> int:
     total_rows = 0
     sess = get_session()
     kl_hist_url = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/kl/historical/"
@@ -5384,10 +5293,14 @@ def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False) -
     dwd_successor_cdc: Dict[str, str] = {"05792": "20278"}
     for wmo, dwd5, st_nm, _, lat, lng, alt in KEY_DWD_STATIONS:
         own_sid = f"dwd-{wmo}"
+        if int(alt) < min_alt:
+            continue
         if only_missing and existing_hist_counts.get(own_sid, 0) >= 365:
             continue
         dwd_targets[("kl", dwd5)] = (own_sid, st_nm, lat, lng, alt)
     for l_sid, l_name, l_lat, l_lng, l_alt in live_de:
+        if int(l_alt or 0) < min_alt:
+            continue
         if only_missing and existing_hist_counts.get(l_sid, 0) >= 365:
             continue
         if l_sid.startswith("dwd-cdc-"):
@@ -5475,7 +5388,7 @@ def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False) -
                                 row_u = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                                 d_raw = row_u.get("MESS_DATUM", "")
                                 cm = safe_float(row_u.get(snow_col))
-                                if len(d_raw) == 8 and cm is not None and 0 <= cm <= 700:
+                                if len(d_raw) == 8 and cm is not None and 0 <= cm <= 1300:
                                     iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
                                     cm_r = round(cm, 1)
                                     for t_sid, is_own in target_entries.items():
@@ -5508,11 +5421,12 @@ def backfill_dwd_history(conn: sqlite3.Connection, only_missing: bool = False) -
     return total_rows
 
 
-def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
+def backfill_meteoswiss_history(conn: sqlite3.Connection, min_alt: int = 0) -> int:
     total_rows = 0
     proxy_cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
     live_ch = conn.execute(
-        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Zwitserland'"
+        "SELECT station_id, lat, lng, altitude FROM stations WHERE country = 'Zwitserland' AND COALESCE(altitude, 0) >= ?",
+        (int(min_alt),),
     ).fetchall()
 
     smn_list = _load_meteoswiss_snow_catalog("smn") or list(METEOSWISS_FALLBACK_STATIONS)
@@ -5559,7 +5473,7 @@ def backfill_meteoswiss_history(conn: sqlite3.Connection) -> int:
                     for row in csv.DictReader(io.StringIO(decode_maybe_gzip(resp.content)), delimiter=";"):
                         cm = safe_float(row.get("hto000d0") or row.get("htoautd0"))
                         ts_str = (row.get("reference_timestamp") or "").strip()
-                        if cm is None or not (0 <= cm <= 700) or not ts_str:
+                        if cm is None or not (0 <= cm <= 1300) or not ts_str:
                             continue
                         try:
                             dt = datetime.strptime(ts_str.split()[0], "%d.%m.%Y")
@@ -5759,7 +5673,7 @@ def backfill_meteo_france_quot(conn: sqlite3.Connection) -> int:
                         if not snow_str:
                             continue
                         cm = safe_float(snow_str)
-                        if cm is None or not (0 <= cm <= 700):
+                        if cm is None or not (0 <= cm <= 1300):
                             continue
 
                         targets = post_to_targets_cache.get(num_norm)
@@ -5872,7 +5786,7 @@ def backfill_meteo_france_nivose(conn: sqlite3.Connection) -> int:
                     sid_raw = _extract_fr_station_id(row_l, sid_col)
                     d_raw = row_l.get(date_col) or ""
                     hs_raw = safe_float(row_l.get(hs_col))
-                    if not sid_raw or not d_raw or hs_raw is None or hs_raw < 0 or hs_raw > 700:
+                    if not sid_raw or not d_raw or hs_raw is None or hs_raw < 0 or hs_raw > 1300:
                         continue
                     iso_d = parse_iso_utc(d_raw).strftime("%Y-%m-%d")
                     parsed_rows.append((f"mf-{sid_raw}", iso_d, hs_raw))
@@ -5883,7 +5797,7 @@ def backfill_meteo_france_nivose(conn: sqlite3.Connection) -> int:
                 batch = [
                     (sid, iso_d, round(val * 100.0, 1) if hs_in_m else round(val, 1), "own_archive")
                     for sid, iso_d, val in parsed_rows
-                    if 0 <= (val * 100.0 if hs_in_m else val) <= 700
+                    if 0 <= (val * 100.0 if hs_in_m else val) <= 1300
                 ]
                 total_rows += insert_daily_history_batch(conn, batch)
             except Exception:
@@ -6086,7 +6000,7 @@ def backfill_southtyrol_history(conn: sqlite3.Connection) -> int:
                     if len(dt_part) < 10 or dt_part[4] != "-":
                         continue
                     cm = safe_float(val_part)
-                    if cm is None or not (0.0 <= cm <= 700.0):
+                    if cm is None or not (0.0 <= cm <= 1300.0):
                         continue
                     by_day.setdefault(dt_part[:10], []).append(cm)
 
@@ -6230,7 +6144,7 @@ def backfill_italy_zenodo_history(conn: sqlite3.Connection) -> int:
                                     else safe_float(row.get("HS_after_gapfill"))
                                 )
                             )
-                            if cm is None or not (0.0 <= cm <= 700.0):
+                            if cm is None or not (0.0 <= cm <= 1300.0):
                                 continue
                             cm_r = round(cm, 1)
                             for t_sid, is_exact in targets:
@@ -6539,7 +6453,7 @@ def _parse_ghcn_dly_snwd(text: str) -> Dict[str, float]:
                 mm = int(val_s)
             except ValueError:
                 continue
-            if 0 <= mm <= 7000:
+            if 0 <= mm <= 13000:
                 by_day[f"{yr:04d}-{mo:02d}-{day:02d}"] = round(mm / 10.0, 1)
     return by_day
 
@@ -6873,7 +6787,7 @@ def _parse_smet_daily_snow(raw_bytes: bytes, season_start_str: str, altitude: in
         if v is None or abs(v - nodata) < 1e-6 or v < 0:
             continue
         cm = v * factor
-        if 0.0 <= cm <= 700.0:
+        if 0.0 <= cm <= 1300.0:
             by_day.setdefault(obs_date, []).append(cm)
 
     if not by_day:
@@ -7032,7 +6946,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                         for row in csv.DictReader(io.StringIO(decode_maybe_gzip(r.content)), delimiter=";"):
                             cm = safe_float(row.get("hto000d0") or row.get("htoautd0"))
                             ts_s = (row.get("reference_timestamp") or "").strip()
-                            if cm is None or not (0 <= cm <= 700) or not ts_s:
+                            if cm is None or not (0 <= cm <= 1300) or not ts_s:
                                 continue
                             try:
                                 iso_d = datetime.strptime(ts_s.split()[0], "%d.%m.%Y").strftime("%Y-%m-%d")
@@ -7086,7 +7000,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                                 ru = {k.strip().upper(): (v.strip() if v else "") for k, v in row.items() if k}
                                 d_raw = ru.get("MESS_DATUM", "")
                                 cm = safe_float(ru.get(col))
-                                if len(d_raw) == 8 and cm is not None and 0 <= cm <= 700:
+                                if len(d_raw) == 8 and cm is not None and 0 <= cm <= 1300:
                                     iso_d = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
                                     if iso_d >= season_start_str:
                                         out.append((sid, iso_d, round(cm, 1), "own_archive"))
@@ -7322,7 +7236,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                             continue
                         hs = safe_float(item.get("HS"))
                         md = str(item.get("measure_date") or "")[:10]
-                        if hs is not None and 0 <= hs <= 700 and len(md) == 10 and md >= season_start_str:
+                        if hs is not None and 0 <= hs <= 1300 and len(md) == 10 and md >= season_start_str:
                             slf_batch.append((sid, md, round(hs, 1), "own_archive"))
                     if slf_batch:
                         total_rows += insert_daily_history_batch(conn, slf_batch)
@@ -7344,7 +7258,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                             "$select": "idsensore,date_trunc_ymd(data) as obs_day,avg(valore) as avg_val",
                             "$where": (
                                 f"idsensore in ({id_clause}) AND data >= '{season_start_str}T00:00:00' "
-                                "AND valore >= 0 AND valore <= 700 AND (stato IS NULL OR (stato != 'NA' AND stato != 'NC'))"
+                                "AND valore >= 0 AND valore <= 1300 AND (stato IS NULL OR (stato != 'NA' AND stato != 'NC'))"
                             ),
                             "$group": "idsensore,date_trunc_ymd(data)",
                             "$order": "idsensore ASC,obs_day ASC",
@@ -7358,7 +7272,7 @@ def backfill_current_winter_recent(conn: sqlite3.Connection) -> int:
                         raw_id = str(row.get("idsensore") or "").strip()
                         day_s = str(row.get("obs_day") or "")[:10]
                         val = safe_float(row.get("avg_val"))
-                        if raw_id and len(day_s) == 10 and day_s >= season_start_str and val is not None and 0 <= val <= 700:
+                        if raw_id and len(day_s) == 10 and day_s >= season_start_str and val is not None and 0 <= val <= 1300:
                             lomb_by_sid.setdefault(f"it-lomb-{raw_id}", {})[day_s] = round(val, 1)
                 lomb_batch: List[Tuple[str, str, float, str]] = []
                 for sid, day_map in lomb_by_sid.items():
@@ -7491,7 +7405,7 @@ def _load_and_clean_recent_points(
     prev_cm: Optional[float] = None
     for ts_str, depth_val in rows:
         cm = round(float(depth_val), 1)
-        if not (0 <= cm <= 700):
+        if not (0 <= cm <= 1300):
             continue
         cur_dt = parse_iso_utc(ts_str)
         if prev_dt is not None and prev_cm is not None:
@@ -7875,7 +7789,7 @@ def backfill_stopped_archive_stations(conn: sqlite3.Connection) -> int:
                                     if cm is None:
                                         continue
                                     cm_val = round(cm * factor, 1)
-                                    if 0 <= cm_val <= 700 and (d_str not in day_best or cm_val > day_best[d_str]):
+                                    if 0 <= cm_val <= 1300 and (d_str not in day_best or cm_val > day_best[d_str]):
                                         day_best[d_str] = cm_val
                             winters_seen = {
                                 (int(d[:4]) if int(d[5:7]) >= 10 else int(d[:4]) - 1)
@@ -7983,7 +7897,7 @@ def backfill_stopped_archive_stations(conn: sqlite3.Connection) -> int:
                                 row_s = {k.strip(): (v or "").strip() for k, v in row.items() if k}
                                 md = row_s.get("MESS_DATUM", "")
                                 sh = safe_float(row_s.get("SHK_TAG"))
-                                if len(md) == 8 and sh is not None and 0 <= sh <= 700:
+                                if len(md) == 8 and sh is not None and 0 <= sh <= 1300:
                                     d_str = f"{md[:4]}-{md[4:6]}-{md[6:8]}"
                                     day_best_de[d_str] = round(sh, 1)
                     winters_seen = {
@@ -8978,6 +8892,23 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             conn.commit()
         except Exception as exc:
             log.warning("Fout tijdens %s: %s", dwd_exp_mig, exc)
+
+    # Eenmalige snelle her-import voor hooggebergtestations (>= 1.400 m) na verhoging bovengrens 700 -> 1.300 cm
+    # (herstelt o.a. Sonnblick 1.190 cm 1944, Säntis 815 cm 1999, Zugspitze 780 cm 1980 en sluit gaten > 700 cm)
+    deep_rec_mig = "restore_deep_records_1300_v1"
+    if not backfill_history and conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (deep_rec_mig,)).fetchone() is None:
+        log.info("Start eenmalige her-import diepe sneeuwrecords >700 cm (%s)...", deep_rec_mig)
+        try:
+            backfill_dwd_history(conn, only_missing=False, min_alt=1400)
+            backfill_geosphere_history(conn, min_alt=1400)
+            backfill_meteoswiss_history(conn, min_alt=1400)
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (deep_rec_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens %s: %s", deep_rec_mig, exc)
 
     # Vul lopende winter (vanaf 1 okt) automatisch aan voor stations met archief die < 12 dagen in dit seizoen hebben
     try:

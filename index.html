@@ -208,7 +208,7 @@
 
           <label id="minSnowDepthWrap" for="minSnowDepthInput" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
             <span class="whitespace-nowrap">Sneeuw ≥</span>
-            <input id="minSnowDepthInput" type="number" min="0" max="600" step="10" inputmode="numeric" placeholder="0" class="w-12 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <input id="minSnowDepthInput" type="number" min="0" max="1300" step="1" value="1" inputmode="numeric" placeholder="0" class="w-12 text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-1 py-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
             <span class="text-slate-400">cm</span>
           </label>
           <label id="minNewSnowWrap" for="minNewSnowInput" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
@@ -600,7 +600,7 @@
     </section>
 
     <footer class="px-2 py-3 text-xs text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <p>SnowData.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, KMI, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, SAIH Ebro, Meteo Andorra, ČHMÚ, SHMÚ) · Skigebieden: OpenSkiMap / © OpenStreetMap contributors (ODbL).</p>
+      <p>SnowData.nl — Officiële open data (GeoSphere, SLF, MeteoSwiss, Météo-France, DWD, KMI, AINEVA, ARSO, SMHI, FMI, MET Norway, Meteocat, Meteo Andorra, ČHMÚ, SHMÚ) · Skigebieden: OpenSkiMap / © OpenStreetMap contributors (ODbL).</p>
       <span id="footerStationSummary" class="shrink-0">--</span>
     </footer>
   </main>
@@ -745,6 +745,7 @@
     let savedResortFavs = [];
     try { savedResortFavs = JSON.parse(localStorage.getItem('snowdata_resort_favs') || '[]'); } catch (_) {}
 
+    const DEFAULT_MIN_SNOW_DEPTH = 1;
     const state = {
       darkMode: localStorage.getItem('snowdata_theme') === 'dark',
       search: '',
@@ -752,7 +753,7 @@
       mapArea: 'europe',
       country: 'all',
       region: 'all',
-      minSnowDepth: 0,
+      minSnowDepth: DEFAULT_MIN_SNOW_DEPTH,
       minNewSnow: 0,
       period: '24h',
       showMeltOnMap: false,
@@ -1494,7 +1495,7 @@
         state.region = 'all';
         state.minSnowDepth = 0;
         state.minNewSnow = 0;
-        minSnowDepthInput.value = '';
+        minSnowDepthInput.value = '0';
         minNewSnowInput.value = '';
         populateFilterDropdowns();
         updateMapResetButton();
@@ -1513,7 +1514,7 @@
       state.search = st.name;
       state.selectedResortId = null;
       state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
-      minSnowDepthInput.value = ''; minNewSnowInput.value = '';
+      minSnowDepthInput.value = '0'; minNewSnowInput.value = '';
       populateFilterDropdowns(); updateMapResetButton();
       renderMap();
       if (mapInstance) {
@@ -1556,7 +1557,7 @@
       state.minSnowDepth = 0;
       state.minNewSnow = 0;
       searchInput.value = res.name;
-      minSnowDepthInput.value = '';
+      minSnowDepthInput.value = '0';
       minNewSnowInput.value = '';
       clearSearchBtn.classList.remove('hidden');
       populateFilterDropdowns();
@@ -1577,7 +1578,7 @@
     };
 
     function hasActiveMapFilters() {
-      const modeFilterActive = state.mapMode === 'depth' ? (state.minSnowDepth > 0) : (state.minNewSnow > 0);
+      const modeFilterActive = state.mapMode === 'depth' ? (state.minSnowDepth !== DEFAULT_MIN_SNOW_DEPTH) : (state.minNewSnow > 0);
       return Boolean(state.search.trim() || state.selectedResortId || state.mapArea !== 'europe' || state.country !== 'all' || state.region !== 'all' || state.historyOnlyOnMap || modeFilterActive);
     }
 
@@ -1599,12 +1600,12 @@
       state.mapArea = 'europe';
       state.country = 'all';
       state.region = 'all';
-      state.minSnowDepth = 0;
+      state.minSnowDepth = DEFAULT_MIN_SNOW_DEPTH;
       state.minNewSnow = 0;
       state.historyOnlyOnMap = false;
       searchInput.value = '';
       mapAreaFilter.value = 'europe';
-      minSnowDepthInput.value = '';
+      minSnowDepthInput.value = String(DEFAULT_MIN_SNOW_DEPTH);
       minNewSnowInput.value = '';
       mapHistoryOnlyToggle.checked = false;
       clearSearchBtn.classList.add('hidden');
@@ -1922,7 +1923,7 @@
             state.mapMode = 'depth';
           }
           searchInput.value = '';
-          minSnowDepthInput.value = '';
+          minSnowDepthInput.value = '0';
           minNewSnowInput.value = '';
           mapHistoryOnlyToggle.checked = false;
           clearSearchBtn.classList.add('hidden');
@@ -3602,15 +3603,50 @@
         return evt.x >= box.x && evt.x <= box.x + box.w && evt.y >= box.y && evt.y <= box.y + box.h;
       };
 
+      if (typeof Chart !== 'undefined' && Chart.Interaction && Chart.Interaction.modes && !Chart.Interaction.modes.snowHistoryHover) {
+        Chart.Interaction.modes.snowHistoryHover = function(chart, e, options, useFinalPosition) {
+          if (state.highlightedYear !== null) {
+            const dsIdx = chart.data.datasets.findIndex(ds => ds.winterYear === state.highlightedYear);
+            if (dsIdx >= 0 && chart.isDatasetVisible(dsIdx)) {
+              const area = chart.chartArea;
+              const pos = Chart.helpers.getRelativePosition(e, chart);
+              if (!area || pos.x < area.left || pos.x > area.right || pos.y < area.top || pos.y > area.bottom) {
+                return [];
+              }
+              const meta = chart.getDatasetMeta(dsIdx);
+              let bestIdx = -1;
+              let bestDx = Infinity;
+              meta.data.forEach((el, idx) => {
+                if (!el || el.skip || !Number.isFinite(el.x) || !Number.isFinite(el.y)) return;
+                const dx = Math.abs(el.x - pos.x);
+                if (dx < bestDx) {
+                  bestDx = dx;
+                  bestIdx = idx;
+                }
+              });
+              if (bestIdx >= 0) {
+                return [{ element: meta.data[bestIdx], datasetIndex: dsIdx, index: bestIdx }];
+              }
+              return [];
+            }
+          }
+          return Chart.Interaction.modes.nearest(chart, e, options, useFinalPosition);
+        };
+      }
+
       if (historyChartInstance) historyChartInstance.destroy();
       historyChartInstance = new Chart(historyChart.getContext('2d'), {
         type: 'line', data: { datasets },
         plugins: [recordCalloutPlugin],
         options: {
-          responsive:true, maintainAspectRatio:false, interaction:{mode:'nearest',intersect:false},
+          responsive:true, maintainAspectRatio:false, interaction:{mode:'snowHistoryHover',intersect:false},
           onHover:(evt, elements, chart)=>{
             if (isInsideBox(evt, chart._hlLabelBox)) {
               chart.canvas.style.cursor = 'pointer';
+              return;
+            }
+            if (state.highlightedYear !== null) {
+              chart.canvas.style.cursor = 'default';
               return;
             }
             const hit = (elements && elements.length) ? elements[0] : (chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true)[0] || null);
@@ -3621,6 +3657,9 @@
             if (isInsideBox(evt, chart._hlLabelBox)) {
               state.highlightedYear = null;
               updateHistoryHighlightInPlace();
+              return;
+            }
+            if (state.highlightedYear !== null) {
               return;
             }
             const hit = (elements && elements.length) ? elements[0] : (chart.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true)[0] || null);
@@ -3816,6 +3855,10 @@
       });
       highlightedWinterPill.classList.add('hidden');
       highlightedWinterPill.classList.remove('flex');
+      historyChartInstance.setActiveElements([]);
+      if (historyChartInstance.tooltip && typeof historyChartInstance.tooltip.setActiveElements === 'function') {
+        historyChartInstance.tooltip.setActiveElements([], { x: 0, y: 0 });
+      }
       historyChartInstance.update('none');
 
       // Update actieve staat van de winter-tegeltjes
@@ -4110,7 +4153,8 @@
         fitMapToFilteredStations();
       };
       minSnowDepthInput.oninput = e => {
-        state.minSnowDepth = Math.max(0, parseInt(e.target.value, 10) || 0);
+        const raw = String(e.target.value || '').trim();
+        state.minSnowDepth = raw === '' ? 0 : Math.max(0, parseInt(raw, 10) || 0);
         updateMapResetButton();
         renderMap();
       };
@@ -4130,12 +4174,12 @@
       resetFiltersBtn.onclick = () => {
         const wasResort = Boolean(state.selectedResortId);
         state.search = ''; state.selectedResortId = null;
-        state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
+        state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = DEFAULT_MIN_SNOW_DEPTH; state.minNewSnow = 0;
         state.historyOnlyOnMap = false;
-        searchInput.value = ''; mapAreaFilter.value = 'europe'; minSnowDepthInput.value = ''; minNewSnowInput.value = '';
+        searchInput.value = ''; mapAreaFilter.value = 'europe'; minSnowDepthInput.value = String(DEFAULT_MIN_SNOW_DEPTH); minNewSnowInput.value = '';
         mapHistoryOnlyToggle.checked = false;
         clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden');
-        populateFilterDropdowns(); renderMap();
+        populateFilterDropdowns(); updateMapResetButton(); renderMap();
         if (!wasResort) fitMapToFilteredStations();
       };
 
