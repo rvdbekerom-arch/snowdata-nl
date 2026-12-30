@@ -43,6 +43,7 @@
     .dark .leaflet-tooltip-top:before { border-top-color: #0f172a; }
     #histStationMiniMap .leaflet-control-zoom { margin: 6px; border: 1px solid rgba(148, 163, 184, 0.45); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14); }
     #histStationMiniMap .leaflet-control-zoom a { width: 22px; height: 22px; line-height: 20px; font-size: 13px; }
+    .leaflet-interactive:focus, .leaflet-container path:focus { outline: none !important; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased transition-colors duration-200">
@@ -788,8 +789,10 @@
       currentSeasonLabel: nowSeason.label,
     };
 
-    let mapInstance=null, mapTileLayer=null, markersLayer=null, archiveFocusLayer=null;
-    let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapMarkerLayer=null, histMiniMapTileTheme=null;
+    let mapInstance=null, mapTileLayer=null, markersLayer=null, archiveFocusLayer=null, skiAreasLayer=null;
+    let histMiniMapInstance=null, histMiniMapTileLayer=null, histMiniMapMarkerLayer=null, histMiniMapSkiLayer=null, histMiniMapTileTheme=null, activeMiniMapStation=null;
+    let SKI_AREA_POLYS=null, SKI_AREA_POLYS_PROMISE=null;
+    const SKI_AREA_MIN_ZOOM = 10;
     let historyChartInstance=null, histTrendDepthChartInstance=null, histTrendDeltaChartInstance=null;
     let historyHighlightContext=null;
     let proxyMapInstance=null, proxyMapLayer=null, activeProxyModalContext=null;
@@ -1101,7 +1104,26 @@
         }
         const withHist = STATIONS.filter(hasComparableHistory).sort(sortHistoryStations);
         state.historyStationId = (withHist[0] || STATIONS[0]).id;
+        // Laad skigebied-polygonen rustig op de achtergrond zodat eerste paginalading snel blijft
+        ensureSkiAreaPolysLoaded();
       } catch (_) {}
+    }
+
+    function ensureSkiAreaPolysLoaded() {
+      if (SKI_AREA_POLYS) return Promise.resolve(SKI_AREA_POLYS);
+      if (SKI_AREA_POLYS_PROMISE) return SKI_AREA_POLYS_PROMISE;
+      SKI_AREA_POLYS_PROMISE = fetch('./data/ski_areas_polys.json', { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => {
+          if (j && typeof j === 'object') {
+            SKI_AREA_POLYS = j;
+            renderMapSkiAreaPolygons();
+            if (activeMiniMapStation) renderMiniMapSkiAreaPolygon(activeMiniMapStation);
+          }
+          return SKI_AREA_POLYS;
+        })
+        .catch(() => null);
+      return SKI_AREA_POLYS_PROMISE;
     }
 
     async function loadStationHistory(st) {
@@ -1400,10 +1422,13 @@
       renderRankingSection();
       window.showOverviewView('kaart');
       renderMap();
-      setTimeout(() => {
-        if (mapInstance) mapInstance.invalidateSize();
-        fitMapToFilteredStations([res.lat, res.lng]);
-      }, 120);
+      ensureSkiAreaPolysLoaded().then(() => {
+        setTimeout(() => {
+          if (mapInstance) mapInstance.invalidateSize();
+          fitMapToFilteredStations([res.lat, res.lng]);
+          renderMapSkiAreaPolygons();
+        }, 120);
+      });
     };
 
     function hasActiveMapFilters() {
@@ -1532,9 +1557,106 @@
     function initMap() {
       if (typeof L === 'undefined' || mapInstance) return;
       mapInstance = L.map('snowMap', { center:[47.4,10.8], zoom:5, maxZoom:18 });
+      const skiPane = mapInstance.createPane('skiAreaPane');
+      skiPane.style.zIndex = 350;
+      skiAreasLayer = L.layerGroup().addTo(mapInstance);
       markersLayer = L.layerGroup().addTo(mapInstance);
       archiveFocusLayer = L.layerGroup().addTo(mapInstance);
+      mapInstance.on('zoomend moveend', renderMapSkiAreaPolygons);
+      mapInstance.on('popupclose', () => { if (archiveFocusLayer) archiveFocusLayer.clearLayers(); });
       updateMapTiles();
+    }
+
+    function smoothPolygonRing(ring) {
+      if (!Array.isArray(ring) || ring.length < 3) return ring;
+      // Verwijder eventueel dubbel sluitpunt zodat de ring schoon rondloopt
+      let pts = ring.slice();
+      const first = pts[0], last = pts[pts.length - 1];
+      if (pts.length > 3 && first[0] === last[0] && first[1] === last[1]) {
+        pts = pts.slice(0, -1);
+      }
+      const iterations = pts.length <= 40 ? 2 : 1;
+      for (let it = 0; it < iterations; it++) {
+        const next = [];
+        const n = pts.length;
+        for (let i = 0; i < n; i++) {
+          const p0 = pts[i];
+          const p1 = pts[(i + 1) % n];
+          next.push([0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]]);
+          next.push([0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]]);
+        }
+        pts = next;
+      }
+      return pts;
+    }
+
+    function deselectSkiAreaKeepZoom() {
+      state.selectedResortId = null;
+      state.search = '';
+      searchInput.value = '';
+      clearSearchBtn.classList.add('hidden');
+      searchSuggestions.classList.add('hidden');
+      updateMapResetButton();
+      renderMap();
+    }
+
+    function renderMapSkiAreaPolygons() {
+      if (!mapInstance || !skiAreasLayer) return;
+      skiAreasLayer.clearLayers();
+      if (!SKI_AREA_POLYS) return;
+      const zoom = mapInstance.getZoom();
+      const selectedId = state.selectedResortId;
+      if (zoom < SKI_AREA_MIN_ZOOM && !selectedId) return;
+
+      const viewBounds = mapInstance.getBounds().pad(0.15);
+      const dark = state.darkMode;
+
+      for (const [areaId, entry] of Object.entries(SKI_AREA_POLYS)) {
+        const isSelected = Boolean(selectedId && areaId === selectedId);
+        if (!isSelected) {
+          if (zoom < SKI_AREA_MIN_ZOOM) continue;
+          const bb = entry.bbox;
+          if (bb && bb.length === 4) {
+            if (bb[1] < viewBounds.getSouth() || bb[0] > viewBounds.getNorth() || bb[3] < viewBounds.getWest() || bb[2] > viewBounds.getEast()) {
+              continue;
+            }
+          }
+        }
+        const style = isSelected
+          ? {
+              pane: 'skiAreaPane',
+              color: dark ? '#f8fafc' : '#0f172a',
+              weight: 1.25,
+              opacity: 0.85,
+              fillColor: dark ? '#cbd5e1' : '#334155',
+              fillOpacity: dark ? 0.13 : 0.08,
+              lineJoin: 'round',
+              lineCap: 'round',
+            }
+          : {
+              pane: 'skiAreaPane',
+              color: dark ? '#e2e8f0' : '#0f172a',
+              weight: 0.9,
+              opacity: dark ? 0.34 : 0.30,
+              fillColor: dark ? '#94a3b8' : '#334155',
+              fillOpacity: dark ? 0.08 : 0.05,
+              lineJoin: 'round',
+              lineCap: 'round',
+            };
+        for (const ring of (entry.polys || [])) {
+          if (!Array.isArray(ring) || ring.length < 3) continue;
+          const poly = L.polygon(smoothPolygonRing(ring), style);
+          poly.bindTooltip(`⛷️ ${escapeHtml(entry.name)}`, { sticky: true, direction: 'top', className: 'snow-map-tooltip' });
+          poly.on('click', () => {
+            if (isSelected) {
+              deselectSkiAreaKeepZoom();
+            } else {
+              window.pickSearchSuggestion('resort', areaId);
+            }
+          });
+          poly.addTo(skiAreasLayer);
+        }
+      }
     }
 
     function updateMapTiles() {
@@ -1553,13 +1675,20 @@
         return;
       }
       const pts = getMapFilteredStations().filter(s => typeof s.lat === 'number' && typeof s.lng === 'number');
-      if (pts.length === 1) {
-        mapInstance.flyTo([pts[0].lat, pts[0].lng], 11, { duration: 0.6 });
-      } else if (pts.length > 1) {
-        const bounds = L.latLngBounds(pts.map(s => [s.lat, s.lng]));
-        mapInstance.fitBounds(bounds, { padding: [40, 40], maxZoom: 11, animate: true });
+      const coords = pts.map(s => [s.lat, s.lng]);
+      // Als een skigebied actief geselecteerd is, neem dan ook de omtrek van het skigebied mee
+      // zodat je in één oogopslag het skigebied én alle gekoppelde meetpunten ziet.
+      if (state.selectedResortId && SKI_AREA_POLYS && SKI_AREA_POLYS[state.selectedResortId]?.bbox) {
+        const bb = SKI_AREA_POLYS[state.selectedResortId].bbox;
+        coords.push([bb[0], bb[2]], [bb[1], bb[3]]);
+      }
+      if (coords.length === 1) {
+        mapInstance.flyTo(coords[0], 11, { duration: 0.6 });
+      } else if (coords.length > 1) {
+        const bounds = L.latLngBounds(coords);
+        mapInstance.fitBounds(bounds, { padding: [44, 44], maxZoom: state.selectedResortId ? 12 : 11, animate: true });
       } else if (fallbackCenter) {
-        mapInstance.flyTo(fallbackCenter, 10, { duration: 0.6 });
+        mapInstance.flyTo(fallbackCenter, 11, { duration: 0.6 });
       }
     }
 
@@ -1599,15 +1728,6 @@
         if (archiveFocusLayer) archiveFocusLayer.clearLayers();
 
         if (!isArch) {
-          // Duidelijke highlight-ring rond het actieve station + centreren + popup openen
-          L.circleMarker([st.lat, st.lng], {
-            radius: 22,
-            color: '#0284c7',
-            weight: 3,
-            fillColor: '#38bdf8',
-            fillOpacity: 0.22,
-            interactive: false,
-          }).addTo(archiveFocusLayer);
           mapInstance.setView([st.lat, st.lng], 12, { animate: false });
           const m = MAP_MARKERS_BY_ID.get(st.id);
           if (m) m.openPopup();
@@ -1738,6 +1858,7 @@
         marker.addTo(markersLayer);
         MAP_MARKERS_BY_ID.set(st.id, marker);
       });
+      renderMapSkiAreaPolygons();
     }
 
     function renderSparklineSvg(trend) {
@@ -1944,7 +2065,10 @@
                   <span class="text-slate-400 text-xs w-2.5 sm:w-3 shrink-0 mt-0.5 sm:mt-0">${chev}</span>
                   <button type="button" onclick="event.stopPropagation();window.toggleResortFavorite('${res.id}')" class="${r.isFav ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} shrink-0 hidden sm:inline" title="Favoriet skigebied">★</button>
                   <div class="min-w-0">
-                    <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[10px] sm:text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></div>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[10px] sm:text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
+                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en meetpunten op de kaart">Kaart</button>
+                    </div>
                     <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate sm:hidden">${escapeHtml(res.region)}</div>
                   </div>
                 </div>
@@ -1970,7 +2094,10 @@
                   <span class="text-slate-400 text-xs w-3 shrink-0 mt-0.5 sm:mt-0">${chev}</span>
                   <button type="button" onclick="event.stopPropagation();window.toggleResortFavorite('${res.id}')" class="${r.isFav ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'} shrink-0 hidden sm:inline" title="Favoriet skigebied">★</button>
                   <div class="min-w-0">
-                    <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></div>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">${res.flag} ${escapeHtml(res.name)} <span class="text-[11px] text-slate-400 font-normal">(${r.stations.length})</span></span>
+                      <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${res.id}')" class="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition" title="Bekijk skigebied en meetpunten op de kaart">Kaart</button>
+                    </div>
                     <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate md:hidden">${escapeHtml(res.region)} · ${res.minAlt.toLocaleString('nl-NL')}–${res.maxAlt.toLocaleString('nl-NL')} m</div>
                   </div>
                 </div>
@@ -2113,7 +2240,11 @@
         rankingBody.innerHTML = pageList.map((st, i) => {
           const pct = maxD > 0 ? Math.max(2, Math.round((st.snowDepth / maxD) * 100)) : 0;
           const measTxt = formatMeasuredAt(st.measuredAt);
-          const skiSuffix = st.skiArea ? ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>` : '';
+          const skiSuffix = st.skiArea
+            ? (st.skiAreaId
+              ? ` · <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${st.skiAreaId}')" class="text-indigo-600/85 dark:text-indigo-400/85 font-medium hover:underline" title="Bekijk skigebied op de kaart">${escapeHtml(st.skiArea)}</button>`
+              : ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>`)
+            : '';
           return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new24h, true)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       } else {
@@ -2126,7 +2257,11 @@
         rankingHead.innerHTML = `<tr class="${thBase}"><th class="py-2.5 pl-3 sm:pl-4 pr-1 w-7 sm:w-10">#</th><th class="py-2.5 px-1.5 w-7 hidden sm:table-cell"></th><th class="py-2.5 px-2 sm:px-3">Meetpunt</th><th class="py-2.5 px-2 sm:px-3 text-right hidden md:table-cell">Hoogte</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis24} ${p==='24h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">24u${p==='24h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis48} ${p==='48h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">48u${p==='48h'?' ↓':''}</th><th class="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap ${vis72} ${p==='72h'?'text-cyan-700 dark:text-cyan-300 font-bold':''}">72u${p==='72h'?' ↓':''}</th><th class="py-2.5 pl-2 pr-3 sm:px-3 text-right whitespace-nowrap">Totaal</th><th class="py-2.5 px-3 text-center hidden md:table-cell">Archief</th><th class="py-2.5 px-3 text-center hidden lg:table-cell">7d</th></tr>`;
         rankingBody.innerHTML = pageList.map((st, i) => {
           const measTxt = formatMeasuredAt(st.measuredAt);
-          const skiSuffix = st.skiArea ? ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>` : '';
+          const skiSuffix = st.skiArea
+            ? (st.skiAreaId
+              ? ` · <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${st.skiAreaId}')" class="text-indigo-600/85 dark:text-indigo-400/85 font-medium hover:underline" title="Bekijk skigebied op de kaart">${escapeHtml(st.skiArea)}</button>`
+              : ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>`)
+            : '';
           return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-3 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-2 sm:px-3 max-w-[185px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="md:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden md:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis24} ${hi24}">${fmtNew(st.new24h, p==='24h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis48} ${hi48}">${fmtNew(st.new48h, p==='48h')}</td><td class="py-2.5 px-2 sm:px-3 text-right text-xs whitespace-nowrap ${vis72} ${hi72}">${fmtNew(st.new72h, p==='72h')}</td><td class="py-2.5 pl-2 pr-3 sm:px-3 text-right text-xs font-semibold text-slate-500 whitespace-nowrap">${st.snowDepth} cm</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       }
@@ -2483,6 +2618,33 @@
       return best;
     }
 
+    function renderMiniMapSkiAreaPolygon(st) {
+      if (!histMiniMapInstance || !histMiniMapSkiLayer) return;
+      histMiniMapSkiLayer.clearLayers();
+      if (!st || !SKI_AREA_POLYS) return;
+      if (histMiniMapInstance.getZoom() < SKI_AREA_MIN_ZOOM) return;
+      const areaId = st.skiAreaId || STATION_RESORT_MAP.get(st.id)?.resort?.id;
+      const entry = areaId ? SKI_AREA_POLYS[areaId] : null;
+      if (!entry) return;
+      const dark = state.darkMode;
+      const style = {
+        pane: 'miniSkiAreaPane',
+        color: dark ? '#f8fafc' : '#0f172a',
+        weight: 1.15,
+        opacity: dark ? 0.72 : 0.65,
+        fillColor: dark ? '#cbd5e1' : '#334155',
+        fillOpacity: dark ? 0.12 : 0.07,
+        lineJoin: 'round',
+        lineCap: 'round',
+      };
+      for (const ring of (entry.polys || [])) {
+        if (!Array.isArray(ring) || ring.length < 3) continue;
+        L.polygon(smoothPolygonRing(ring), style)
+          .bindTooltip(`⛷️ ${escapeHtml(entry.name)}`, { sticky: true, direction: 'top', className: 'snow-map-tooltip' })
+          .addTo(histMiniMapSkiLayer);
+      }
+    }
+
     function renderHistoryMiniMap(st, nearActive = null, nearArchive = null) {
       if (typeof L === 'undefined' || !st || typeof st.lat !== 'number' || typeof st.lng !== 'number') {
         histStationMiniMapWrap.classList.add('hidden');
@@ -2504,8 +2666,13 @@
           maxZoom: 16,
           minZoom: 6,
         });
+        const miniSkiPane = histMiniMapInstance.createPane('miniSkiAreaPane');
+        miniSkiPane.style.zIndex = 350;
+        histMiniMapSkiLayer = L.layerGroup().addTo(histMiniMapInstance);
         histMiniMapMarkerLayer = L.layerGroup().addTo(histMiniMapInstance);
+        histMiniMapInstance.on('zoomend', () => renderMiniMapSkiAreaPolygon(activeMiniMapStation));
       }
+      activeMiniMapStation = st;
 
       const targetTheme = state.darkMode ? 'dark' : 'light';
       if (histMiniMapTileTheme !== targetTheme) {
@@ -2579,6 +2746,8 @@
       } else {
         histMiniMapInstance.setView([st.lat, st.lng], 11, { animate: false });
       }
+      renderMiniMapSkiAreaPolygon(st);
+      ensureSkiAreaPolysLoaded();
       setTimeout(() => { if (histMiniMapInstance) histMiniMapInstance.invalidateSize(); }, 60);
     }
 
@@ -3575,12 +3744,14 @@
 
       let mapSearchFitTimer = null;
       searchInput.oninput = e => {
+        const wasResort = Boolean(state.selectedResortId);
         state.search = e.target.value;
         state.selectedResortId = null;
         renderSearchSuggestions();
         updateMapResetButton();
         renderMap();
         clearTimeout(mapSearchFitTimer);
+        if (wasResort && !state.search.trim()) return;
         mapSearchFitTimer = setTimeout(() => fitMapToFilteredStations(), 260);
       };
       searchInput.onfocus = () => { if(searchInput.value.trim())renderSearchSuggestions(); };
@@ -3592,9 +3763,11 @@
         else if (e.key === 'Escape') searchSuggestions.classList.add('hidden');
       };
       clearSearchBtn.onclick = () => {
+        const wasResort = Boolean(state.selectedResortId);
         searchInput.value=''; state.search=''; state.selectedResortId=null;
         clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden');
-        updateMapResetButton(); renderMap(); fitMapToFilteredStations();
+        updateMapResetButton(); renderMap();
+        if (!wasResort) fitMapToFilteredStations();
       };
 
       historySearchInput.oninput = () => renderHistorySearchSuggestions(true);
@@ -3680,13 +3853,15 @@
         renderMap();
       };
       resetFiltersBtn.onclick = () => {
+        const wasResort = Boolean(state.selectedResortId);
         state.search = ''; state.selectedResortId = null;
         state.mapArea = 'europe'; state.country = 'all'; state.region = 'all'; state.minSnowDepth = 0; state.minNewSnow = 0;
         state.historyOnlyOnMap = false;
         searchInput.value = ''; mapAreaFilter.value = 'europe'; minSnowDepthInput.value = ''; minNewSnowInput.value = '';
         mapHistoryOnlyToggle.checked = false;
         clearSearchBtn.classList.add('hidden'); searchSuggestions.classList.add('hidden');
-        populateFilterDropdowns(); renderMap(); fitMapToFilteredStations();
+        populateFilterDropdowns(); renderMap();
+        if (!wasResort) fitMapToFilteredStations();
       };
 
       document.querySelectorAll('.kpi-period-btn').forEach(b => b.onclick = () => { state.period=b.dataset.period; renderKPIs(); renderMap(); });

@@ -7534,6 +7534,112 @@ def _point_in_ring(lat: float, lng: float, ring: List[List[float]]) -> bool:
     return inside
 
 
+def _build_ski_area_polygons(area: Dict[str, Any]) -> List[List[List[float]]]:
+    """
+    Levert compacte kaartpolygonen [[lat, lng], ...] voor een skigebied:
+    - Gebruikt bij voorkeur de echte OpenSkiMap-omtrekken uit `polys`.
+    - Als een skigebied alleen lift-/pistepunten (`pts`) heeft (bijv. Sölden of Serfaus-Fiss-Ladis),
+      worden die punten per deelgebied (cluster <= 2,5 km) omvat met een zachte gebufferde omtrek.
+    """
+    raw_polys = area.get("polys") or []
+    if raw_polys:
+        cleaned: List[List[List[float]]] = []
+        for ring in raw_polys:
+            if len(ring) < 3:
+                continue
+            pts_r = [[round(float(p[0]), 4), round(float(p[1]), 4)] for p in ring]
+            if len(pts_r) >= 3:
+                cleaned.append(pts_r)
+        if cleaned:
+            return cleaned
+
+    pts = area.get("pts") or []
+    if not pts:
+        return []
+
+    # Groepeer lift-/pistepunten in aaneengesloten clusters (<= 2,5 km) zodat losse deelgebieden
+    # binnen een dal (bijv. Stubaital) aparte omtrekken krijgen en geen leeg dal opvullen.
+    n = len(pts)
+    visited = [False] * n
+    clusters: List[List[Tuple[float, float]]] = []
+    for i in range(n):
+        if visited[i]:
+            continue
+        stack = [i]
+        visited[i] = True
+        comp: List[Tuple[float, float]] = []
+        while stack:
+            cur = stack.pop()
+            la1, ln1 = float(pts[cur][0]), float(pts[cur][1])
+            comp.append((la1, ln1))
+            for j in range(n):
+                if visited[j]:
+                    continue
+                la2, ln2 = float(pts[j][0]), float(pts[j][1])
+                if abs(la1 - la2) > 0.03 or abs(ln1 - ln2) > 0.045:
+                    continue
+                if haversine_km(la1, ln1, la2, ln2) <= 2.5:
+                    visited[j] = True
+                    stack.append(j)
+        clusters.append(comp)
+
+    out_rings: List[List[List[float]]] = []
+    for comp in clusters:
+        mean_lat = sum(p[0] for p in comp) / len(comp)
+        cos_lat = max(0.25, math.cos(math.radians(mean_lat)))
+        # Zet om naar lokale km-coördinaten (x=oost, y=noord)
+        uniq = sorted({(round(p[1], 5), round(p[0], 5)) for p in comp})
+        if len(uniq) <= 2:
+            # Kleine 1-2-punts lift: zachte 12-hoeks omtrek (~300 m) rondom het middelpunt
+            c_lat = sum(u[1] for u in uniq) / len(uniq)
+            c_lng = sum(u[0] for u in uniq) / len(uniq)
+            rad_lat = 0.30 / 111.0
+            rad_lng = 0.30 / (111.0 * cos_lat)
+            ring = [
+                [round(c_lat + rad_lat * math.sin(2 * math.pi * k / 12), 4), round(c_lng + rad_lng * math.cos(2 * math.pi * k / 12), 4)]
+                for k in range(12)
+            ]
+            out_rings.append(ring)
+            continue
+
+        # Andrew's monotone chain convex hull in (x, y)
+        xy = sorted((u[0] * cos_lat, u[1], u[0], u[1]) for u in uniq)
+
+        def _cross(o: Tuple[float, float, float, float], a: Tuple[float, float, float, float], b: Tuple[float, float, float, float]) -> float:
+            return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+        lower: List[Tuple[float, float, float, float]] = []
+        for p in xy:
+            while len(lower) >= 2 and _cross(lower[-2], lower[-1], p) <= 0:
+                lower.pop()
+            lower.append(p)
+        upper: List[Tuple[float, float, float, float]] = []
+        for p in reversed(xy):
+            while len(upper) >= 2 and _cross(upper[-2], upper[-1], p) <= 0:
+                upper.pop()
+            upper.append(p)
+        hull = lower[:-1] + upper[:-1]
+        if len(hull) < 3:
+            continue
+
+        # Zachte buitenbuffer (~220 m) vanaf het zwaartepunt zodat de buitenste liften binnen de omtrek liggen
+        cx = sum(p[0] for p in hull) / len(hull)
+        cy = sum(p[1] for p in hull) / len(hull)
+        buf_deg = 0.22 / 111.0
+        ring_pts: List[List[float]] = []
+        for hx, hy, lng_v, lat_v in hull:
+            dx, dy = hx - cx, hy - cy
+            norm = math.hypot(dx, dy)
+            if norm > 1e-9:
+                lat_b = lat_v + (dy / norm) * buf_deg
+                lng_b = lng_v + ((dx / norm) * buf_deg) / cos_lat
+            else:
+                lat_b, lng_b = lat_v, lng_v
+            ring_pts.append([round(lat_b, 4), round(lng_b, 4)])
+        out_rings.append(ring_pts)
+    return out_rings
+
+
 def assign_ski_areas_from_catalog(
     stations_out: List[Dict[str, Any]],
     archive_stations_out: List[Dict[str, Any]],
@@ -7622,6 +7728,7 @@ def assign_ski_areas_from_catalog(
         matched_area_ids.add(best_area["id"])
 
     exported_areas: List[Dict[str, Any]] = []
+    polys_payload: Dict[str, Any] = {}
     for area in catalog:
         if area["id"] not in matched_area_ids:
             continue
@@ -7640,6 +7747,25 @@ def assign_ski_areas_from_catalog(
                 "pisteKm": area.get("pisteKm") or 0,
             }
         )
+        area_polys = _build_ski_area_polygons(area)
+        if area_polys:
+            all_lats = [p[0] for ring in area_polys for p in ring]
+            all_lngs = [p[1] for ring in area_polys for p in ring]
+            polys_payload[area["id"]] = {
+                "name": area["name"],
+                "bbox": [round(min(all_lats), 4), round(max(all_lats), 4), round(min(all_lngs), 4), round(max(all_lngs), 4)],
+                "polys": area_polys,
+            }
+
+    try:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        poly_file = OUT_DIR / "ski_areas_polys.json"
+        poly_tmp = OUT_DIR / "ski_areas_polys.json.tmp"
+        poly_tmp.write_text(json.dumps(polys_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        poly_tmp.replace(poly_file)
+    except Exception as exc:
+        log.warning("Kon ski_areas_polys.json niet schrijven: %s", exc)
+
     return exported_areas
 
 
