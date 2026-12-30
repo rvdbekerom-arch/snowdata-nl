@@ -7862,7 +7862,7 @@ def export_current_json(conn: sqlite3.Connection) -> None:
         raw_name_by_id[sid] = str(name or "")
         clean_region = normalize_region(region, country, float(lat), float(lng))
         valley_town = match_valley_town(float(lat), float(lng))
-        melt_active = melt24 <= -2 and temp_24h_max >= 1.0
+        melt_active = melt24 <= -2
 
         source_label = f"{source} ({lic})" if lic else source
         source_counts[source_label] = source_counts.get(source_label, 0) + 1

@@ -149,9 +149,9 @@
               <button type="button" data-period="72h" class="map-period-btn px-2 py-1 rounded-lg transition">72u</button>
             </div>
 
-            <label id="mapShowMeltWrap" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-rose-300 dark:hover:border-rose-700 transition" title="Toon ook dooi-indicatoren op de kaart">
+            <label id="mapShowMeltWrap" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-rose-300 dark:hover:border-rose-700 transition" title="Toon ook meetpunten met sneeuwafname (≥ 2 cm) op de kaart">
               <input id="mapShowMeltToggle" type="checkbox" class="w-3.5 h-3.5 rounded accent-rose-600 cursor-pointer" />
-              <span>Dooi</span>
+              <span>Afname</span>
             </label>
 
             <label id="mapHistoryOnlyWrap" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none hover:border-emerald-300 dark:hover:border-emerald-700 transition" title="Toon alleen meetpunten met een meerjarig sneeuwarchief">
@@ -577,7 +577,6 @@
                   <th class="py-2.5 px-3">Datum &amp; tijdstip</th>
                   <th class="py-2.5 px-3 text-right">Sneeuwhoogte</th>
                   <th class="py-2.5 px-3 text-right">Verschil</th>
-                  <th class="py-2.5 px-3 text-right">Status</th>
                 </tr>
               </thead>
               <tbody id="stationLiveTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
@@ -814,7 +813,8 @@
     const hasStationHistory = st => Boolean(st?.hasHistory) || getWinterCount(st) > 0;
     const hasCurrentSeasonMeasurement = st => st && st.snowDepth !== null && st.snowDepth !== undefined && !Number.isNaN(Number(st.snowDepth));
     const hasComparableHistory = st => hasStationHistory(st) && hasCurrentSeasonMeasurement(st);
-    const isMeltActive = st => Boolean(st?.meltActive) || (Number(st?.melt24h || 0) <= -2 && Number(st?.temp24hMax ?? -1) >= 1);
+    const DECREASE_THRESHOLD_CM = -2;
+    const isMeltActive = st => Number(st?.melt24h || 0) <= DECREASE_THRESHOLD_CM;
 
     function haversineKm(lat1, lng1, lat2, lng2) {
       const r = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180;
@@ -848,7 +848,7 @@
       const nv = getPeriodNew(st, p);
       if (nv > 0) return nv;
       const dec = getPeriodDecrease(st, p);
-      return dec < 0 ? dec : 0;
+      return dec <= DECREASE_THRESHOLD_CM ? dec : 0;
     }
 
     function formatDateTimeNl(msOrIso) {
@@ -1182,7 +1182,7 @@
           if (state.minNewSnow > 0) {
             if (nv < state.minNewSnow) return false;
           } else if (state.showMeltOnMap) {
-            if (nv <= 0 && dec >= 0) return false;
+            if (nv <= 0 && dec > DECREASE_THRESHOLD_CM) return false;
           } else {
             if (nv <= 0) return false;
           }
@@ -1774,11 +1774,11 @@
 
       if (state.mapMode === 'new') {
         const meltLegendHtml = state.showMeltOnMap
-          ? `<div class="flex flex-wrap items-center gap-3"><span class="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400"><span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px]">-cm</span> Dooi (${pLbl})</span></div>`
+          ? `<div class="flex flex-wrap items-center gap-3"><span class="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400"><span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px]">-cm</span> Afname ≥ 2 cm (${pLbl})</span></div>`
           : '';
         mapLegendBar.innerHTML = `
           <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} meetpunten met ${state.showMeltOnMap ? 'nieuwe sneeuw of dooi' : 'nieuwe sneeuw'} (${pLbl})</span>
+            <span class="font-semibold text-slate-600 dark:text-slate-300">${shownCount} meetpunten met ${state.showMeltOnMap ? 'nieuwe sneeuw of afname' : 'nieuwe sneeuw'} (${pLbl})</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#0891b2"></span> +1–9 cm</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#0284c7"></span> +10–24</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#1d4ed8"></span> +25–49</span>
@@ -1823,7 +1823,7 @@
         const isFresh = isMeasurementFreshForNewSnow(st, state.period);
         const nv = isFresh ? getPeriodNew(st, state.period) : 0;
         const dec = getPeriodDecrease(st, state.period);
-        const net = nv > 0 ? nv : (dec < 0 ? dec : 0);
+        const net = nv > 0 ? nv : (dec <= DECREASE_THRESHOLD_CM ? dec : 0);
         const depthBg = getDepthPillColor(st.snowDepth);
 
         let pillHtml = '', zOffset = st.snowDepth;
@@ -1832,7 +1832,7 @@
             const stStyle = getNewSnowPillStyle(nv);
             pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:${stStyle.bg};color:${stStyle.color}">+${nv}</span></div>`;
             zOffset = 500 + nv * 12;
-          } else if (state.showMeltOnMap && dec < 0) {
+          } else if (state.showMeltOnMap && dec <= DECREASE_THRESHOLD_CM) {
             pillHtml = `<div class="snow-pill-marker"><span class="snow-pill-depth" style="background:#e11d48;color:#ffffff">${dec}</span></div>`;
             zOffset = 350 + Math.abs(dec) * 5;
           } else {
@@ -2245,7 +2245,8 @@
               ? ` · <button type="button" onclick="event.stopPropagation();window.openResortOnOverview('${st.skiAreaId}')" class="text-indigo-600/85 dark:text-indigo-400/85 font-medium hover:underline" title="Bekijk skigebied op de kaart">${escapeHtml(st.skiArea)}</button>`
               : ` · <span class="text-indigo-600/85 dark:text-indigo-400/85 font-medium">${escapeHtml(st.skiArea)}</span>`)
             : '';
-          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))} ${isMeltActive(st)?'<span class="ml-1 px-1 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700">Dooi</span>':''}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNew(st.new24h, true)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
+          const net24Val = getPeriodNetChange(st, '24h');
+          return `<tr onclick="window.selectStationForHistory('${st.id}',true)" class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition"><td class="py-2.5 pl-2.5 sm:pl-4 pr-1 text-[11px] sm:text-xs text-slate-400">${start+i+1}</td><td class="py-2.5 px-1.5 hidden sm:table-cell"><button type="button" onclick="event.stopPropagation();window.toggleFavorite('${st.id}')" class="${state.favorites.has(st.id)?'text-amber-400':'text-slate-300 hover:text-amber-400'}">★</button></td><td class="py-2.5 px-1.5 sm:px-3 max-w-[155px] sm:max-w-none"><div class="font-semibold text-xs sm:text-sm truncate">${st.flag} ${escapeHtml(formatStationDisplay(st))}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(formatSubtitleLocation(st))}${skiSuffix}<span class="sm:hidden"> · ${st.altitude.toLocaleString('nl-NL')} m</span></div><div class="text-[10px] text-slate-400 truncate">Meting ${escapeHtml(measTxt)}</div></td><td class="py-2.5 px-2 sm:px-3 text-right text-xs text-slate-500 whitespace-nowrap hidden sm:table-cell">${st.altitude.toLocaleString('nl-NL')} m</td><td class="py-2.5 px-1.5 sm:px-3 text-right whitespace-nowrap"><div class="inline-flex flex-col items-end gap-1 min-w-[50px] sm:min-w-[78px]"><span class="text-xs sm:text-sm font-extrabold text-sky-600 dark:text-sky-400">${st.snowDepth} cm</span><div class="w-10 sm:w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div></div></td><td class="py-2.5 pl-1 pr-2.5 sm:px-3 text-right text-[11px] sm:text-xs whitespace-nowrap">${fmtNet24(net24Val)}</td><td class="py-2.5 px-3 text-center whitespace-nowrap hidden md:table-cell">${renderHistoryBadgeInline(st)}</td><td class="py-2.5 px-3 text-center hidden lg:table-cell">${renderSparklineSvg(st.trend7d)}</td></tr>`;
         }).join('');
       } else {
         const hi24 = p==='24h' ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : '';
@@ -2542,7 +2543,7 @@
         const d = origIdx === 0 ? null : (cmRound - Math.round(pts[origIdx - 1].cm));
         const dTxt = d === null ? '—' : (d > 0 ? `+${d} cm` : `${d} cm`);
         const dCls = d === null ? 'text-slate-400' : (d > 0 ? 'text-cyan-600 dark:text-cyan-400 font-bold' : (d < 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-slate-400'));
-        return `<tr><td class="py-2 px-3">${escapeHtml(p.label)}</td><td class="py-2 px-3 text-right font-bold text-sky-600 dark:text-sky-400">${cmRound} cm</td><td class="py-2 px-3 text-right ${dCls}">${dTxt}</td><td class="py-2 px-3 text-right text-slate-500">${d === null ? 'Start' : (d >= 5 ? 'Verse sneeuw' : (d <= -2 ? 'Dooi' : 'Stabiel'))}</td></tr>`;
+        return `<tr><td class="py-2 px-3">${escapeHtml(p.label)}</td><td class="py-2 px-3 text-right font-bold text-sky-600 dark:text-sky-400">${cmRound} cm</td><td class="py-2 px-3 text-right ${dCls}">${dTxt}</td></tr>`;
       }).join('');
 
       if (histTrendDepthChartInstance) { histTrendDepthChartInstance.destroy(); histTrendDepthChartInstance = null; }
@@ -2802,7 +2803,7 @@
         histNew24Pill.textContent = `+${n24} cm (24u)`;
         histNew24Pill.classList.toggle('hidden', n24 <= 0);
         const melt = isMeltActive(st);
-        histMeltBadge.textContent = `Dooi (${st.melt24h || 0} cm)`;
+        histMeltBadge.textContent = `Afname (${st.melt24h || 0} cm)`;
         histMeltBadge.classList.toggle('hidden', !melt);
         stationKpiGrid.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3';
         stKpiCard3.classList.remove('hidden');
@@ -2811,7 +2812,7 @@
         stKpi1Sub.textContent = `Meting ${formatMeasuredAt(st.measuredAt)}`;
         stKpi2Label.textContent = 'Nieuw 24u';
         stKpi2Val.textContent = `+${n24} cm`;
-        stKpi2Sub.textContent = melt ? `Dooi (${st.melt24h || 0} cm)` : 'Afgelopen 24 uur';
+        stKpi2Sub.textContent = melt ? `Afname (${st.melt24h || 0} cm)` : 'Afgelopen 24 uur';
         stKpi3Label.textContent = 'Nieuw 48u';
         stKpi3Val.textContent = `+${n48} cm`;
         stKpi3Sub.textContent = 'Afgelopen 48 uur';
