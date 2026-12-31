@@ -3054,8 +3054,13 @@ def fetch_dwd_germany() -> List[SnowObservation]:
                 )
             )
 
-    # Actieve DWD KL-klimaatstations in Duitsland vanaf 400 m (met kwalitatieve SHK_TAG sneeuwhoogte + historie)
-    extra_dwd = [s for s in _load_dwd_cdc_mountain_stations(min_alt=400) if s[0] not in seen_dwd5]
+    # Actieve DWD KL-klimaatstations in Duitsland:
+    # - In Beieren en Baden-Württemberg vanaf 600 m (gelijk aan RR; voorkomt brei aan voorlandstations op 400-599 m)
+    # - In overige Duitse middelgebergten vanaf 400 m
+    extra_dwd = [
+        s for s in _load_dwd_cdc_mountain_stations(min_alt=400)
+        if s[0] not in seen_dwd5 and not (s[2] in ("Bayern", "Baden-Württemberg") and s[5] < 600)
+    ]
     extra_dwd.sort(key=lambda x: x[5], reverse=True)
 
     def _fetch_extra(entry: Tuple[str, str, str, float, float, int]) -> Optional[SnowObservation]:
@@ -8994,6 +8999,39 @@ def run_pipeline(backfill_history: bool = False, ehyd_dir: Optional[Path] = None
             conn.commit()
         except Exception as exc:
             log.warning("Fout tijdens %s: %s", south_rr_mig, exc)
+
+    # Eenmalige opschoning van álle Zuid-Duitse DWD-stations (KL én RR) onder 600 m in Beieren en Baden-Württemberg
+    south_all_mig = "de_south_all_min600_v1"
+    if not backfill_history and conn.execute("SELECT 1 FROM schema_migrations WHERE migration_id = ?", (south_all_mig,)).fetchone() is None:
+        try:
+            low_south_all = [
+                str(r[0])
+                for r in conn.execute(
+                    """
+                    SELECT station_id FROM stations
+                    WHERE country = 'Duitsland'
+                      AND (station_id LIKE 'dwd-cdc-%' OR station_id LIKE 'dwd-rr-%')
+                      AND region IN ('Beieren', 'Baden-Württemberg')
+                      AND COALESCE(altitude, 0) < 600
+                    """
+                ).fetchall()
+            ]
+            if low_south_all:
+                for i in range(0, len(low_south_all), 200):
+                    chunk = low_south_all[i : i + 200]
+                    ph = ",".join("?" for _ in chunk)
+                    conn.execute(f"DELETE FROM measurements WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM daily_history WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM proxy_links WHERE station_id IN ({ph})", chunk)
+                    conn.execute(f"DELETE FROM stations WHERE station_id IN ({ph})", chunk)
+                log.info("Zuid-Duitsland alle DWD <600 m opgeschoond: %d stations verwijderd", len(low_south_all))
+            conn.execute(
+                "INSERT OR REPLACE INTO schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+                (south_all_mig, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+        except Exception as exc:
+            log.warning("Fout tijdens %s: %s", south_all_mig, exc)
 
     # Vul lopende winter (vanaf 1 okt) automatisch aan voor stations met archief die < 12 dagen in dit seizoen hebben
     try:

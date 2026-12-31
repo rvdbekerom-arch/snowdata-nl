@@ -333,39 +333,12 @@
 
     <!-- ==================== EIGEN STATIONSPAGINA ==================== -->
     <section id="stationPageView" class="hidden space-y-5">
-      <!-- Bovenbalk stationspagina: terugknop + rustige zoek- en filterbalk -->
-      <div class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button id="backToOverviewBtn" type="button" onclick="window.showOverviewView(null, true, true)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition">
-            <span>←</span>
-            <span>Terug naar overzicht</span>
-          </button>
-          <span id="historyArchiveCountBadge" class="text-xs font-medium text-slate-500 dark:text-slate-400">--</span>
-        </div>
-
-        <!-- Compacte zoek- en filterbalk (stations, archiefstations en skigebieden + Gebied -> Land -> Regio) -->
-        <div class="flex flex-wrap items-center gap-1.5">
-          <div class="relative flex-1 min-w-[165px] max-w-[280px]" id="historySearchBoxWrap">
-            <input id="historySearchInput" type="text" autocomplete="off" placeholder="Zoek station, archiefstation of skigebied..." class="w-full pl-2.5 pr-6 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            <button id="clearHistorySearchBtn" type="button" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold px-1" aria-label="Zoekveld wissen">✕</button>
-            <div id="historySearchSuggestions" class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 min-w-[260px]"></div>
-          </div>
-
-          <select id="historyAreaSelect" aria-label="Berggebied" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
-            <option value="europe">Europa</option>
-            <option value="alps">Alpen</option>
-            <option value="scandi">Scandinavië</option>
-            <option value="pyrenees">Pyreneeën</option>
-          </select>
-
-          <select id="historyCountrySelect" aria-label="Filter op land" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]"></select>
-
-          <select id="historyRegionSelect" aria-label="Filter op regio" class="hidden px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium max-w-[165px]">
-            <option value="all">Alle regio's</option>
-          </select>
-
-          <button id="resetHistoryFiltersBtn" type="button" class="hidden shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-800 transition">Wissen</button>
-        </div>
+      <!-- Bovenbalk stationspagina: alleen terugknop -->
+      <div class="flex items-center">
+        <button id="backToOverviewBtn" type="button" onclick="window.showOverviewView(null, true, true)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 hover:text-sky-700 dark:hover:text-sky-300 shadow-xs transition">
+          <span>←</span>
+          <span>Terug naar overzicht</span>
+        </button>
       </div>
 
       <!-- Stationskop + klein interactief plaatsbepalingskaartje -->
@@ -425,10 +398,65 @@
         </div>
       </div>
 
-      <!-- GRAFIEKEN OP VOLLE BREEDTE (automatische volgorde: bij stations zonder archief staat Actueel verloop eerst) -->
+      <!-- GRAFIEKEN OP VOLLE BREEDTE: eerst Actueel sneeuwverloop, daaronder Sneeuwhistorie -->
       <div id="stationChartsStack" class="flex flex-col gap-5">
 
-        <!-- WINTERHISTORIE OP VOLLE BREEDTE -->
+        <!-- ACTUEEL SNEEUWVERLOOP OP VOLLE BREEDTE (LIJN | VERSCHIL | TABEL) -->
+        <div id="histLiveCard" class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Actueel sneeuwverloop (cm)</h3>
+                <span id="histTrendNetBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
+              </div>
+              <p id="histTrendNewMeta" class="text-xs text-slate-500 dark:text-slate-400">--</p>
+            </div>
+
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold shrink-0">
+                <button type="button" data-livetab="line" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Lijn</button>
+                <button type="button" data-livetab="delta" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Verschil</button>
+                <button type="button" data-livetab="table" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Tabel</button>
+              </div>
+
+              <select id="histSeriesRangeSelect" aria-label="Periode" class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 focus:outline-none focus:border-sky-500 transition cursor-pointer shrink-0">
+                <option value="24h">24 uur</option>
+                <option value="48h">48 uur</option>
+                <option value="72h">72 uur</option>
+                <option value="7d" selected>7 dagen</option>
+                <option value="winter">Deze winter</option>
+              </select>
+
+              <button id="downloadLiveJpgBtn" type="button" title="Download actuele grafiek als JPG" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap">
+                <span aria-hidden="true">↓</span>
+                <span>JPG</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="liveLinePanel" class="relative h-[270px] sm:h-[300px] w-full">
+            <canvas id="histTrendDepthChart"></canvas>
+          </div>
+
+          <div id="liveDeltaPanel" class="hidden relative h-[250px] sm:h-[280px] w-full">
+            <canvas id="histTrendDeltaChart"></canvas>
+          </div>
+
+          <div id="liveTablePanel" class="hidden overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-80 overflow-y-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/70 font-semibold text-slate-500 sticky top-0">
+                <tr>
+                  <th class="py-2.5 px-3">Datum &amp; tijdstip</th>
+                  <th class="py-2.5 px-3 text-right">Sneeuwhoogte</th>
+                  <th class="py-2.5 px-3 text-right">Verschil</th>
+                </tr>
+              </thead>
+              <tbody id="stationLiveTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SNEEUWHISTORIE OP VOLLE BREEDTE -->
         <div id="histWinterCard" class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-3">
           <div class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -459,7 +487,7 @@
               </div>
             </div>
 
-            <!-- Ingeklapte extra opties voor winterhistorie -->
+            <!-- Ingeklapte extra opties voor sneeuwhistorie -->
             <div id="histOptionsPanel" class="hidden rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2.5 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] font-semibold text-slate-500">Periode op grafiek</span>
@@ -485,7 +513,7 @@
             </div>
           </div>
 
-          <!-- Grafiek (wanneer winterhistorie beschikbaar is) -->
+          <!-- Grafiek (wanneer sneeuwhistorie beschikbaar is) -->
           <div id="histWinterChartWrap" class="space-y-2.5">
             <div class="relative h-[340px] sm:h-[380px] w-full">
               <canvas id="historyChart"></canvas>
@@ -528,7 +556,7 @@
             <div id="histNearbyArchiveLink" class="hidden pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1"></div>
           </div>
 
-          <!-- Duidelijke melding wanneer geen winterhistorie beschikbaar is + nabije alternatieven -->
+          <!-- Duidelijke melding wanneer geen sneeuwhistorie beschikbaar is + nabije alternatieven -->
           <div id="histNoArchiveBox" class="hidden flex-1 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/30 p-6 space-y-3 min-h-[220px]">
             <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg">📊</div>
             <div class="space-y-1 max-w-md">
@@ -541,61 +569,15 @@
           </div>
         </div>
 
-        <!-- ACTUEEL SNEEUWVERLOOP OP VOLLE BREEDTE (LIJN | VERSCHIL | TABEL) -->
-        <div id="histLiveCard" class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3.5">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div class="space-y-1 min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Actueel sneeuwverloop (cm)</h3>
-                <span id="histTrendNetBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">--</span>
-              </div>
-              <p id="histTrendNewMeta" class="text-xs text-slate-500 dark:text-slate-400">--</p>
-            </div>
+      </div>
 
-            <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
-              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-semibold shrink-0">
-                <button type="button" data-livetab="line" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Lijn</button>
-                <button type="button" data-livetab="delta" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Verschil</button>
-                <button type="button" data-livetab="table" class="live-tab-btn px-2.5 py-1 rounded-lg transition">Tabel</button>
-              </div>
-
-              <select id="histSeriesRangeSelect" aria-label="Periode" class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-sky-400 focus:outline-none focus:border-sky-500 transition cursor-pointer shrink-0">
-                <option value="24h">24 uur</option>
-                <option value="48h">48 uur</option>
-                <option value="72h">72 uur</option>
-                <option value="7d">7 dagen</option>
-                <option value="winter" selected>Deze winter</option>
-              </select>
-
-              <button id="downloadLiveJpgBtn" type="button" title="Download actuele grafiek als JPG" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 transition shrink-0 whitespace-nowrap">
-                <span aria-hidden="true">↓</span>
-                <span>JPG</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="liveLinePanel" class="relative h-[270px] sm:h-[300px] w-full">
-            <canvas id="histTrendDepthChart"></canvas>
-          </div>
-
-          <div id="liveDeltaPanel" class="hidden relative h-[250px] sm:h-[280px] w-full">
-            <canvas id="histTrendDeltaChart"></canvas>
-          </div>
-
-          <div id="liveTablePanel" class="hidden overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-80 overflow-y-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 dark:bg-slate-800/70 font-semibold text-slate-500 sticky top-0">
-                <tr>
-                  <th class="py-2.5 px-3">Datum &amp; tijdstip</th>
-                  <th class="py-2.5 px-3 text-right">Sneeuwhoogte</th>
-                  <th class="py-2.5 px-3 text-right">Verschil</th>
-                </tr>
-              </thead>
-              <tbody id="stationLiveTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
-            </table>
-          </div>
+      <!-- NABIJGELEGEN STATIONS -->
+      <div id="stationNearbyCard" class="hidden rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">Stations in de buurt</h3>
+          <span id="stationNearbySubtitle" class="text-[11px] text-slate-400">Gesorteerd op afstand</span>
         </div>
-
+        <div id="stationNearbyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
       </div>
     </section>
 
@@ -792,7 +774,7 @@
       historyStationId: 'at-sonnblick',
       activeView: 'overview',
       liveSubTab: 'line',
-      seriesRange: 'winter',
+      seriesRange: '7d',
       yearRange: 'all',
       periodStartMonth: 0,
       periodEndMonth: 11,
@@ -1471,15 +1453,7 @@
       searchSuggestions.classList.remove('hidden');
     }
 
-    function renderHistorySearchSuggestions(allowBrowse = false) {
-      const q = historySearchInput.value.trim();
-      clearHistorySearchBtn.classList.toggle('hidden', !q);
-      const hasGeoFilter = state.historyArea !== 'europe' || state.historyCountry !== 'all' || state.historyRegion !== 'all';
-      if (!q && !(allowBrowse && hasGeoFilter)) { historySearchSuggestions.classList.add('hidden'); return; }
-      const matches = getUnifiedSearchMatches(q, state.historyCountry, state.historyRegion, allowBrowse, state.historyArea);
-      historySearchSuggestions.innerHTML = renderUnifiedSuggestionsHtml(matches, 'pickHistorySearchSuggestion');
-      historySearchSuggestions.classList.remove('hidden');
-    }
+    function renderHistorySearchSuggestions() {}
 
     window.pickSearchSuggestion = function(kind, id) {
       searchSuggestions.classList.add('hidden');
@@ -1526,23 +1500,16 @@
     };
 
     window.pickHistorySearchSuggestion = function(kind, id) {
-      historySearchSuggestions.classList.add('hidden');
       if (kind === 'resort') {
         const res = WINTERSPORT_RESORTS.find(r => r.id === id);
         if (!res) return;
         const sts = getStationsForResort(res);
         const best = sts.slice().sort((a, b) => (hasStationHistory(b) ? 1 : 0) - (hasStationHistory(a) ? 1 : 0) || (b.altitude || 0) - (a.altitude || 0))[0];
-        if (best) {
-          historySearchInput.value = res.name;
-          clearHistorySearchBtn.classList.remove('hidden');
-          window.selectStationForHistory(best.id, true);
-        }
+        if (best) window.selectStationForHistory(best.id, true);
         return;
       }
       const st = findHistoryStationById(id);
       if (!st) return;
-      historySearchInput.value = formatStationDisplay(st);
-      clearHistorySearchBtn.classList.remove('hidden');
       window.selectStationForHistory(st.id, true);
     };
 
@@ -1590,9 +1557,7 @@
       return Boolean(state.historyArea !== 'europe' || state.historyCountry !== 'all' || state.historyRegion !== 'all');
     }
 
-    function updateHistoryResetButton() {
-      resetHistoryFiltersBtn.classList.toggle('hidden', !hasActiveHistoryFilters());
-    }
+    function updateHistoryResetButton() {}
 
     function clearOverviewFilters() {
       state.search = '';
@@ -2472,43 +2437,7 @@
       return `${formatStationDisplay(s)} · ${s.altitude.toLocaleString('nl-NL')} m (${wCount > 0 ? wCount + 'w' : 'actueel'})`;
     }
 
-    function populateHistorySelectors() {
-      historyAreaSelect.value = state.historyArea;
-      const activePool = STATIONS.filter(s => matchesMountainArea(s, state.historyArea)).sort(sortHistoryStations);
-      const archSorted = ARCHIVE_STATIONS.filter(s => matchesMountainArea(s, state.historyArea)).sort(sortHistoryStations);
-      const withHistCount = STATIONS.filter(hasComparableHistory).length;
-      historyArchiveCountBadge.textContent = ARCHIVE_STATIONS.length
-        ? `${withHistCount} met sneeuwhistorie · ${ARCHIVE_STATIONS.length} archiefstations`
-        : `${withHistCount} stations met sneeuwhistorie`;
-
-      const countries = [...new Set([...activePool.map(s => s.country), ...archSorted.map(s => s.country)])].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.historyCountry !== 'all' && state.historyCountry !== '__archive__' && !countries.includes(state.historyCountry)) {
-        state.historyCountry = 'all';
-        state.historyRegion = 'all';
-      }
-
-      const archOpt = archSorted.length ? `<option value="__archive__">📚 Alleen archiefstations</option>` : '';
-      historyCountrySelect.innerHTML = `<option value="all">Alle landen</option>` + countries.map(c => {
-        const fl = (activePool.find(s => s.country === c) || archSorted.find(s => s.country === c))?.flag || '';
-        return `<option value="${escapeHtml(c)}">${fl} ${escapeHtml(c)}</option>`;
-      }).join('') + archOpt;
-      historyCountrySelect.value = state.historyCountry;
-
-      // Regio-dropdown op basis van gekozen land (verborgen zolang Alle landen actief is)
-      const regSource = state.historyCountry === '__archive__'
-        ? archSorted
-        : [...activePool, ...archSorted].filter(s => state.historyCountry === 'all' || s.country === state.historyCountry);
-      const regions = [...new Set(regSource.map(s => s.region).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
-      if (state.historyRegion !== 'all' && !regions.includes(state.historyRegion)) {
-        state.historyRegion = 'all';
-      }
-      const showHistRegions = state.historyCountry !== 'all' && regions.length > 1;
-      historyRegionSelect.classList.toggle('hidden', !showHistRegions);
-      historyRegionSelect.innerHTML = `<option value="all">Alle regio's</option>` +
-        regions.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
-      historyRegionSelect.value = state.historyRegion;
-      updateHistoryResetButton();
-    }
+    function populateHistorySelectors() {}
 
     function buildDeltaBuckets(win, rangeKey) {
       const { minMs, maxMs, points } = win;
@@ -2796,6 +2725,41 @@
       histTrendDeltaChartInstance = created.deltaChart;
     }
 
+    function renderStationNearbyLinks(st) {
+      if (!st || typeof st.lat !== 'number' || typeof st.lng !== 'number') {
+        stationNearbyCard.classList.add('hidden');
+        return;
+      }
+      const nearby = STATIONS
+        .filter(s => s.id !== st.id && typeof s.lat === 'number' && typeof s.lng === 'number')
+        .map(s => ({ st: s, dist: haversineKm(st.lat, st.lng, s.lat, s.lng) }))
+        .filter(x => x.dist <= 50)
+        .sort((a, b) => a.dist - b.dist)
+        .slice(0, 6);
+
+      if (!nearby.length) {
+        stationNearbyCard.classList.add('hidden');
+        return;
+      }
+      stationNearbyCard.classList.remove('hidden');
+      stationNearbyGrid.innerHTML = nearby.map(({ st: nb, dist }) => {
+        const distTxt = dist < 1 ? `${Math.round(dist * 1000)} m` : `${dist.toFixed(1).replace('.', ',')} km`;
+        const wCnt = getWinterCount(nb);
+        const depthVal = Number(nb.snowDepth || 0);
+        const depthCls = depthVal > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500';
+        const histBit = wCnt > 0 ? ` · ${wCnt}w historie` : '';
+        return `<a href="#station/${encodeURIComponent(nb.id)}" onclick="event.preventDefault(); window.selectStationForHistory('${nb.id}', true)" class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 hover:border-sky-400 hover:bg-sky-50/40 dark:hover:bg-slate-800 transition text-left">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">${nb.flag} ${escapeHtml(formatStationDisplay(nb))}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${nb.altitude.toLocaleString('nl-NL')} m · ${distTxt}${histBit}</div>
+          </div>
+          <div class="shrink-0 text-right">
+            <span class="text-xs font-extrabold ${depthCls} whitespace-nowrap">${nb.snowDepth} cm</span>
+          </div>
+        </a>`;
+      }).join('');
+    }
+
     function renderNearbyArchiveAlternatives(st) {
       const pool = [...STATIONS, ...ARCHIVE_STATIONS]
         .filter(s => s.id !== st.id && hasStationHistory(s))
@@ -2942,14 +2906,6 @@
       }
 
       L.circleMarker([st.lat, st.lng], {
-        radius: 13,
-        color: pinFill,
-        weight: 1.5,
-        fillColor: pinFill,
-        fillOpacity: 0.22,
-        interactive: false,
-      }).addTo(histMiniMapMarkerLayer);
-      L.circleMarker([st.lat, st.lng], {
         radius: 7,
         color: '#ffffff',
         weight: 2.5,
@@ -2998,8 +2954,7 @@
       legendCurrentItem.classList.toggle('hidden', isArch);
 
       const wMetaCount = getWinterCount(st);
-      // Bij actieve stations zónder winterhistorie staat Actueel sneeuwverloop automatisch bovenaan
-      histLiveCard.classList.toggle('order-first', !isArch && wMetaCount === 0);
+      renderStationNearbyLinks(st);
 
       if (isArch) {
         const spanTxt = getArchiveSpanText(st);
@@ -4090,20 +4045,8 @@
         if (!wasResort) fitMapToFilteredStations();
       };
 
-      historySearchInput.oninput = () => renderHistorySearchSuggestions(true);
-      historySearchInput.onfocus = () => renderHistorySearchSuggestions(true);
-      historySearchInput.onkeydown = e => {
-        if (e.key === 'Enter') {
-          const m = getUnifiedSearchMatches(historySearchInput.value, state.historyCountry, state.historyRegion, true, state.historyArea);
-          if (m.length) { e.preventDefault(); window.pickHistorySearchSuggestion(m[0].kind, m[0].id); }
-        }
-        else if (e.key === 'Escape') historySearchSuggestions.classList.add('hidden');
-      };
-      clearHistorySearchBtn.onclick = () => { historySearchInput.value=''; clearHistorySearchBtn.classList.add('hidden'); historySearchSuggestions.classList.add('hidden'); };
-
       document.addEventListener('click', e => {
         if(!searchBoxWrap.contains(e.target)) searchSuggestions.classList.add('hidden');
-        if(!historySearchBoxWrap.contains(e.target) && e.target !== historyAreaSelect && e.target !== historyCountrySelect && e.target !== historyRegionSelect) historySearchSuggestions.classList.add('hidden');
       });
 
       document.querySelectorAll('.ranking-tab-btn').forEach(b => b.onclick = () => { state.rankingTab = b.dataset.rankingtab; renderRankingSection(); });
@@ -4195,34 +4138,6 @@
       document.querySelectorAll('.view-mode-btn').forEach(b => b.onclick = () => { state.rankingViewMode=b.dataset.viewmode; state.rankingPage=1; renderRankingSection(); });
       document.querySelectorAll('.ranking-period-btn').forEach(b => b.onclick = () => { state.rankingPeriod=b.dataset.rperiod; state.rankingPage=1; renderRankingSection(); });
 
-      historyAreaSelect.onchange = e => {
-        state.historyArea = e.target.value;
-        state.historyCountry = 'all';
-        state.historyRegion = 'all';
-        populateHistorySelectors();
-        renderHistorySearchSuggestions(true);
-      };
-      historyCountrySelect.onchange = e => {
-        state.historyCountry = e.target.value;
-        state.historyRegion = 'all';
-        populateHistorySelectors();
-        renderHistorySearchSuggestions(true);
-      };
-      historyRegionSelect.onchange = e => {
-        state.historyRegion = e.target.value;
-        populateHistorySelectors();
-        renderHistorySearchSuggestions(true);
-      };
-      resetHistoryFiltersBtn.onclick = () => {
-        state.historyArea = 'europe';
-        state.historyCountry = 'all';
-        state.historyRegion = 'all';
-        historySearchInput.value = '';
-        historyAreaSelect.value = 'europe';
-        clearHistorySearchBtn.classList.add('hidden');
-        historySearchSuggestions.classList.add('hidden');
-        populateHistorySelectors();
-      };
       historyIncludePartialToggle.checked = state.historyIncludePartial;
       historyIncludePartialToggle.onchange = e => { state.historyIncludePartial=e.target.checked; renderHistorySection(); };
       legendProxyToggle.checked = state.historyIncludeProxy;
