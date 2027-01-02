@@ -1313,6 +1313,9 @@ def cleanup_invalid_db_rows(conn: sqlite3.Connection) -> None:
     now = datetime.now(timezone.utc)
     del_m = conn.execute("DELETE FROM measurements WHERE snow_depth_cm < 0 OR snow_depth_cm > 1300").rowcount
     del_h = conn.execute("DELETE FROM daily_history WHERE snow_depth_cm < 0 OR snow_depth_cm > 1300").rowcount
+    # België (max hoogte 673 m): fysiek onmogelijke KMI SYNOP-sensorglitches (> 200 cm, zoals 470 cm) opschonen
+    del_m += conn.execute("DELETE FROM measurements WHERE station_id LIKE 'be-wmo-%' AND snow_depth_cm > 200").rowcount
+    del_h += conn.execute("DELETE FROM daily_history WHERE station_id LIKE 'be-wmo-%' AND snow_depth_cm > 200").rowcount
     fix_n = conn.execute(
         """
         UPDATE measurements
@@ -4391,6 +4394,9 @@ def fetch_belgium_snow() -> List[SnowObservation]:
             st_name, st_reg, lat, lng, alt = meta
             be_cnt += 1
             for snow_cm, temp_c, ts in series:
+                # België (max 673 m): waarden > 200 cm zijn altijd KMI SYNOP-sensorglitches (zoals 4/470 of 4/930)
+                if snow_cm > 200.0:
+                    continue
                 obs_list.append(
                     SnowObservation(
                         station_id=f"be-wmo-{wmo}",
@@ -8621,6 +8627,91 @@ def export_current_json(conn: sqlite3.Connection) -> None:
             "Tijdelijk verborgen onstabiele zaagtand-sensoren (72u-venster, automatisch herstel): %d -> %s",
             len(hidden_unstable),
             ", ".join(hidden_unstable),
+        )
+
+    # Ruimtelijke buur-controle (voorkomt dat een enkele defecte/weggelopen sensor zoals 470 cm in België
+    # of +242 cm terwijl alle omliggende stations <40 cm hebben de cijferblokken of ranglijst vervuilt).
+    # Metingen blijven bewaard in snowdata.db zodat het station automatisch terugkomt zodra het normaal meet.
+    spatial_hidden: List[str] = []
+    spatial_new_clamped: List[str] = []
+    keep_stations: List[Dict[str, Any]] = []
+    for st in stations_out:
+        st_depth = float(st.get("snowDepth") or 0)
+        st_alt = int(st.get("altitude") or 0)
+        n24_v = float(st.get("new24h") or 0)
+        n48_v = float(st.get("new48h") or 0)
+        n72_v = float(st.get("new72h") or 0)
+        if st_depth < 100 and n24_v < 60 and n48_v < 80 and n72_v < 100:
+            keep_stations.append(st)
+            continue
+
+        max_r = 55.0 if st_alt < 1200 else 40.0
+        comp_nbs: List[Dict[str, Any]] = []
+        st_lat = float(st["lat"])
+        st_lng = float(st["lng"])
+        for o in stations_out:
+            if o["id"] == st["id"]:
+                continue
+            o_lat = float(o["lat"])
+            o_lng = float(o["lng"])
+            if abs(o_lat - st_lat) > 0.6 or abs(o_lng - st_lng) > 0.9:
+                continue
+            if int(o.get("altitude") or 0) < st_alt - 350:
+                continue
+            if haversine_km(st_lat, st_lng, o_lat, o_lng) <= max_r:
+                comp_nbs.append(o)
+
+        if len(comp_nbs) < 3:
+            keep_stations.append(st)
+            continue
+
+        nb_depths = sorted(float(o.get("snowDepth") or 0) for o in comp_nbs)
+        nb_med = nb_depths[len(nb_depths) // 2]
+        nb_max = nb_depths[-1]
+
+        # Regel A: extreem afwijkende sneeuwhoogte t.o.v. alle vergelijkbare/hogere buren -> tijdelijk verbergen
+        if st_depth >= 120 and st_depth >= nb_max + 100 and st_depth >= (nb_med * 2.3 + 70):
+            spatial_hidden.append(
+                f"{st['name']} ({st['id']}: {st_depth:.0f} cm vs buren med {nb_med:.0f}/max {nb_max:.0f} cm)"
+            )
+            continue
+
+        # Regel B: onbevestigde eenmalige sneeuwval-piek -> reset alleen de ongeloofwaardige sneeuwval
+        clamped_lbls: List[str] = []
+        for lbl, val, thresh in (("24h", n24_v, 65.0), ("48h", n48_v, 85.0), ("72h", n72_v, 110.0)):
+            if val >= thresh:
+                key = f"new{lbl}"
+                nb_news = sorted(float(o.get(key) or 0) for o in comp_nbs)
+                nb_nmed = nb_news[len(nb_news) // 2]
+                nb_nmax = nb_news[-1]
+                if nb_nmax < val * 0.35 and (val - nb_nmed) >= 65.0:
+                    st[key] = 0
+                    clamped_lbls.append(f"{lbl}:+{val:.0f}->0")
+        if clamped_lbls:
+            spatial_new_clamped.append(f"{st['name']} ({st['id']}: {', '.join(clamped_lbls)})")
+
+        keep_stations.append(st)
+
+    if spatial_hidden:
+        log.info(
+            "Tijdelijk verborgen ruimtelijke sensor-uitschieters (%d): %s",
+            len(spatial_hidden),
+            " | ".join(spatial_hidden),
+        )
+        stations_out = keep_stations
+        stations_with_winters = sum(1 for s in stations_out if s.get("hasHistory"))
+        country_counts = {}
+        source_counts = {}
+        for s in stations_out:
+            c_nm = str(s.get("country") or "")
+            s_nm = str(s.get("source") or "")
+            country_counts[c_nm] = country_counts.get(c_nm, 0) + 1
+            source_counts[s_nm] = source_counts.get(s_nm, 0) + 1
+    if spatial_new_clamped:
+        log.info(
+            "Onbevestigde sneeuwval-uitschieters op 0 gezet (%d): %s",
+            len(spatial_new_clamped),
+            " | ".join(spatial_new_clamped),
         )
 
     disambiguate_station_names(stations_out, raw_name_by_id)
